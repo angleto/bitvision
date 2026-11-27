@@ -420,8 +420,8 @@ sign endpoint. Error body is standard FastAPI `{detail}`.
 - **Rate limiting**: live. Redis-backed `slowapi` limiter with
   per-endpoint budgets (login 5/min, register 3/min, share verify
   10/min, bulk upload 3/min, search 60/min, semantic 30/min,
-  LLM 20/min, A2A 30/min) plus per-email progressive lockout after 5
-  failed logins. See
+  LLM 20/min, A2A 30/min) plus a login lockout per (account, origin)
+  after 5 failures and per account after 50. See
   [`security-rate-limiting.md`](./security-rate-limiting.md) for the
   full table.
 - **MCP HTTP rate limiting**: 50 req/s per token, 200 req/s per IP

@@ -55,9 +55,10 @@ per-process — see §Rate limiting).
   replica. A multi-worker / multi-replica deployment should migrate to
   a Redis-backed limiter; the call site (`_forgot_limiter.check(ip)`)
   does not need to change.
-- Client IP is extracted via `client_ip()`, preferring the first
-  `X-Forwarded-For` hop. Operators running behind an untrusted proxy
-  should strip spoofed XFF headers upstream.
+- Client IP is `client_ip()`, the origin decided by
+  `middleware/client_origin.py` from `BVP_TRUSTED_PROXIES`; see
+  [security-rate-limiting.md](./security-rate-limiting.md#whose-address-is-counted).
+  It used to be the first `X-Forwarded-For` hop, which the client writes.
 
 ## What a successful reset does
 
