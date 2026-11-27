@@ -10,6 +10,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 
+import { ShareAttachForm } from "@/components/ShareAttachForm";
 import { ApiError, type ShareSession, authApi } from "@/lib/api";
 
 function resourceHref(s: ShareSession | null): string {
@@ -30,6 +31,8 @@ export default function KeepAccessPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [emailExists, setEmailExists] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const tAttach = useTranslations("shareAttach");
 
   useEffect(() => {
     authApi
@@ -57,6 +60,8 @@ export default function KeepAccessPage() {
       if (e instanceof ApiError && e.status === 409) {
         setEmailExists(true);
         setErr(null);
+      } else if (e instanceof ApiError && e.status === 429) {
+        setErr(tAttach("errRateLimited"));
       } else {
         setErr(t("error"));
       }
@@ -87,10 +92,7 @@ export default function KeepAccessPage() {
     );
   }
 
-  const showBind = session.bindable || emailExists;
-  const loginBindHref = `/login?then=bind&sid=${encodeURIComponent(
-    session.share_link_id,
-  )}&next=${encodeURIComponent(resourceHref(session))}`;
+  const showBind = session.bindable || emailExists || attachOpen;
 
   return (
     <main>
@@ -101,22 +103,12 @@ export default function KeepAccessPage() {
         {showBind ? (
           <>
             {emailExists && <p className="meta">{t("emailExistsBody")}</p>}
-            <a
-              href={loginBindHref}
-              style={{
-                display: "block",
-                textAlign: "center",
-                background: "var(--bv-accent, #2563eb)",
-                color: "#fff",
-                borderRadius: 6,
-                padding: "0.6rem 0.9rem",
-                textDecoration: "none",
-                fontWeight: 500,
-                marginTop: "0.5rem",
-              }}
-            >
-              {t("loginConnect")}
-            </a>
+            {/* Signs in from this guest session and keeps the access in one
+                step; see ShareAttachForm for why it is not a login redirect. */}
+            <ShareAttachForm
+              defaultEmail={email.trim() || undefined}
+              onAttached={() => router.push(resourceHref(session))}
+            />
           </>
         ) : (
           <form onSubmit={(e) => void onCreate(e)} style={{ marginTop: "0.5rem" }}>
@@ -154,6 +146,13 @@ export default function KeepAccessPage() {
             </label>
             <button type="submit" disabled={busy} style={{ width: "100%" }}>
               {busy ? t("busy") : t("submit")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAttachOpen(true)}
+              style={{ width: "100%", marginTop: "0.5rem" }}
+            >
+              {tAttach("toggle")}
             </button>
             {err && (
               <p className="error" style={{ marginTop: "0.5rem" }}>

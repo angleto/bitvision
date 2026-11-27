@@ -119,7 +119,7 @@ export default function SiteHeader() {
               <Link href="/upload">{t("upload")}</Link>
               {user.is_admin && <AdminMenu />}
               <ActiveJobsPanel />
-              <Link href="/settings" title={user.email}>
+              <Link href="/settings" title={user.email ?? undefined}>
                 {user.display_name}
                 {user.is_admin ? ` ·${t("adminBadge")}` : ""}
               </Link>

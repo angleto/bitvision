@@ -1417,7 +1417,9 @@
       "max_uses_reached": "This link reached its maximum number of opens. Ask the sender to extend or regenerate it.",
       "resource_deleted": "The study or health record this link points at has been deleted. Reach out to the sender.",
       "unsupported_kind": "This kind of share isn't supported on the public landing yet. Open the link from an authorised account.",
-      "invalid_password": "Wrong password. Double-check that you copied it correctly."
+      "invalid_password": "Wrong password. Double-check that you copied it correctly.",
+      "claimed": "This link has already been turned into an account. Sign in to that account to see the material.",
+      "rate_limited": "Too many attempts in a short time. Wait a minute and try again."
     },
     "sharedBy": "Shared by {grantor}",
     "sharedWith": "with {recipient}",
@@ -1457,7 +1459,6 @@
     "keepAccessBody": "Create a free account: this share will stay in your records and you can reopen it without the link.",
     "createAccountCta": "Create a free account",
     "emailExistsBody": "An account already exists for this email. Log in to connect this share to your account.",
-    "loginAndConnect": "Log in and connect",
     "regEmailLabel": "Your email",
     "regEmailPlaceholder": "name@example.com",
     "regNameLabel": "Your name (optional)",
@@ -1484,7 +1485,6 @@
     "error": "Couldn't create the account. Try again, or log in if you already have one.",
     "passwordTooShort": "Password must be at least 8 characters.",
     "emailExistsBody": "An account already exists for this email. Log in to connect this share.",
-    "loginConnect": "Log in and connect",
     "notGuest": "You're not in a guest share session. Open a share link first.",
     "goStudies": "Go to studies",
     "goResource": "Open without creating an account"
@@ -3768,5 +3768,27 @@
     "missingToken": "The link is incomplete: the verification code is missing. Open it again from the email, or sign in with your email and password.",
     "signIn": "Sign in",
     "backToSignUp": "Back to sign up"
+  },
+  "shareAttach": {
+    "title": "Already have an account?",
+    "body": "Sign in and this access is kept on your account. You stay on this page.",
+    "toggle": "I already have an account",
+    "emailLabel": "Email",
+    "passwordLabel": "Password",
+    "totpLabel": "Authenticator code",
+    "totpHint": "Your account uses two-step verification: enter the 6-digit code from your app, or a backup code.",
+    "submit": "Sign in and keep access",
+    "busy": "Signing in…",
+    "forgotPassword": "Forgot your password?",
+    "errCredentials": "Wrong email or password.",
+    "errTotp": "That code is not valid. Check the time on your phone and try again.",
+    "errLocked": "Too many failed attempts from this network. Wait 15 minutes, or reset your password.",
+    "errRateLimited": "Too many attempts in a short time. Wait a minute and try again.",
+    "errRecipientMismatch": "This link was sent to a different address. Sign in with the account for that address.",
+    "errEmailNotVerified": "Confirm your email address first: open the verification email we sent you, then try again.",
+    "errMfaEnrolment": "Your account must set up two-step verification before it can sign in. Ask an administrator.",
+    "errAccountBlocked": "This account is suspended. Contact an administrator.",
+    "errAlreadyAttached": "This link is already attached to another account.",
+    "errGeneric": "Couldn't connect the link to your account. Try again."
   }
 }

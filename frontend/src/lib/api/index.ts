@@ -28,7 +28,8 @@ import {
 
 export interface Me {
   subject_id: string;
-  email: string;
+  /** ``null`` for an anonymous share-link guest, who has no address. */
+  email: string | null;
   display_name: string;
   is_admin: boolean;
   email_verified: boolean;
@@ -173,25 +174,17 @@ export const authApi = {
       "/api/share-sessions/claim",
       { method: "POST", json: body },
     ),
-  /** Attach a share grant to the CURRENT logged-in account by its link
-   *  TOKEN — used by the /info "log in and connect" path (the landing page
-   *  holds the token). Email-match enforced server-side. */
-  bindShareLinkByToken: (token: string) =>
+  /** From the current anonymous share session: sign in to an existing
+   *  account and keep the link's access on it, in one request. Answers a
+   *  missing second factor with 401 ``detail: "mfa_required"``, like
+   *  ``/api/auth/login``; resend with ``totp_code``. */
+  shareSessionAttach: (body: { email: string; password: string; totp_code?: string }) =>
     request<{
       grant_id: string;
       resource_kind: string;
       resource_id: string;
       permissions: string[];
-    }>(`/api/share-links/${token}/bind`, { method: "POST" }),
-  /** Attach a share grant (by id) to the CURRENT logged-in account — the
-   *  post-login step when the recipient already had an account. */
-  shareSessionBind: (shareLinkId: string) =>
-    request<{
-      grant_id: string;
-      resource_kind: string;
-      resource_id: string;
-      permissions: string[];
-    }>("/api/share-sessions/bind", { method: "POST", json: { share_link_id: shareLinkId } }),
+    }>("/api/share-sessions/attach", { method: "POST", json: body }),
   verifyEmail: (token: string) =>
     request<VerifyEmailResponse>("/api/auth/verify-email", {
       method: "POST",

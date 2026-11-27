@@ -23,7 +23,8 @@ import { useTranslations } from "next-intl";
 import { useParams, useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
-import { API_BASE_URL, ApiError } from "@/lib/api";
+import { ShareAttachForm } from "@/components/ShareAttachForm";
+import { API_BASE_URL, ApiError, authApi } from "@/lib/api";
 
 interface ShareInfo {
   study_title: string | null;
@@ -82,8 +83,19 @@ function confirmReceiptSilently(token: string): void {
 
 function extractErrReason(e: unknown, t: ReturnType<typeof useTranslations>): string {
   if (e instanceof ApiError) {
-    const detail = e.detail as { detail?: { reason?: string } } | undefined;
-    const reason = detail?.detail?.reason;
+    // The share routes raise ``detail={"reason": ...}``, and the problem
+    // details handler lifts that dict to the top of the body, next to
+    // ``type`` and ``status``. This used to read ``body.detail.reason``,
+    // which is never there (``detail`` is the title string), so every
+    // refusal, revoked and expired included, showed the "not found"
+    // fallback.
+    const body = e.detail as { reason?: unknown } | undefined;
+    const reason =
+      typeof body?.reason === "string"
+        ? body.reason
+        : e.status === 429
+          ? "rate_limited"
+          : undefined;
     if (reason) {
       const key = `errReason.${reason}`;
       if (t.has(key)) return t(key);
@@ -115,6 +127,7 @@ function resourceHref(info: ShareInfo | null): string {
 
 export default function SharedInfoPage() {
   const t = useTranslations("sharedLanding");
+  const tAttach = useTranslations("shareAttach");
   const params = useParams<{ token: string }>();
   const router = useRouter();
   const [info, setInfo] = useState<ShareInfo | null>(null);
@@ -135,6 +148,8 @@ export default function SharedInfoPage() {
   const [regBusy, setRegBusy] = useState(false);
   const [regErr, setRegErr] = useState<string | null>(null);
   const [emailExists, setEmailExists] = useState(false);
+  // "I already have an account" chosen without going through a 409.
+  const [attachOpen, setAttachOpen] = useState(false);
 
   useEffect(() => {
     if (info?.requires_password && !verified && passwordInputRef.current) {
@@ -203,27 +218,19 @@ export default function SharedInfoPage() {
       };
       if (regName.trim()) body.display_name = regName.trim();
       if (!info?.recipient_email_known) body.email = regEmail.trim();
-      // Token-based claim: creates the account, reconciles the grant, and
-      // logs in via the bvp_session cookie the response sets.
-      const resp = await fetch(`${API_BASE_URL}/api/share-links/${params.token}/claim`, {
-        credentials: "include",
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-        cache: "no-store",
-      });
-      if (!resp.ok) {
-        if (resp.status === 409) {
-          setEmailExists(true);
-          setRegErr(null);
-          return;
-        }
-        throw new ApiError(resp.status, await readErr(resp));
-      }
-      // Account created + grant reconciled + logged in via cookie.
+      // Session-based claim: this card only shows after ``/verify``, so the
+      // guest session already proves the link (and its password, when it
+      // has one). Creates the account, reconciles the grant, and logs in
+      // via the bvp_session cookie the response sets.
+      await authApi.shareSessionClaim(body);
       router.push(resourceHref(info));
     } catch (e) {
-      setRegErr(e instanceof ApiError ? t("regError") : t("regError"));
+      if (e instanceof ApiError && e.status === 409) {
+        setEmailExists(true);
+        setRegErr(null);
+        return;
+      }
+      setRegErr(e instanceof ApiError && e.status === 429 ? extractErrReason(e, t) : t("regError"));
     } finally {
       setRegBusy(false);
     }
@@ -274,7 +281,6 @@ export default function SharedInfoPage() {
   const directDownloadUrl = `${API_BASE_URL}/api/shared/${params.token}/download`;
   const goLabel =
     info.resource_kind === "patient" ? t("goToResourcePatient") : t("goToResourceStudy");
-  const loginBindHref = `/login?then=bind&token=${encodeURIComponent(params.token)}&next=${encodeURIComponent(resourceHref(info))}`;
 
   // ---- POST-OPEN INTERSTITIAL ------------------------------------------
   if (verified) {
@@ -331,54 +337,52 @@ export default function SharedInfoPage() {
                 {t("keepAccessBody")}
               </p>
 
-              {/* Existing account → login + bind. */}
-              {(info.bindable || emailExists) && (
+              {/* Existing account → sign in here and keep the access. */}
+              {(info.bindable || emailExists || attachOpen) && (
                 <>
                   {emailExists && (
                     <p className="meta" style={{ fontSize: "0.85rem" }}>
                       {t("emailExistsBody")}
                     </p>
                   )}
-                  <a
-                    href={loginBindHref}
-                    style={{
-                      display: "block",
-                      textAlign: "center",
-                      background: "var(--bv-accent, #2563eb)",
-                      color: "#fff",
-                      borderRadius: 6,
-                      padding: "0.55rem 0.9rem",
-                      textDecoration: "none",
-                      fontWeight: 500,
-                      marginTop: "0.5rem",
-                    }}
-                  >
-                    {t("loginAndConnect")}
-                  </a>
+                  <ShareAttachForm
+                    defaultEmail={regEmail.trim() || undefined}
+                    onAttached={() => router.push(resourceHref(info))}
+                  />
                 </>
               )}
 
               {/* No account yet → inline create-account form. */}
               {info.claimable &&
                 !emailExists &&
+                !attachOpen &&
                 (!regOpen ? (
-                  <button
-                    type="button"
-                    onClick={() => setRegOpen(true)}
-                    style={{
-                      width: "100%",
-                      marginTop: "0.5rem",
-                      background: "var(--bv-accent, #2563eb)",
-                      color: "#fff",
-                      border: "none",
-                      borderRadius: 6,
-                      padding: "0.55rem 0.9rem",
-                      fontWeight: 500,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {t("createAccountCta")}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setRegOpen(true)}
+                      style={{
+                        width: "100%",
+                        marginTop: "0.5rem",
+                        background: "var(--bv-accent, #2563eb)",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: 6,
+                        padding: "0.55rem 0.9rem",
+                        fontWeight: 500,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {t("createAccountCta")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAttachOpen(true)}
+                      style={{ width: "100%", marginTop: "0.5rem" }}
+                    >
+                      {tAttach("toggle")}
+                    </button>
+                  </>
                 ) : (
                   <form onSubmit={(e) => void handleRegister(e)} style={{ marginTop: "0.5rem" }}>
                     {!info.recipient_email_known && (
