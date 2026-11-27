@@ -23,8 +23,7 @@ patient herself, on her own health record — and the only reason it
 looked intermittent is that the claim response hands back a session, so
 the first twelve hours worked.
 
-So the two things a new local account needs are stated once, here, and
-every creation path calls them:
+So the things a new local account needs are stated once, here:
 
 :func:`start_email_verification` — mint a single-use token, put a
 message on the delivery ledger, and hand the caller the background job
@@ -32,9 +31,12 @@ to run. The ledger is what turns a relay outage into a delayed
 verification rather than a dead account.
 
 :func:`record_required_consents` — persist the ToS / privacy rows.
-Acceptance is implicit in account creation (see
-``db.models.gdpr.REQUIRED_CONSENT_KINDS``); the rows exist so the
-consent ledger reads from real records rather than synthesising them.
+The rows exist so the consent ledger reads from real records rather
+than synthesising them. They are written where the account becomes its
+holder's: at creation for the issuer (OIDC) and for an operator, and at
+the first proof of the mailbox for a registration or a share-link claim
+(``services.mailbox_proof``), since whoever fills in those forms has not
+shown that the address, and so the account, is theirs.
 
 Both flush; the caller commits. Both are idempotent enough to call on a
 path that may run twice: consents are skipped when already present, and

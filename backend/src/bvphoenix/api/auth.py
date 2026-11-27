@@ -57,7 +57,6 @@ from bvphoenix.services.account_provisioning import (
     build_verification_url,
     hash_verification_token,
     issue_verification_token,
-    record_required_consents,
     start_account_exists_mail,
     start_email_verification,
 )
@@ -409,10 +408,10 @@ async def _registration_work(
         user = User(subject_id=subject.id, email=email, password_hash=None)
         db.add(user)
         await db.flush()
-        # Required consents (ToS, Privacy Policy) are a precondition to
-        # using the platform; record explicit rows so the audit trail
-        # carries a real grant, not a synthesised one.
-        await record_required_consents(db, user=user, source="registration")
+        # No consent rows here: whoever fills in the form has not proved
+        # the address, and the account becomes the person's who does. The
+        # ToS and privacy acceptance is recorded at that proof
+        # (``services.mailbox_proof``), attributed to it.
         # Queued in the same transaction as its token: the ledger turns a
         # relay outage into a delayed mail instead of an account nobody
         # can ever set a password on.

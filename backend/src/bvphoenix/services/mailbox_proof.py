@@ -12,33 +12,128 @@ went to an account the attacker could sign in to. The reset, for its part,
 set a password from the mailbox without counting as proof of it.
 
 Both are now the same act, done here: whoever holds the link proves the
-mailbox and chooses the password, and nothing chosen before survives it.
+mailbox and chooses the password, and no credential issued before it
+survives it.
+
+Every proof:
 
 * the password becomes the one chosen now;
-* the address is marked verified, if it was not;
-* every session of the account ends, because any of them may have been
-  opened by whoever held the account before the mailbox spoke;
-* every other outstanding reset and verification link is spent;
+* every credential that acts as the account ends: its sessions, its AI
+  assistants (the client secret and every agent token), and the calendar
+  feeds it created. A session was the only one of these revoked at first;
+  an assistant minted by whoever held the account before kept acting as
+  the owner afterwards, on every patient shared with it then and later;
+* every other outstanding reset, verification and MFA-enrolment link is
+  spent;
 * the invitations and pending claims waiting on this mailbox are
   collected (``services.invitations``), in the same transaction.
 
-What it deliberately does not do is open a session: whether the caller may
-be signed in now is the route's decision (``may_sign_in_after_proof``),
-and the second factor is never considered shown by it.
+The first proof of an address (the account was never verified) also
+undoes what only the account's earlier holder could have set up, since
+nothing set up before the mailbox spoke can be the owner's:
+
+* a second factor enrolled then is removed, or it would lock the owner
+  out with somebody else's authenticator;
+* the ToS and privacy acceptance recorded at the form is withdrawn and
+  recorded again, attributed to this proof: the consent ledger must not
+  credit the owner with an acceptance given by somebody else.
+
+A reset of an address already proved keeps the second factor (a mailbox
+alone must not remove it, or a stolen mailbox would) and the consents.
+
+Not covered, and bounded: a JWT with no ``sid`` predates sessions and
+cannot be revoked by row; it lives out its own ``exp`` (the ADR 0022 grace
+period). Records and settings the earlier holder created on patients
+(contacts, inbox addresses, feeds minted by an assistant) stay where the
+owner can now see and remove them.
+
+What this does not decide is whether the caller may be signed in now:
+that is the route's (``may_sign_in_after_proof``), and the second factor
+is never considered shown by it.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth.passwords import hash_password
 from bvphoenix.config import Settings
 from bvphoenix.db.models import EmailVerificationToken, PasswordResetToken, User
+from bvphoenix.db.models.agent_tokens import AgentAssistant, AgentToken
+from bvphoenix.db.models.calendar_subscriptions import CalendarSubscription
+from bvphoenix.db.models.gdpr import REQUIRED_CONSENT_KINDS, Consent
+from bvphoenix.db.models.mfa_enrolment import MfaEnrolmentToken
 from bvphoenix.services.invitations import AttachedInvitation, reconcile_invitations_for_user
 from bvphoenix.services.sessions import revoke_all_sessions
+
+
+async def end_every_credential(db: AsyncSession, *, user: User, reason: str) -> None:
+    """Revoke everything that acts as ``user``: sessions, assistants and
+    their tokens, calendar feeds. Flushes, never commits."""
+    now = datetime.now(UTC)
+    await revoke_all_sessions(db, user_subject_id=user.subject_id, reason=reason)
+    assistants = select(AgentAssistant.id).where(AgentAssistant.owner_subject_id == user.subject_id)
+    # Both checks the auth chain makes: the bearer-hash path refuses an
+    # assistant that is revoked or inactive, the legacy agent-JWT path a
+    # token that is revoked. Clearing the secret hash is what
+    # ``POST /api/ai-assistants/{id}/revoke`` does, so the old secret can
+    # never be promoted again.
+    await db.execute(
+        update(AgentAssistant)
+        .where(
+            AgentAssistant.owner_subject_id == user.subject_id,
+            AgentAssistant.revoked_at.is_(None),
+        )
+        .values(
+            revoked_at=now,
+            is_active=False,
+            client_secret_hash=None,
+            client_secret_prefix=None,
+            updated_at=now,
+        )
+    )
+    await db.execute(
+        update(AgentToken)
+        .where(AgentToken.assistant_id.in_(assistants), AgentToken.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+    await db.execute(
+        update(CalendarSubscription)
+        .where(
+            CalendarSubscription.created_by_subject_id == user.subject_id,
+            CalendarSubscription.revoked_at.is_(None),
+        )
+        .values(revoked_at=now, revoked_by_subject_id=user.subject_id)
+    )
+    for table in (PasswordResetToken, EmailVerificationToken, MfaEnrolmentToken):
+        await db.execute(
+            update(table)
+            .where(table.user_subject_id == user.subject_id, table.used_at.is_(None))
+            .values(used_at=now)
+        )
+    await db.flush()
+
+
+async def _reattribute_required_consents(db: AsyncSession, *, user: User, source: str) -> None:
+    """Withdraw the required acceptances recorded before the first proof
+    and record them again for it. The ledger is append-only episodes, so
+    the earlier ones stay, closed, and the history says who gave which."""
+    now = datetime.now(UTC)
+    await db.execute(
+        update(Consent)
+        .where(
+            Consent.user_subject_id == user.subject_id,
+            Consent.kind.in_(tuple(REQUIRED_CONSENT_KINDS)),
+            Consent.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
+    for kind in REQUIRED_CONSENT_KINDS:
+        db.add(Consent(user_subject_id=user.subject_id, kind=kind, metadata_={"source": source}))
+    await db.flush()
 
 
 async def set_password_from_mailbox(
@@ -46,19 +141,20 @@ async def set_password_from_mailbox(
 ) -> list[AttachedInvitation]:
     """Apply the proof; see the module docstring. Flushes, never commits.
 
-    Returns the invitations collected, for the caller to audit.
+    ``reason`` names the link (``mailbox_proof``, ``password_reset``); it
+    is stamped on the revoked sessions and is the consent source on a
+    first proof. Returns the invitations collected, for the caller to
+    audit.
     """
-    now = datetime.now(UTC)
+    first_proof = user.email_verified_at is None
     user.password_hash = hash_password(new_password)
-    if user.email_verified_at is None:
-        user.email_verified_at = now
-    await revoke_all_sessions(db, user_subject_id=user.subject_id, reason=reason)
-    for table in (PasswordResetToken, EmailVerificationToken):
-        await db.execute(
-            update(table)
-            .where(table.user_subject_id == user.subject_id, table.used_at.is_(None))
-            .values(used_at=now)
-        )
+    await end_every_credential(db, user=user, reason=reason)
+    if first_proof:
+        user.email_verified_at = datetime.now(UTC)
+        user.mfa_secret = None
+        user.mfa_enabled_at = None
+        user.backup_codes_hash = None
+        await _reattribute_required_consents(db, user=user, source=reason)
     await db.flush()
     return await reconcile_invitations_for_user(db, user=user)
 
@@ -80,4 +176,4 @@ def may_sign_in_after_proof(user: User, settings: Settings) -> bool:
     return not (user.is_admin and settings.require_mfa_for_admin)
 
 
-__all__ = ["may_sign_in_after_proof", "set_password_from_mailbox"]
+__all__ = ["end_every_credential", "may_sign_in_after_proof", "set_password_from_mailbox"]

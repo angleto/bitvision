@@ -56,7 +56,6 @@ from bvphoenix.services.access_levels import (
 )
 from bvphoenix.services.account_provisioning import (
     PendingVerification,
-    record_required_consents,
     start_account_exists_mail,
     start_email_verification,
 )
@@ -1750,9 +1749,8 @@ async def _perform_claim(
         user = User(subject_id=subject.id, email=email, password_hash=None)
         db.add(user)
         await db.flush()
-        # Same steps ``POST /api/auth/register`` performs, from the same
-        # service: without them this account could never be signed in to.
-        await record_required_consents(db, user=user, source="share_link_claim")
+        # Like ``POST /api/auth/register``: the consent is recorded at
+        # the proof of the mailbox, by whoever makes it, not here.
     else:
         user = existing
 

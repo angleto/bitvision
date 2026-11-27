@@ -51,10 +51,17 @@ clicking. That is a pre-account hijack, and it is what this flow closes.
      address change).
 4. The page `POST`s `{token, new_password}`. `services/mailbox_proof.py`
    then, in one transaction: sets the password (whatever the account had
-   before is gone), marks the address verified, revokes every session of
-   the account, spends every other reset and verification link, and
-   collects the invitations and pending share-link claims waiting on the
-   mailbox. The answer is `verified` with a session, unless the account
+   before is gone), marks the address verified, ends every credential
+   that acts as the account (sessions, AI assistants with their secrets
+   and agent tokens, the calendar feeds it created), spends every other
+   reset, verification and MFA-enrolment link, and collects the
+   invitations and pending share-link claims waiting on the mailbox.
+   Because this is the first proof of the address, it also removes a
+   second factor enrolled before it and records the ToS and privacy
+   acceptance, withdrawing any recorded at the form: nothing set up
+   before the mailbox spoke is the owner's. Registration and the claim
+   record no consent themselves. A JWT without `sid` (ADR 0022 grace)
+   cannot be revoked by row and lives out its `exp`. The answer is `verified` with a session, unless the account
    signs in with more than a password (a second factor, an admin who must
    enrol one) or is suspended: then `verified` without `access_token`, and
    the page sends the person to sign in.

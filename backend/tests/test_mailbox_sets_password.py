@@ -14,7 +14,11 @@ Pinned here:
 * the password chosen then replaces whatever the account had, and every
   session opened before it ends, so the earlier holder is out;
 * the account's invitations are collected in the same act;
-* a second factor, or a suspended account, is not signed in by the link;
+* no credential issued before the proof survives it: sessions, AI
+  assistants and their tokens, calendar feeds;
+* a first proof removes a second factor enrolled before it and records
+  the ToS and privacy acceptance again, attributed to itself; a reset of
+  a proved address keeps both;
 * a link for an address changed since is still refused;
 * a claim of a share link takes no password, keeps the guest access
   until the mailbox is proved, and is completed by the proof, from the
@@ -40,8 +44,10 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from bvphoenix.auth.passwords import hash_password, verify_password
+from bvphoenix.auth.tokens import issue_agent_token
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import (
+    Consent,
     EmailVerificationToken,
     Grant,
     PasswordResetToken,
@@ -51,6 +57,9 @@ from bvphoenix.db.models import (
     User,
     UserSession,
 )
+from bvphoenix.db.models.agent_tokens import AgentAssistant, AgentToken
+from bvphoenix.db.models.calendar_subscriptions import CalendarSubscription
+from bvphoenix.db.models.gdpr import REQUIRED_CONSENT_KINDS
 from bvphoenix.db.models.sharing import PUBLIC_SUBJECT_ID
 from bvphoenix.db.session import get_db
 from bvphoenix.main import app
@@ -277,18 +286,144 @@ async def test_opening_the_link_spends_nothing(db_session, world, verification_r
 
 
 @pytest.mark.asyncio
-async def test_a_second_factor_is_not_skipped_by_the_link(db_session, world, verification_required):
-    user = await world.account(password=None, mfa=True)
-    raw = await _link_for(db_session, user)
+async def test_no_credential_of_the_earlier_holder_survives_the_proof(
+    db_session, world, verification_required
+):
+    """Sessions were the only credential the proof ended. An AI assistant
+    the squatter connected before it kept acting as the owner, on every
+    patient shared with it then and later; a calendar feed kept reading.
+    Each is checked by using it, before and after."""
+    squat = await world.account(password=SQUATTER)
+    # Both ways an assistant authenticates: its client secret (bearer-hash
+    # path) and a legacy agent JWT bound to it (``agent_tokens``).
+    secret = "assistant-secret-" + uuid.uuid4().hex
+    assistant = AgentAssistant(
+        id=uuid.uuid4(),
+        owner_subject_id=squat.subject_id,
+        label="Claude",
+        permissions=["patient:read"],
+        client_id="cid-" + uuid.uuid4().hex[:12],
+        client_secret_hash=hashlib.sha256(secret.encode()).hexdigest(),
+        client_secret_prefix=secret[:8],
+    )
+    db_session.add(assistant)
+    await db_session.flush()
+    token_id = uuid.uuid4()
+    jwt_raw, token_hash = issue_agent_token(
+        agent_token_id=token_id,
+        owner_subject_id=squat.subject_id,
+        scope=["patient:read"],
+        ttl_seconds=3600,
+    )
+    db_session.add(
+        AgentToken(
+            id=token_id,
+            assistant_id=assistant.id,
+            token_hash=token_hash,
+            token_tail=jwt_raw[-8:],
+            expires_at=datetime.now(UTC) + timedelta(hours=1),
+        )
+    )
+    patient = Patient(display_name="Squatter's record", managed_by_subject_id=squat.subject_id)
+    db_session.add(patient)
+    await db_session.flush()
+    feed = CalendarSubscription(
+        patient_id=patient.id, label="feed", created_by_subject_id=squat.subject_id
+    )
+    db_session.add(feed)
+    await db_session.commit()
+    raw = await _link_for(db_session, squat)
+
+    async with _browser(db_session) as c:
+        bearers = {"secret": secret, "jwt": jwt_raw}
+        before = {
+            k: (await c.get("/api/me/scopes", headers={"Authorization": f"Bearer {v}"})).status_code
+            for k, v in bearers.items()
+        }
+        proved = await c.post("/api/auth/verify-email", json={"token": raw, "new_password": OWNER})
+        c.cookies.clear()
+        after = {
+            k: (await c.get("/api/me/scopes", headers={"Authorization": f"Bearer {v}"})).status_code
+            for k, v in bearers.items()
+        }
+    assert before == {"secret": 200, "jwt": 200}, before
+    assert proved.json()["status"] == "verified", proved.text
+    assert after == {"secret": 401, "jwt": 401}, "the squatter's assistant must stop acting"
+    gone = await _fresh(db_session, AgentAssistant, AgentAssistant.id == assistant.id)
+    assert gone.revoked_at is not None and gone.client_secret_hash is None
+    stale_feed = await _fresh(db_session, CalendarSubscription, CalendarSubscription.id == feed.id)
+    assert stale_feed.revoked_at is not None
+    await db_session.execute(Patient.__table__.delete().where(Patient.id == patient.id))
+    await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_the_first_proof_undoes_what_only_the_earlier_holder_set_up(
+    db_session, world, verification_required
+):
+    """A second factor enrolled before the address was ever proved is the
+    earlier holder's, and kept would lock the owner out with somebody
+    else's authenticator; the acceptance of ToS and privacy recorded at
+    the form was given by whoever filled it in. The first proof removes
+    the one and records the other again, attributed to itself."""
+    squat = await world.account(password=SQUATTER, mfa=True)
+    db_session.add_all(
+        Consent(user_subject_id=squat.subject_id, kind=k, metadata_={"source": "registration"})
+        for k in REQUIRED_CONSENT_KINDS
+    )
+    await db_session.commit()
+    raw = await _link_for(db_session, squat)
     async with _browser(db_session) as c:
         r = await c.post("/api/auth/verify-email", json={"token": raw, "new_password": OWNER})
         me = await c.get("/api/auth/me")
-    assert r.status_code == 200, r.text
-    assert r.json() == {**r.json(), "status": "verified", "access_token": None}
-    assert "set-cookie" not in r.headers
-    assert me.status_code == 401
+    assert r.json()["status"] == "verified" and r.json()["access_token"], r.text
+    assert me.status_code == 200
+    after = await _fresh(db_session, User, User.subject_id == squat.subject_id)
+    assert after.mfa_enabled_at is None and after.mfa_secret is None
+    rows = (
+        (
+            await db_session.execute(
+                select(Consent)
+                .where(Consent.user_subject_id == squat.subject_id)
+                .execution_options(populate_existing=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    live = {(row.kind, row.metadata_.get("source")) for row in rows if row.revoked_at is None}
+    assert live == {(k, "mailbox_proof") for k in REQUIRED_CONSENT_KINDS}
+    assert all(
+        row.revoked_at is not None for row in rows if row.metadata_["source"] == "registration"
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_reset_keeps_the_second_factor_of_a_proved_address(
+    db_session, world, verification_required
+):
+    """The mailbox alone must not remove a second factor the owner set
+    up, or a stolen mailbox would; nor withdraw their consents."""
+    user = await world.account(password=SQUATTER, verified=True, mfa=True)
+    raw = "reset-" + uuid.uuid4().hex
+    db_session.add(
+        PasswordResetToken(
+            user_subject_id=user.subject_id,
+            token_hash=hashlib.sha256(raw.encode()).hexdigest(),
+            expires_at=datetime.now(UTC) + timedelta(minutes=15),
+        )
+    )
+    await db_session.commit()
+    async with _browser(db_session) as c:
+        r = await c.post("/api/auth/reset-password", json={"token": raw, "new_password": OWNER})
+    assert r.status_code == 204, r.text
     after = await _fresh(db_session, User, User.subject_id == user.subject_id)
-    assert after.email_verified_at is not None and verify_password(OWNER, after.password_hash)
+    assert after.mfa_enabled_at is not None and after.mfa_secret is not None
+    assert (
+        await db_session.execute(
+            select(Consent.id).where(Consent.user_subject_id == user.subject_id)
+        )
+    ).first() is None
 
 
 @pytest.mark.asyncio

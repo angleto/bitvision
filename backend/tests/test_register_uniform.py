@@ -40,6 +40,7 @@ from sqlalchemy import select
 from bvphoenix.auth.passwords import hash_password, verify_password
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import (
+    Consent,
     EmailDelivery,
     EmailVerificationToken,
     Subject,
@@ -167,6 +168,11 @@ async def test_new_and_existing_addresses_get_the_same_answer(
     assert a.json() == b.json() == {"status": "check_your_mail"}
     assert "set-cookie" not in a.headers and "set-cookie" not in b.headers
     assert (await _user(db_session, fresh)).password_hash is None
+    # Consent is recorded at the proof of the mailbox, not by whoever
+    # filled in the form.
+    assert (
+        await db_session.execute(select(Consent.id).where(Consent.user_subject_id == created))
+    ).first() is None
     assert await _mails(db_session, fresh) == ["email_verification"]
 
 

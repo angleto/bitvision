@@ -43,9 +43,14 @@ per-process — see §Rate limiting).
 
 A reset is the same act as the link registration mails, through the same
 function (`services/mailbox_proof.py`): the password is set, the address
-is marked verified, every session ends, every other reset and verification
-link is spent, and the invitations and pending share-link claims waiting
-on the mailbox are collected. Until 2026-11-27 a reset left the address
+is marked verified, every credential that acts as the account ends
+(sessions, AI assistants and their tokens, the calendar feeds it created;
+the owner reconnects their assistants after a reset), every other reset,
+verification and MFA-enrolment link is spent, and the invitations and
+pending share-link claims waiting on the mailbox are collected. A reset
+of an address already proved keeps the second factor and the consents:
+the mailbox alone must not remove a second factor, or a stolen mailbox
+would. Until 2026-11-27 a reset left the address
 unverified, so an owner who took back an account somebody had registered
 with their address stayed locked out of what was shared with them.
 
