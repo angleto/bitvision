@@ -103,7 +103,7 @@ jobs:
         run: |
           uv sync --extra dev
           uv run alembic upgrade head
-          uv run pytest tests/test_db_gate.py tests/test_clinical_event_documents.py tests/integration/test_catalog_db.py tests/test_hybrid_text_dense.py tests/test_clinical_events_calendar_v1.py tests/test_clinical_events_patch_api.py tests/test_clinical_events_amend_time.py tests/test_clinical_events_create_api.py tests/test_collab_fixes.py tests/test_contact_identity.py tests/test_invitation_reconciliation.py -q
+          uv run pytest tests/test_db_gate.py tests/test_clinical_event_documents.py tests/integration/test_catalog_db.py tests/test_hybrid_text_dense.py tests/test_clinical_events_calendar_v1.py tests/test_clinical_events_patch_api.py tests/test_clinical_events_amend_time.py tests/test_clinical_events_create_api.py tests/test_collab_fixes.py tests/test_contact_identity.py tests/test_invitation_reconciliation.py tests/test_login_throttling.py -q
 
   search-eval:
     name: Search relevance gate

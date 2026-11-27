@@ -44,9 +44,12 @@ from bvphoenix.auth import (
     require_user,
     verify_password,
 )
-from bvphoenix.config import get_settings
+from bvphoenix.auth.password_login import authenticate_password, complete_login, record_failure
+from bvphoenix.config import Settings, get_settings
 from bvphoenix.db.models import User
 from bvphoenix.db.session import get_db
+from bvphoenix.middleware.audit_dependency import AuditDep
+from bvphoenix.services.rate_limit import LOGIN_LIMIT, client_ip, limiter
 
 router = APIRouter(tags=["mfa"])
 
@@ -258,27 +261,30 @@ async def mfa_disable(
 
 
 @router.post("/auth/login-mfa", response_model=TokenOut)
+@limiter.limit(LOGIN_LIMIT)
 async def login_mfa(
     request: Request,
     response: Response,
     body: LoginMfaIn,
     db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    audit: AuditDep,
 ) -> TokenOut:
     """Combined password + TOTP login. Use this once the user has
     confirmed MFA is active on their account — ``/auth/login`` will
-    otherwise respond with ``detail = "mfa_required"``."""
-    user = (
-        await db.execute(select(User).where(User.email == body.email.lower()))
-    ).scalar_one_or_none()
-    if (
-        user is None
-        or not user.password_hash
-        or not verify_password(body.password, user.password_hash)
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="invalid credentials",
-        )
+    otherwise respond with ``detail = "mfa_required"``.
+
+    Same budget, lockout and account checks as ``/auth/login``, from the
+    same function: this route used to have none of them.
+    """
+    user = await authenticate_password(
+        db,
+        request=request,
+        email=body.email,
+        password=body.password,
+        settings=settings,
+        audit=audit,
+    )
     if user.mfa_enabled_at is None:
         # Admins without MFA still can't slip through this endpoint.
         raise HTTPException(
@@ -286,10 +292,19 @@ async def login_mfa(
             detail="mfa_not_enabled",
         )
     if not verify_mfa_code(user, body.totp_code):
+        await record_failure(user, email=user.email, origin=client_ip(request), audit=audit)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="invalid_totp",
         )
+    await complete_login(request=request, email=user.email)
+    await audit.log(
+        action="login_success",
+        actor_subject_id=user.subject_id,
+        resource_kind="user",
+        resource_id=user.subject_id,
+        metadata={"second_factor": True},
+    )
     await db.commit()  # persist backup-code consumption, if any
     token = issue_access_token(subject_id=user.subject_id, email=user.email, is_admin=user.is_admin)
     # Mirror the /login flow: emit the HttpOnly session cookie so the

@@ -196,9 +196,12 @@ The endpoint is restricted to admins via
   line under the `bvphoenix.audit` logger. Operators should monitor
   that channel. We deliberately avoid retry logic to keep latency
   predictable and prevent runaway queues if Postgres is unhealthy.
-- **Client IP.** The service honours `X-Forwarded-For` (first hop) and
-  `X-Real-IP` when present. In the infra manifest (`docs/` + traefik
-  / nginx front door), these headers are safe to trust.
+- **Client IP.** The address `middleware/client_origin.py` decided:
+  `X-Forwarded-For` is believed only from `BVP_TRUSTED_PROXIES`, read from
+  the right. Until 2026-11-27 this recorded the first `X-Forwarded-For`
+  hop or `X-Real-IP`, both of which the client can write, so older rows
+  carry whatever address the caller claimed. See
+  [security-rate-limiting.md](./security-rate-limiting.md#whose-address-is-counted).
 - **Retention.** Rows are append-only. Retention policy is an
   operational concern handled out-of-band; the schema does not expire
   rows automatically.

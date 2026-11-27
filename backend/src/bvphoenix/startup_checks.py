@@ -72,6 +72,21 @@ def _check_cors(settings: Settings, errors: list[str]) -> None:
         )
 
 
+def _check_trusted_proxies(settings: Settings, errors: list[str]) -> None:
+    """A trust list that covers the internet lets every client choose the
+    address its rate limits, lockout and audit rows are keyed on. A
+    malformed entry, ``*`` included, is already refused when settings
+    load (``config.trusted_proxy_networks``)."""
+    from bvphoenix.config import trusted_proxy_networks
+
+    for network in trusted_proxy_networks(settings.trusted_proxies):
+        if network.prefixlen == 0 or (network.is_global and network.num_addresses > 1):
+            errors.append(
+                f"BVP_TRUSTED_PROXIES entry {network} reaches public addresses; "
+                "only the proxies' own (private) networks may be trusted."
+            )
+
+
 def run_startup_checks(settings: Settings) -> None:
     """Validate the effective configuration. Raise ``RuntimeError`` with
     every violation concatenated into the message (so operators see the
@@ -83,6 +98,7 @@ def run_startup_checks(settings: Settings) -> None:
     _check_jwt(settings, errors)
     _check_s3(settings, errors)
     _check_cors(settings, errors)
+    _check_trusted_proxies(settings, errors)
 
     if errors:
         joined = "\n  - ".join(errors)

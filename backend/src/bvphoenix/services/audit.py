@@ -38,6 +38,7 @@ from sqlalchemy import select, update
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import AuditLog, AuditSessionView
 from bvphoenix.db.session import SessionFactory
+from bvphoenix.middleware.client_origin import client_ip
 
 _log = logging.getLogger("bvphoenix.audit")
 
@@ -103,29 +104,20 @@ def _scrub(value: Any) -> Any:
 
 
 def _client_ip(request: Request | None) -> str | None:
-    """Best-effort client IP extraction, honoring X-Forwarded-For if
-    set by a trusted proxy (nginx/traefik in the infra manifest).
+    """The client's address as ``middleware.client_origin`` decided it.
 
-    When behind a reverse proxy, the first hop in X-Forwarded-For is
-    the originating client — that's what's forensically interesting.
+    This used to read the first ``X-Forwarded-For`` hop, then
+    ``X-Real-IP``. Both are written by the client unless a trusted proxy
+    overwrites them, so the audit trail recorded whatever address the
+    caller chose to claim. The origin is now decided once, from the right
+    end of the header and only for a trusted peer, and read here.
     """
     if request is None:
         return None
-    xff = request.headers.get("x-forwarded-for")
-    candidate: str | None = None
-    if xff:
-        first = xff.split(",")[0].strip()
-        if first:
-            candidate = first
-    if not candidate:
-        real = request.headers.get("x-real-ip")
-        if real:
-            candidate = real.strip()
-    if not candidate and request.client and request.client.host:
-        candidate = request.client.host
+    candidate = client_ip(request)
     # audit_log.ip_address is INET — drop pseudo-hosts (e.g. the Starlette
     # TestClient sends "testclient") so the insert doesn't fail.
-    if candidate and not _looks_like_ip(candidate):
+    if not _looks_like_ip(candidate):
         return None
     return candidate
 

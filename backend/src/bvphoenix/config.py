@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from functools import lru_cache
 from typing import Literal
 
@@ -46,6 +47,20 @@ class Settings(BaseSettings):
     # API is served on — rejecting Host-spoofed requests closes a class
     # of cache-poisoning / password-reset-link-forgery attacks.
     trusted_hosts: str = Field(default="")
+
+    # Comma-separated addresses or CIDR blocks of the reverse proxies whose
+    # ``X-Forwarded-For`` / ``X-Forwarded-Proto`` this service believes.
+    # Read by ``middleware.client_origin``, which is the only place the
+    # client's network origin is decided; rate limits, login lockout and
+    # the audit trail all read what it decided.
+    #
+    # The default trusts nothing but loopback, so a misconfiguration fails
+    # towards "every request comes from the proxy" (limits too tight)
+    # rather than towards "the client chooses its own address" (limits
+    # gone). Production names the pod network Traefik runs in; see
+    # ``trusted_proxy_networks`` for the parse and ``startup_checks`` for
+    # the values production refuses.
+    trusted_proxies: str = Field(default="127.0.0.1")
 
     # HSTS max-age in seconds. 63072000 = 2 years, the value preload
     # requires. Only emitted when ``env == "production"`` — HSTS on a
@@ -549,6 +564,36 @@ class Settings(BaseSettings):
     app_version: str = Field(default="")
     app_git_sha: str = Field(default="")
     app_build_date: str = Field(default="")
+
+    @model_validator(mode="after")
+    def _parse_trusted_proxies(self) -> Settings:
+        """Reject a malformed proxy list when settings load, not on the
+        first request that happens to carry a forwarded header."""
+        trusted_proxy_networks(self.trusted_proxies)
+        return self
+
+
+IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
+
+
+@lru_cache(maxsize=8)
+def trusted_proxy_networks(value: str) -> tuple[IPNetwork, ...]:
+    """Parse ``trusted_proxies`` into networks. A bare address is a /32
+    (or /128). Raises ``ValueError`` naming the entry it cannot read.
+
+    Cached on the string so a request pays a tuple lookup, and a test
+    that changes the setting gets the new value without a reset.
+    """
+    networks: list[IPNetwork] = []
+    for raw in value.split(","):
+        entry = raw.strip()
+        if not entry:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError as exc:
+            raise ValueError(f"BVP_TRUSTED_PROXIES: {entry!r} is not an address or CIDR") from exc
+    return tuple(networks)
 
 
 @lru_cache

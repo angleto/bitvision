@@ -29190,7 +29190,7 @@
     },
     "/api/auth/login-mfa": {
       "post": {
-        "description": "Combined password + TOTP login. Use this once the user has\nconfirmed MFA is active on their account — ``/auth/login`` will\notherwise respond with ``detail = \"mfa_required\"``.",
+        "description": "Combined password + TOTP login. Use this once the user has\nconfirmed MFA is active on their account — ``/auth/login`` will\notherwise respond with ``detail = \"mfa_required\"``.\n\nSame budget, lockout and account checks as ``/auth/login``, from the\nsame function: this route used to have none of them.",
         "operationId": "login_mfa_api_auth_login_mfa_post",
         "requestBody": {
           "content": {

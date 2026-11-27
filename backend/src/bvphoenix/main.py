@@ -13,6 +13,7 @@ from bvphoenix.api import api_router
 from bvphoenix.api.a2a import AGENT_CARD
 from bvphoenix.config import get_settings
 from bvphoenix.logging import install_phi_redaction
+from bvphoenix.middleware.client_origin import ClientOriginMiddleware
 from bvphoenix.middleware.problem_details import install_problem_details
 from bvphoenix.services.rate_limit import limiter
 from bvphoenix.startup_checks import run_startup_checks
@@ -343,6 +344,11 @@ app.add_middleware(
     production=_is_production,
     hsts_max_age=settings.hsts_max_age,
 )
+
+# Added last, so it runs first: every middleware and route after it reads
+# the client's origin, and the rate limiter above is one of them. See
+# ``middleware/client_origin.py``.
+app.add_middleware(ClientOriginMiddleware)
 
 install_problem_details(app)
 

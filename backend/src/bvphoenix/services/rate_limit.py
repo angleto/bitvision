@@ -1,34 +1,29 @@
-"""Central rate limiter + progressive login lockout.
+"""Central rate limiter + login lockout.
 
 Public surface:
 
-* ``limiter`` — a ``slowapi.Limiter`` used as a decorator on route
-  handlers. Falls back to in-memory storage when Redis is unavailable so
-  dev/tests don't require a live Redis.
-* ``LOGIN_LIMIT`` / ``REGISTER_LIMIT`` / ``SHARE_VERIFY_LIMIT`` — the
-  default per-IP string limits used by the auth + sharing routes.
-* ``record_login_failure`` / ``clear_login_failures`` /
-  ``is_locked_out`` — progressive per-email lockout. After
-  ``LOGIN_LOCKOUT_THRESHOLD`` consecutive failures the email is locked
-  for ``LOGIN_LOCKOUT_SECONDS``. Email is hashed (sha256) before being
-  used as a Redis key to avoid storing raw addresses.
+* ``limiter``: a ``slowapi.Limiter`` used as a decorator on route
+  handlers, keyed on the client's network origin. When Redis does not
+  answer, the route limits are enforced from process memory and Redis is
+  retried; see :func:`build_limiter`.
+* ``LOGIN_LIMIT`` / ``REGISTER_LIMIT`` / ``SHARE_VERIFY_LIMIT`` and the
+  rest: per-origin budgets used by the routes.
+* ``record_login_failure`` / ``clear_login_failures`` / ``is_locked_out``:
+  the login lockout, counted per (identity, origin) and per identity.
+  Addresses and origins are hashed (sha256) before they become keys.
+* ``SlidingWindowRateLimiter``: per-process budgets for the mail-sending
+  unauthenticated routes (forgot-password, resend-verification).
 
-Design notes:
-
-* The limiter is built with ``get_remote_address`` as the key function,
-  which reads ``request.client.host``. Deployments behind a reverse
-  proxy should set ``X-Forwarded-For`` forwarding on the proxy and rely
-  on Uvicorn's ``--proxy-headers`` to populate ``request.client``
-  correctly.
-* Redis access for the lockout uses the same async client the rest of
-  the codebase uses (see ``services/a2a_store.py``). If Redis is down
-  we silently fall back to an in-process counter — good enough for a
-  single-worker dev setup and fail-open for availability.
+Every one of them reads the origin through :func:`client_ip`, which
+returns what ``middleware.client_origin`` decided. Nothing here reads a
+forwarded header: see that module for why, and for what it does not
+protect against.
 """
 
 from __future__ import annotations
 
 import hashlib
+import logging
 import threading
 import time
 from dataclasses import dataclass
@@ -36,7 +31,6 @@ from typing import Any
 
 from fastapi import HTTPException, Request, status
 from slowapi import Limiter
-from slowapi.util import get_remote_address
 
 try:
     from redis import asyncio as aioredis  # type: ignore[import-not-found]
@@ -44,10 +38,14 @@ except ImportError:  # pragma: no cover — arq pulls redis transitively
     aioredis = None  # type: ignore[assignment]
 
 from bvphoenix.config import get_settings
+from bvphoenix.middleware.client_origin import client_ip
+
+logger = logging.getLogger(__name__)
 
 # Default per-IP limits. Tuned for interactive UX (a human signing in)
 # while tight enough that credential stuffing becomes expensive.
-LOGIN_LIMIT = "5/minute"
+LOGIN_LIMIT_PER_MINUTE = 5
+LOGIN_LIMIT = f"{LOGIN_LIMIT_PER_MINUTE}/minute"
 REGISTER_LIMIT = "3/minute"
 SHARE_VERIFY_LIMIT = "10/minute"
 # Per-IP cap on share-link payload streams. A leaked link should not
@@ -89,140 +87,226 @@ LLM_LIMIT = (
 )
 A2A_LIMIT = "30/minute"  # POST /api/a2a (JSON-RPC; anon card lookup included)
 
-# Progressive lockout thresholds.
+# Login lockout. Two counters, because they answer different attacks:
+#
+# * per (identity, origin): five failures from one network origin lock
+#   that origin out of that account for fifteen minutes. This is what
+#   stops a single client guessing, and it no longer locks the owner:
+#   failures somebody else causes from somewhere else do not count
+#   against the owner's own network. Measured on 0adc53d, the owner typing
+#   the right password got 423 after five failures from another origin,
+#   which made "know an address" enough to keep anybody out.
+#
+# * per identity, every origin: fifty failures in fifteen minutes lock the
+#   account everywhere. This bounds guessing spread across many origins.
+#
+# What this does not cover: an attacker with fifty origins can still lock
+# an account for fifteen minutes, and an attacker with fewer can make
+# 49 guesses per window per account. The per-origin budgets on the routes
+# (``LOGIN_LIMIT``) bound how fast each origin spends them. Counters live
+# in Redis; while Redis is unreachable they live in each process, so with
+# N replicas the thresholds are effectively N times higher for that span.
 LOGIN_LOCKOUT_THRESHOLD = 5
-LOGIN_LOCKOUT_SECONDS = 15 * 60  # 15 minutes
-_LOCKOUT_FAIL_WINDOW_SECONDS = 15 * 60  # counter TTL when still under threshold
+LOGIN_IDENTITY_LOCKOUT_THRESHOLD = 50
+LOGIN_LOCKOUT_SECONDS = 15 * 60
+_LOCKOUT_FAIL_WINDOW_SECONDS = 15 * 60  # counter TTL while still under threshold
 
 _LOCKOUT_KEY_PREFIX = "login:lockout:"
 _FAILCOUNT_KEY_PREFIX = "login:fails:"
 
 
-def _build_limiter() -> Limiter:
-    """Construct the global ``Limiter``.
+def build_limiter(storage_uri: str) -> Limiter:
+    """The route limiter over ``storage_uri``.
 
-    We try Redis first (shared across workers) and fall back to the
-    in-process default so tests don't need a live Redis instance.
+    ``in_memory_fallback_enabled``: when the storage stops answering, the
+    route limits keep being enforced from process memory and the storage
+    is retried, instead of every limited route raising. Without it a Redis
+    outage failed every login with a 500 (measured on 0adc53d: slowapi
+    raised ``redis.exceptions.ConnectionError`` out of ``/api/auth/login``).
+    Login does not need Redis to be correct, only to be shared.
+
+    The key is :func:`client_ip`, the origin decided once by
+    ``middleware.client_origin``; slowapi's default reads the socket peer,
+    which in production is the proxy.
+    """
+    return Limiter(
+        key_func=client_ip,
+        storage_uri=storage_uri,
+        default_limits=[],
+        in_memory_fallback_enabled=True,
+    )
+
+
+limiter = build_limiter(get_settings().redis_url)
+
+
+def _hash(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _identity_key(email: str) -> str:
+    return _hash(email.strip().lower())
+
+
+def _pair_key(email: str, origin: str) -> str:
+    return _hash(f"{email.strip().lower()}|{origin}")
+
+
+class LockoutBackend:
+    """Expiring counters and flags in Redis, with process memory standing
+    in whenever Redis does not answer.
+
+    Every Redis operation is guarded, not only the first connection: a
+    Redis that goes away after start must not turn a login into a 500.
+    After a failure Redis is not tried again for ``_RETRY_SECONDS``.
     """
 
-    settings = get_settings()
-    try:
-        return Limiter(
-            key_func=get_remote_address,
-            storage_uri=settings.redis_url,
-            default_limits=[],
-        )
-    except Exception:  # pragma: no cover — slowapi rarely raises here
-        return Limiter(key_func=get_remote_address, default_limits=[])
+    _RETRY_SECONDS = 30.0
+    # Bound on the memory stand-in. Expired entries are purged when it is
+    # reached; if it is still full the oldest entries are dropped, which
+    # can only shorten a lockout, never extend one.
+    _MEMORY_MAX_ENTRIES = 100_000
 
-
-limiter = _build_limiter()
-
-
-def _hash_email(email: str) -> str:
-    return hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()
-
-
-class _LockoutBackend:
-    """Redis-backed failure counter with an in-memory fallback."""
-
-    def __init__(self) -> None:
+    def __init__(self, *, redis_url: str) -> None:
+        self._redis_url = redis_url
         self._client: Any | None = None
-        self._use_memory: bool = aioredis is None
-        # (count, reset_at_epoch)
-        self._fail_mem: dict[str, tuple[int, float]] = {}
-        self._lock_mem: dict[str, float] = {}
+        self._down_until = 0.0 if aioredis is not None else float("inf")
+        self._mem: dict[str, tuple[int, float]] = {}  # key -> (value, expires_at)
+        self._mem_lock = threading.Lock()
 
-    async def _get_client(self) -> Any | None:
-        if self._use_memory:
+    async def _redis(self) -> Any | None:
+        if time.monotonic() < self._down_until:
             return None
         if self._client is None:
-            settings = get_settings()
-            try:
-                self._client = aioredis.from_url(
-                    settings.redis_url, encoding="utf-8", decode_responses=True
-                )
-                await self._client.ping()
-            except Exception:
-                self._client = None
-                self._use_memory = True
+            self._client = aioredis.from_url(
+                self._redis_url,
+                encoding="utf-8",
+                decode_responses=True,
+                socket_connect_timeout=0.5,
+                socket_timeout=0.5,
+            )
         return self._client
 
-    async def is_locked(self, email_hash: str) -> bool:
-        client = await self._get_client()
-        key = f"{_LOCKOUT_KEY_PREFIX}{email_hash}"
-        if client is None:
-            exp = self._lock_mem.get(email_hash)
-            if exp is None:
-                return False
-            if exp < time.time():
-                self._lock_mem.pop(email_hash, None)
-                return False
-            return True
-        return bool(await client.exists(key))
+    def _mark_down(self, exc: BaseException) -> None:
+        logger.warning("login lockout: Redis unavailable, using process memory: %s", exc)
+        self._down_until = time.monotonic() + self._RETRY_SECONDS
 
-    async def record_failure(self, email_hash: str) -> int:
-        """Increment the consecutive-failure counter. If it reaches the
-        threshold, set a lockout key. Returns the new count.
-        """
+    # -- memory stand-in -------------------------------------------------
+    def _mem_get(self, key: str) -> int:
+        with self._mem_lock:
+            item = self._mem.get(key)
+            if item is None:
+                return 0
+            if item[1] <= time.time():
+                self._mem.pop(key, None)
+                return 0
+            return item[0]
 
-        client = await self._get_client()
-        fail_key = f"{_FAILCOUNT_KEY_PREFIX}{email_hash}"
-        lock_key = f"{_LOCKOUT_KEY_PREFIX}{email_hash}"
+    def _mem_put(self, key: str, value: int, ttl: float) -> None:
+        with self._mem_lock:
+            if len(self._mem) >= self._MEMORY_MAX_ENTRIES:
+                now = time.time()
+                for k in [k for k, (_, exp) in self._mem.items() if exp <= now]:
+                    del self._mem[k]
+                while len(self._mem) >= self._MEMORY_MAX_ENTRIES:
+                    self._mem.pop(next(iter(self._mem)))
+            self._mem[key] = (value, time.time() + ttl)
 
-        if client is None:
-            count, reset_at = self._fail_mem.get(email_hash, (0, 0.0))
+    def _mem_incr(self, key: str, ttl: float) -> int:
+        with self._mem_lock:
+            item = self._mem.get(key)
             now = time.time()
-            if reset_at < now:
-                count = 0
-            count += 1
-            self._fail_mem[email_hash] = (count, now + _LOCKOUT_FAIL_WINDOW_SECONDS)
-            if count >= LOGIN_LOCKOUT_THRESHOLD:
-                self._lock_mem[email_hash] = now + LOGIN_LOCKOUT_SECONDS
-                self._fail_mem.pop(email_hash, None)
-            return count
+            if item is None or item[1] <= now:
+                value, expires = 1, now + ttl
+            else:
+                value, expires = item[0] + 1, item[1]
+            self._mem[key] = (value, expires)
+            return value
 
-        count = int(await client.incr(fail_key))
-        # Only set TTL on first increment — ``incr`` doesn't touch TTL.
-        if count == 1:
-            await client.expire(fail_key, _LOCKOUT_FAIL_WINDOW_SECONDS)
-        if count >= LOGIN_LOCKOUT_THRESHOLD:
-            await client.set(lock_key, "1", ex=LOGIN_LOCKOUT_SECONDS)
-            await client.delete(fail_key)
-        return count
+    # -- operations ------------------------------------------------------
+    async def flagged(self, key: str) -> bool:
+        client = await self._redis()
+        if client is not None:
+            try:
+                return bool(await client.exists(key))
+            except Exception as exc:
+                self._mark_down(exc)
+        return self._mem_get(key) > 0
 
-    async def clear(self, email_hash: str) -> None:
-        client = await self._get_client()
-        if client is None:
-            self._fail_mem.pop(email_hash, None)
-            self._lock_mem.pop(email_hash, None)
-            return
-        await client.delete(
-            f"{_FAILCOUNT_KEY_PREFIX}{email_hash}", f"{_LOCKOUT_KEY_PREFIX}{email_hash}"
-        )
+    async def flag(self, key: str, ttl: int) -> None:
+        client = await self._redis()
+        if client is not None:
+            try:
+                await client.set(key, "1", ex=ttl)
+                return
+            except Exception as exc:
+                self._mark_down(exc)
+        self._mem_put(key, 1, ttl)
+
+    async def incr(self, key: str, ttl: int) -> int:
+        client = await self._redis()
+        if client is not None:
+            try:
+                count = int(await client.incr(key))
+                if count == 1:
+                    await client.expire(key, ttl)
+                return count
+            except Exception as exc:
+                self._mark_down(exc)
+        return self._mem_incr(key, ttl)
+
+    async def delete(self, *keys: str) -> None:
+        client = await self._redis()
+        if client is not None:
+            try:
+                await client.delete(*keys)
+            except Exception as exc:
+                self._mark_down(exc)
+        with self._mem_lock:
+            for key in keys:
+                self._mem.pop(key, None)
 
 
-_backend = _LockoutBackend()
+_backend = LockoutBackend(redis_url=get_settings().redis_url)
 
 
-async def is_locked_out(email: str) -> bool:
-    """True if the email is currently locked out from login attempts."""
-    return await _backend.is_locked(_hash_email(email))
+async def is_locked_out(email: str, origin: str) -> bool:
+    """True if attempts at ``email`` from ``origin`` are currently refused,
+    either because this origin failed too often or because the account
+    failed too often from everywhere."""
+    return await _backend.flagged(
+        f"{_LOCKOUT_KEY_PREFIX}pair:{_pair_key(email, origin)}"
+    ) or await _backend.flagged(f"{_LOCKOUT_KEY_PREFIX}id:{_identity_key(email)}")
 
 
-async def record_login_failure(email: str) -> int:
-    """Increment the consecutive-failure counter for ``email``.
+async def record_login_failure(email: str, origin: str) -> None:
+    """Count one failed attempt at ``email`` from ``origin``: a wrong
+    password, or a wrong second factor after a right password."""
+    pair = _pair_key(email, origin)
+    identity = _identity_key(email)
+    pair_count = await _backend.incr(
+        f"{_FAILCOUNT_KEY_PREFIX}pair:{pair}", _LOCKOUT_FAIL_WINDOW_SECONDS
+    )
+    identity_count = await _backend.incr(
+        f"{_FAILCOUNT_KEY_PREFIX}id:{identity}", _LOCKOUT_FAIL_WINDOW_SECONDS
+    )
+    if pair_count >= LOGIN_LOCKOUT_THRESHOLD:
+        await _backend.flag(f"{_LOCKOUT_KEY_PREFIX}pair:{pair}", LOGIN_LOCKOUT_SECONDS)
+        await _backend.delete(f"{_FAILCOUNT_KEY_PREFIX}pair:{pair}")
+    if identity_count >= LOGIN_IDENTITY_LOCKOUT_THRESHOLD:
+        await _backend.flag(f"{_LOCKOUT_KEY_PREFIX}id:{identity}", LOGIN_LOCKOUT_SECONDS)
+        await _backend.delete(f"{_FAILCOUNT_KEY_PREFIX}id:{identity}")
 
-    Returns the new count. Once the threshold is reached the caller
-    should treat the account as locked (subsequent ``is_locked_out``
-    calls will return True).
+
+async def clear_login_failures(email: str, origin: str) -> None:
+    """Forget this origin's failures once it has completed a login.
+
+    The account-wide counter is left to expire on its own: a success from
+    one place says nothing about guessing from the others, and clearing it
+    would let an attacker reset it by interleaving with the owner.
     """
-    return await _backend.record_failure(_hash_email(email))
-
-
-async def clear_login_failures(email: str) -> None:
-    """Clear the consecutive-failure counter — call on successful login."""
-    await _backend.clear(_hash_email(email))
+    pair = _pair_key(email, origin)
+    await _backend.delete(f"{_FAILCOUNT_KEY_PREFIX}pair:{pair}")
 
 
 @dataclass
@@ -268,29 +352,13 @@ class SlidingWindowRateLimiter:
             bucket.hits.append(now)
 
 
-def client_ip(request: Request) -> str:
-    """Best-effort client IP, preferring the first ``X-Forwarded-For`` hop.
-
-    Behind a trusted reverse proxy this is the real client; direct access
-    falls back to the socket peer. We don't attempt strict CIDR trust
-    lists here — rate limiting is a defence-in-depth layer, not an
-    authorisation boundary.
-    """
-    xff = request.headers.get("x-forwarded-for")
-    if xff:
-        first = xff.split(",", 1)[0].strip()
-        if first:
-            return first
-    if request.client and request.client.host:
-        return request.client.host
-    return "unknown"
-
-
 __all__ = [
     "A2A_LIMIT",
     "BULK_UPLOAD_LIMIT",
     "LLM_LIMIT",
+    "LOGIN_IDENTITY_LOCKOUT_THRESHOLD",
     "LOGIN_LIMIT",
+    "LOGIN_LIMIT_PER_MINUTE",
     "LOGIN_LOCKOUT_SECONDS",
     "LOGIN_LOCKOUT_THRESHOLD",
     "REGISTER_LIMIT",
@@ -302,7 +370,9 @@ __all__ = [
     "SHARE_VERIFY_LIMIT",
     "STOW_LIMIT",
     "UPLOAD_LIMIT",
+    "LockoutBackend",
     "SlidingWindowRateLimiter",
+    "build_limiter",
     "clear_login_failures",
     "client_ip",
     "is_locked_out",

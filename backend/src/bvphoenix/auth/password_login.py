@@ -1,0 +1,126 @@
+"""Checking a password, once, for every route that accepts one.
+
+``/auth/login`` and ``/auth/login-mfa`` each used to do this themselves,
+and only the first did it fully. ``/auth/login-mfa`` had no rate limit, no
+lockout and no record of failures, so it was an unlimited password oracle
+for every account, MFA or not: for an account without MFA it answered
+``mfa_not_enabled`` exactly when the password was right. Measured on
+0adc53d, 30 wrong passwords all got 401, never 429 or 423. Neither route
+refused a blocked account: login answered 200 and set the cookie, and
+every request after it answered 403.
+
+So the steps, and their order, live here:
+
+1. refuse an origin (or an account) that is locked out, before looking at
+   the password, so a locked-out guesser learns nothing;
+2. check the password; a failure is counted and audited;
+3. refuse a blocked account, which only the holder of the password is
+   told about;
+4. refuse an unverified address when verification is required.
+
+The caller does what differs between routes (the second factor, opening
+the session) and calls :func:`complete_login` only once the whole login
+has succeeded. A right password followed by a wrong second factor is
+therefore still a failure that counts, which is what keeps the second
+factor from being guessed without limit by whoever has the password.
+"""
+
+from __future__ import annotations
+
+from fastapi import HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from bvphoenix.auth.passwords import verify_password
+from bvphoenix.config import Settings
+from bvphoenix.db.models import User
+from bvphoenix.middleware.problem_details import problem
+from bvphoenix.services.rate_limit import (
+    LOGIN_LOCKOUT_SECONDS,
+    clear_login_failures,
+    client_ip,
+    is_locked_out,
+    record_login_failure,
+)
+
+
+async def authenticate_password(
+    db: AsyncSession,
+    *,
+    request: Request,
+    email: str,
+    password: str,
+    settings: Settings,
+    audit,
+) -> User:
+    """Return the account whose password this is, or raise.
+
+    Does not open a session and does not clear the failure counter: see
+    the module docstring for why both are the caller's.
+    """
+    email = email.strip().lower()
+    origin = client_ip(request)
+
+    if await is_locked_out(email, origin):
+        raise problem(
+            status.HTTP_423_LOCKED,
+            "login_locked",
+            "too many failed sign-in attempts; try again later",
+            headers={"Retry-After": str(LOGIN_LOCKOUT_SECONDS)},
+        )
+
+    user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    if user is None or not user.password_hash or not verify_password(password, user.password_hash):
+        await record_failure(user, email=email, origin=origin, audit=audit)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid credentials")
+
+    # The same rule ``require_user`` applies to every request, applied
+    # before a session exists rather than after. Admins are exempt there so
+    # they cannot lock themselves out, and the exemption is kept here so
+    # the two never disagree about who may be signed in.
+    if not user.is_active and not user.is_admin:
+        await audit.log(
+            action="login_refused",
+            actor_subject_id=user.subject_id,
+            resource_kind="user",
+            resource_id=user.subject_id,
+            metadata={"reason": "account_blocked"},
+        )
+        raise problem(
+            status.HTTP_403_FORBIDDEN,
+            "account_blocked",
+            "this account has been suspended",
+            extra={"reason": user.blocked_reason},
+        )
+
+    if settings.require_email_verification and user.email_verified_at is None:
+        # 403 rather than 401 so the client can distinguish "bad
+        # password" from "please verify", and a stable slug so the login
+        # screen can offer the resend action. The credentials were
+        # correct, so naming the state leaks nothing the caller does not
+        # already hold.
+        raise problem(
+            status.HTTP_403_FORBIDDEN,
+            "email_not_verified",
+            "this address has not been verified yet",
+        )
+    return user
+
+
+async def record_failure(user: User | None, *, email: str, origin: str, audit) -> None:
+    """Count and audit one failed attempt: a wrong password, or a wrong
+    second factor after a right one."""
+    await record_login_failure(email, origin)
+    attempted = user.subject_id if user is not None else None
+    await audit.log(
+        action="login_failed",
+        actor_subject_id=attempted,
+        resource_kind="user",
+        resource_id=attempted,
+        metadata={"email_attempted": email},
+    )
+
+
+async def complete_login(*, request: Request, email: str) -> None:
+    """The whole login succeeded from this origin: forget its failures."""
+    await clear_login_failures(email.strip().lower(), client_ip(request))

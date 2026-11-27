@@ -32,9 +32,9 @@ from bvphoenix.auth import (
     hash_password,
     issue_access_token,
     require_user,
-    verify_password,
 )
 from bvphoenix.auth.deps import clear_session_cookie, set_session_cookie
+from bvphoenix.auth.password_login import authenticate_password, complete_login
 from bvphoenix.auth.tokens import decode_token
 from bvphoenix.config import Settings, get_settings
 from bvphoenix.db.models import (
@@ -81,11 +81,8 @@ from bvphoenix.services.rate_limit import (
     LOGIN_LIMIT,
     REGISTER_LIMIT,
     SlidingWindowRateLimiter,
-    clear_login_failures,
     client_ip,
-    is_locked_out,
     limiter,
-    record_login_failure,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -376,47 +373,17 @@ async def login(
     settings: Annotated[Settings, Depends(get_settings)],
     audit: AuditDep,
 ) -> TokenOut:
-    email = body.email.lower()
-    # 423 rather than 401 so clients can distinguish "try again later" from
-    # "wrong password" and stop retrying.
-    if await is_locked_out(email):
-        raise HTTPException(
-            status_code=status.HTTP_423_LOCKED,
-            detail="account temporarily locked due to repeated failed logins",
-        )
-
-    user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
-    if (
-        user is None
-        or not user.password_hash
-        or not verify_password(body.password, user.password_hash)
-    ):
-        await record_login_failure(email)
-        attempted_subject = user.subject_id if user else None
-        await audit.log(
-            action="login_failed",
-            actor_subject_id=attempted_subject,
-            resource_kind="user",
-            resource_id=attempted_subject,
-            metadata={"email_attempted": body.email.lower()},
-        )
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="invalid credentials",
-        )
-    await clear_login_failures(email)
-    if settings.require_email_verification and user.email_verified_at is None:
-        # 403 rather than 401 so the client can distinguish "bad
-        # password" from "please verify", and a stable slug rather than
-        # prose so the login screen can offer the resend action instead
-        # of printing an English sentence at a dead end. The credentials
-        # were correct, so naming the state leaks nothing the caller
-        # does not already hold.
-        raise problem(
-            status.HTTP_403_FORBIDDEN,
-            "email_not_verified",
-            "this address has not been verified yet",
-        )
+    # Lockout, password, blocked account and unverified address are
+    # decided in one place for every route that takes a password; see
+    # ``auth.password_login``.
+    user = await authenticate_password(
+        db,
+        request=request,
+        email=body.email,
+        password=body.password,
+        settings=settings,
+        audit=audit,
+    )
     # MFA gating: active MFA → 401 mfa_required (frontend pivots to
     # /auth/login-mfa); unenrolled admin → 403 when enforcement is on.
     # Full flow lives in bvphoenix.api.mfa / docs/security-mfa.md.
@@ -430,6 +397,7 @@ async def login(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="mfa_enrolment_required",
         )
+    await complete_login(request=request, email=user.email)
     await audit.log(
         action="login_success",
         actor_subject_id=user.subject_id,
