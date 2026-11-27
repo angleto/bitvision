@@ -15,6 +15,31 @@ from bvphoenix.api.patients._shared import *  # noqa: F403
 router = APIRouter()
 
 
+async def _require_contact_owner(db, *, user, patient) -> None:
+    """Refuse a caller who may read this patient but not write its contacts.
+
+    Owner only, the same action ``/delegate`` and ``/undelegate`` below
+    require: a contact carries the delegation pointers, so writing one is
+    managing who can reach the record. These routes used to admit anyone
+    holding ``read:metadata``, so a viewer grant or a share-link visitor
+    could add, edit and remove contacts and revoke a delegation with
+    ``revoke_delegation=true``.
+
+    Runs after ``_get_patient_or_404``, which each route still calls
+    itself (the cross-patient guard test reads the route bodies): somebody
+    who cannot read the patient got 404 there, as everywhere else.
+    Somebody who can read it already knows it exists, and gets a 403 with
+    a stable slug instead of being told the record they are looking at
+    was not found.
+    """
+    if not await can_patient(db, user=user, action=DELETE, patient=patient):
+        raise problem(
+            403,
+            "contacts_owner_only",
+            "only the owner of this health record can change its contacts",
+        )
+
+
 # ``uq_patient_contacts_patient_email`` (alembic 0049) is what actually
 # forbids two contacts sharing a mailbox on one patient; this turns the
 # resulting IntegrityError into the stable code the UI branches on.
@@ -70,9 +95,7 @@ async def create_patient_contact(
     replace-all semantics on ``update_patient.contacts``."""
     enforce_agent_scope(request, "patient:write")
     patient = await _get_patient_or_404(db, patient_id, user, request)
-    perms = await effective_permissions_on_patient(db, user=user, patient=patient)
-    if DELETE not in perms and READ_METADATA not in perms:
-        raise HTTPException(status_code=403, detail="cannot edit this patient")
+    await _require_contact_owner(db, user=user, patient=patient)
     from bvphoenix.services import patient_contacts as svc
 
     try:
@@ -170,9 +193,7 @@ async def patch_patient_contact(
     other primary on the same patient atomically."""
     enforce_agent_scope(request, "patient:write")
     patient = await _get_patient_or_404(db, patient_id, user, request)
-    perms = await effective_permissions_on_patient(db, user=user, patient=patient)
-    if DELETE not in perms and READ_METADATA not in perms:
-        raise HTTPException(status_code=403, detail="cannot edit this patient")
+    await _require_contact_owner(db, user=user, patient=patient)
     from bvphoenix.services import patient_contacts as svc
 
     fields = body.model_dump(exclude_unset=True)
@@ -235,9 +256,7 @@ async def delete_patient_contact(
     """
     enforce_agent_scope(request, "patient:write")
     patient = await _get_patient_or_404(db, patient_id, user, request)
-    perms = await effective_permissions_on_patient(db, user=user, patient=patient)
-    if DELETE not in perms and READ_METADATA not in perms:
-        raise HTTPException(status_code=403, detail="cannot edit this patient")
+    await _require_contact_owner(db, user=user, patient=patient)
     from bvphoenix.services import patient_contacts as svc
 
     outcome = await svc.delete_contact(

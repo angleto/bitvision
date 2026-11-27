@@ -71,13 +71,16 @@ TEXTUAL_FIELDS: dict[str, str] = {
 # and which therefore always land on ``main``.
 #
 # The consultation-branch rule exists because a non-owner editing the
-# *clinical* record is proposing something the owner reviews. That is
-# the wrong shape for a contact: a delegated editor correcting a phone
-# number is exercising a permission somebody already granted them, not
-# opening a case for review, and routing them through a consultation
-# branch would mean a clinical review to fix a typo. For these kinds
-# the endpoint's permission check IS the authorization, and the branch
-# question has one answer.
+# *clinical* record is proposing something the owner reviews. A contact
+# is not clinical content and is not reviewable: only the owner may
+# write one (``api/patients/contacts._patient_for_contact_write``), and
+# the owner's change is the decision, so it belongs on ``main`` even
+# when the request carries a consultation id. That is all this set
+# decides. It does NOT authorize anybody: the endpoint's own check does,
+# and for contacts that check is owner-only, because a contact carries
+# the delegation pointers. (It was once argued here that a delegated
+# editor should fix a phone number directly; the endpoint then admitted
+# anybody with ``read:metadata``, share-link visitors included.)
 #
 # Adding a kind here is a deliberate statement that its content is not
 # reviewable, so keep the set small and argue each entry.
