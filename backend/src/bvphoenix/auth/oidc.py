@@ -37,8 +37,9 @@ Which account the issuer may sign in as:
 What it deliberately does not do: an external issuer's login is not our
 second factor. A session opened here never has ``mfa_satisfied``. An
 account that has a second factor is refused here (``mfa_use_password``)
-rather than signed in without it, until a challenge step exists; an admin
-without one is refused while ``require_mfa_for_admin`` holds.
+rather than signed in without it, until a challenge step exists. An admin
+without one, while ``require_mfa_for_admin`` holds, gets what the
+password login gives: the mailed enrolment link, and no session.
 
 Until 2026-11-27 none of the above held: no nonce, no PKCE, the address
 was linked unverified, the local JWT was put in the URL fragment for a
@@ -62,7 +63,7 @@ import httpx
 import jwt as pyjwt
 from authlib.jose import JsonWebKey, JsonWebToken
 from authlib.jose.errors import JoseError
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -73,6 +74,8 @@ from bvphoenix.db.models import Subject, User
 from bvphoenix.db.session import get_db
 from bvphoenix.middleware.audit_dependency import AuditDep
 from bvphoenix.services.account_provisioning import record_required_consents
+from bvphoenix.services.email_delivery import run_in_background as run_email_delivery
+from bvphoenix.services.mfa_enrolment import request_enrolment_link
 from bvphoenix.services.rate_limit import LOGIN_LIMIT, limiter
 
 logger = logging.getLogger(__name__)
@@ -353,6 +356,18 @@ async def _resolve_account(
     return user, None
 
 
+def _must_enrol_second_factor(user: User, settings: Settings) -> bool:
+    """An admin who has not set up a second factor while it is required.
+
+    Answered as ``/auth/login`` answers it: a mailed one-time link to the
+    enrolment page (``services.mfa_enrolment``) and no session. The issuer
+    has proved its own credentials, not the mailbox, and a session on
+    either credential alone would let whoever stole it enrol their own
+    authenticator and become admin.
+    """
+    return user.is_admin and settings.require_mfa_for_admin and user.mfa_enabled_at is None
+
+
 def _refusal(user: User, settings: Settings) -> str | None:
     """The account rules a password login applies, for this login."""
     if not user.is_active and not user.is_admin:
@@ -361,8 +376,6 @@ def _refusal(user: User, settings: Settings) -> str | None:
         # The issuer's login is not our second factor; signing in here
         # would skip the one this account set up.
         return "mfa_use_password"
-    if user.is_admin and settings.require_mfa_for_admin:
-        return "mfa_enrolment_required"
     if settings.require_email_verification and user.email_verified_at is None:
         return "email_unverified"
     return None
@@ -372,6 +385,7 @@ def _refusal(user: User, settings: Settings) -> str | None:
 @limiter.limit(LOGIN_LIMIT)
 async def oidc_callback(
     request: Request,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     audit: AuditDep,
     transport: Transport,
@@ -421,6 +435,22 @@ async def oidc_callback(
             metadata={"via": "oidc", "reason": refusal},
         )
         return _fail(refusal)
+
+    if _must_enrol_second_factor(user, s):
+        pending = await request_enrolment_link(db, user=user, settings=s)
+        await audit.log(
+            action="login_enrolment_link",
+            actor_subject_id=user.subject_id,
+            resource_kind="user",
+            resource_id=user.subject_id,
+            metadata={"via": "oidc", "mail_sent": pending is not None},
+        )
+        await db.commit()
+        if pending is not None:
+            background_tasks.add_task(run_email_delivery, pending.delivery_id, pending.message)
+        # The same answer whether or not a mail went now: one sent less
+        # than five minutes ago is still on its way.
+        return _fail("mfa_enrolment_link_sent")
 
     resp = RedirectResponse(url=flow["next"], status_code=status.HTTP_302_FOUND)
     # Never mfa_satisfied: see the module docstring.

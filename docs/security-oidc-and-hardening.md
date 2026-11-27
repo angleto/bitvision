@@ -56,7 +56,7 @@ redirects to `/login?oidc_error=<code>`:
 | `identity_conflict` | the address is linked to a different identity at the issuer |
 | `account_blocked` | the account is suspended |
 | `mfa_use_password` | the account has a second factor: sign in with password and code |
-| `mfa_enrolment_required` | an admin without a second factor while `BVP_REQUIRE_MFA_FOR_ADMIN` |
+| `mfa_enrolment_link_sent` | an admin without a second factor while `BVP_REQUIRE_MFA_FOR_ADMIN`: the enrolment link was mailed (or one went out less than 5 minutes ago); no session is opened |
 
 ### Configuration
 
@@ -96,9 +96,13 @@ second factor: a session opened here never has `mfa_satisfied`. An
 account that has set up a second factor is refused with
 `mfa_use_password` rather than signed in without it; a challenge step
 that accepts the code after the issuer is a follow-up. An admin without a
-second factor is refused while `BVP_REQUIRE_MFA_FOR_ADMIN` holds. Every
-outcome writes an audit row (`login_success`, `login_failed`,
-`login_refused`, with `via: oidc`).
+second factor, while `BVP_REQUIRE_MFA_FOR_ADMIN` holds, gets what the
+password login gives (see `docs/security-mfa.md`): the mailed one-time
+enrolment link, and no session. The issuer proves its own credentials,
+not the mailbox, and a session on either alone would let whoever stole
+them enrol their own authenticator. Every outcome writes an audit row
+(`login_success`, `login_failed`, `login_refused`,
+`login_enrolment_link`, with `via: oidc`).
 
 Until 2026-11-27 none of this held. There was no nonce and no PKCE, and
 the address was linked unverified. The local JWT was handed to a frontend

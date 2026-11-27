@@ -17,7 +17,9 @@ What these pin:
   a revocable session row and an HttpOnly cookie (no token in the URL),
   the consents a new account must have, an audit row, and the same
   refusals (blocked account, an admin who has not set up a second factor,
-  an account whose second factor the issuer would bypass);
+  an account whose second factor the issuer would bypass), and an admin
+  who has not set up a second factor gets the mailed enrolment link that
+  the password login sends, never a session;
 * every failure lands the browser on the login page with a code it can
   explain, never on a JSON error page.
 
@@ -54,7 +56,7 @@ from sqlalchemy import select
 
 from bvphoenix.auth import oidc
 from bvphoenix.config import get_settings
-from bvphoenix.db.models import AuditLog, Consent, Subject, User, UserSession
+from bvphoenix.db.models import AuditLog, Consent, EmailDelivery, Subject, User, UserSession
 from bvphoenix.db.session import get_db
 from bvphoenix.main import app
 from bvphoenix.services import rate_limit
@@ -381,7 +383,6 @@ async def test_a_first_login_with_an_unverified_address_creates_nothing(db_sessi
     [
         ({"active": False}, "account_blocked"),
         ({"mfa": True}, "mfa_use_password"),
-        ({"admin": True}, "mfa_enrolment_required"),
     ],
 )
 async def test_the_issuer_does_not_bypass_an_account_rule(
@@ -396,6 +397,50 @@ async def test_the_issuer_does_not_bypass_an_account_rule(
         r = await _sign_in(c, issuer)
     assert _landing(r) == ("/login", {"oidc_error": code})
     assert "bvp_session" not in r.headers.get("set-cookie", "")
+
+
+@pytest.mark.asyncio
+async def test_an_admin_without_a_second_factor_gets_the_enrolment_link_not_a_session(
+    db_session, issuer, people, monkeypatch
+):
+    """The issuer proves its own credentials, not the mailbox, so it earns
+    what the password earns at /auth/login: a mailed one-time link to the
+    enrolment page, and no session of any kind."""
+    monkeypatch.setattr(get_settings(), "require_mfa_for_admin", True)
+    sub = uuid.uuid4().hex
+    email = _email()
+    admin = await people(email, sub=sub, admin=True)
+    issuer.claims = {"sub": sub, "email": email, "email_verified": True}
+    async with _browser(db_session) as c:
+        first = await _sign_in(c, issuer)
+        again = await _sign_in(c, issuer)
+    assert _landing(first) == ("/login", {"oidc_error": "mfa_enrolment_link_sent"})
+    assert _landing(again) == ("/login", {"oidc_error": "mfa_enrolment_link_sent"})
+    assert "bvp_session" not in first.headers.get("set-cookie", "")
+    sessions = (
+        (
+            await db_session.execute(
+                select(UserSession).where(UserSession.user_subject_id == admin.subject_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert sessions == []
+    mails = (
+        (
+            await db_session.execute(
+                select(EmailDelivery).where(
+                    EmailDelivery.subject_id == admin.subject_id,
+                    EmailDelivery.purpose == "mfa_enrolment",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    # One link: the second sign-in within five minutes does not mail again.
+    assert len(mails) == 1
 
 
 @pytest.mark.asyncio
