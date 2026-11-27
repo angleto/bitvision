@@ -23,6 +23,7 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth.tokens import issue_agent_token
+from bvphoenix.db import session as _db_session_module
 from bvphoenix.db.models import (
     AgentAssistant,
     AgentAssistantPatient,
@@ -37,6 +38,37 @@ from bvphoenix.db.models import (
 from bvphoenix.db.models.principals import Subject
 from bvphoenix.db.session import SessionFactory
 from bvphoenix.services.rate_limit import limiter as _app_limiter
+
+
+# One connection never crosses event loops in production: a process runs
+# one loop, and the pool lives in it. This test process runs several:
+# pytest-asyncio's session loop, and one per ``starlette.testclient.
+# TestClient``, which drives the app from a portal thread. A connection
+# the app opened inside a TestClient's loop went back to the shared pool,
+# and the next async test to check it out failed with "Future attached to
+# a different loop" (or "Event loop is closed"), wherever it happened to
+# be: test_acquisition_phase_ingest and test_text_embedding failed that way
+# in every full run for weeks, and any test written after them could be
+# next. Measured 2026-11-27: test_study_tier_patch followed by any DB test
+# reproduces it. Without a pool each checkout opens a connection in the
+# loop that asks for it, which is the production invariant; pooling
+# itself is not what these tests are about.
+def _rebind_without_pool() -> None:
+    from sqlalchemy.pool import NullPool
+
+    from bvphoenix.config import get_settings
+    from bvphoenix.db.engine import make_async_engine
+
+    engine = make_async_engine(
+        get_settings().database_url,
+        poolclass=NullPool,
+        connect_args={"statement_cache_size": 250},
+    )
+    _db_session_module.engine = engine
+    SessionFactory.configure(bind=engine)
+
+
+_rebind_without_pool()
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from httpx import AsyncClient
