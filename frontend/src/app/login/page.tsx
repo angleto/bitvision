@@ -51,6 +51,8 @@ function LoginForm() {
   // account created by the share-link claim flow looked exactly like a
   // forgotten password. This is the actionable state instead.
   const [needsVerification, setNeedsVerification] = useState(false);
+  const [enrolmentMailSent, setEnrolmentMailSent] = useState(false);
+  const tEnrol = useTranslations("mfaEnrol");
   const [resendState, setResendState] = useState<"idle" | "sending" | "sent">("idle");
   const [busy, setBusy] = useState(false);
 
@@ -108,6 +110,15 @@ function LoginForm() {
           return;
         }
       }
+      if (errorCode(e) === "mfa_enrolment_required") {
+        // Right password, admin without a second factor: a one-time link
+        // to set it up went to the account's address. The password alone
+        // opens nothing, so there is nothing more to do on this form.
+        setEnrolmentMailSent(true);
+        setErr(null);
+        setBusy(false);
+        return;
+      }
       if (errorCode(e) === "email_not_verified") {
         setNeedsVerification(true);
         setResendState("idle");
@@ -124,6 +135,34 @@ function LoginForm() {
   // The address is right, the password is right, and the account still
   // cannot be used. Nothing on the login form can fix that, so the form
   // steps aside for the one action that can.
+  // An admin without a second factor: the password was right, and the
+  // link that sets the factor up went to the account's address.
+  if (enrolmentMailSent) {
+    return (
+      <div className="form">
+        <h1>{t("title")}</h1>
+        <output
+          style={{
+            display: "block",
+            padding: "0.75rem 0.9rem",
+            borderRadius: "var(--bv-r-sm)",
+            background: "var(--bv-info-soft)",
+            color: "var(--bv-fg)",
+            fontSize: "0.9rem",
+          }}
+        >
+          <p style={{ margin: 0 }}>{tEnrol("mailSentTitle")}</p>
+          <p style={{ margin: "0.4rem 0 0", color: "var(--bv-fg-soft)" }}>
+            {tEnrol("mailSentBody", { email: email.trim().toLowerCase() })}
+          </p>
+        </output>
+        <button type="button" className="ghost" onClick={() => setEnrolmentMailSent(false)}>
+          {t("verifyBack")}
+        </button>
+      </div>
+    );
+  }
+
   if (needsVerification) {
     return (
       <div className="form">

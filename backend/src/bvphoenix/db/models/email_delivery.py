@@ -72,6 +72,9 @@ EMAIL_DELIVERY_PURPOSES: tuple[str, ...] = (
     "email_verification",
     "notification",
     "probe",
+    # The one-time link an unenrolled admin uses to enrol MFA
+    # (``db.models.mfa_enrolment``, migration 0052).
+    "mfa_enrolment",
 )
 
 # ``queued``      — owed, eligible once next_attempt_at passes

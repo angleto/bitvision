@@ -50,9 +50,15 @@ export interface ShareSession {
   recipient_email_known: boolean;
 }
 
+/** Set by ``/auth/mfa-enrolment`` (the mailed link): the session it
+ * opened is good for one thing only, enrolling the second factor
+ * (backend migration 0052). */
+export type LoginNextStep = "mfa_enrolment" | null;
+
 export interface TokenResponse {
   access_token: string;
   token_type: "bearer";
+  next_step?: LoginNextStep;
 }
 
 /** ``already_verified``: the link was spent on an address that is
@@ -185,6 +191,13 @@ export const authApi = {
       resource_id: string;
       permissions: string[];
     }>("/api/share-sessions/attach", { method: "POST", json: body }),
+  /** Spend the mailed MFA-enrolment link; opens the session that can
+   * only enrol the second factor. Called on a click, never on load. */
+  openMfaEnrolment: (token: string) =>
+    request<TokenResponse>("/api/auth/mfa-enrolment", {
+      method: "POST",
+      json: { token },
+    }),
   verifyEmail: (token: string) =>
     request<VerifyEmailResponse>("/api/auth/verify-email", {
       method: "POST",
@@ -214,6 +227,9 @@ export interface MfaStatus {
   pending: boolean;
   enabled_at: string | null;
   backup_codes_remaining: number;
+  /** The caller is on the enrolment-only session: enrolling is all it
+   * can do, and activating hands over an ordinary session. */
+  enrolment_required?: boolean;
 }
 
 export interface MfaSetup {

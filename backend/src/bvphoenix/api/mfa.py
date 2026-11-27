@@ -35,22 +35,20 @@ import pyotp
 import qrcode
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth import (
     hash_password,
-    issue_access_token,
     require_user,
-    verify_password,
 )
-from bvphoenix.auth.password_login import authenticate_password, complete_login, record_failure
+from bvphoenix.auth.deps import require_user_or_enrolment
+from bvphoenix.auth.password_login import sign_in
 from bvphoenix.auth.second_factor import verify_mfa_code, verify_totp
 from bvphoenix.config import Settings, get_settings
 from bvphoenix.db.models import User
 from bvphoenix.db.session import get_db
 from bvphoenix.middleware.audit_dependency import AuditDep
-from bvphoenix.services.rate_limit import LOGIN_LIMIT, client_ip, limiter
+from bvphoenix.services.rate_limit import LOGIN_LIMIT, limiter
 
 router = APIRouter(tags=["mfa"])
 
@@ -102,6 +100,9 @@ class MfaStatusOut(BaseModel):
     pending: bool
     enabled_at: datetime | None
     backup_codes_remaining: int
+    # This caller is on the ``mfa_enrolment`` session: enrolling is the
+    # only thing it can do, and activating replaces it with a real one.
+    enrolment_required: bool = False
 
 
 class LoginMfaIn(BaseModel):
@@ -121,18 +122,26 @@ class TokenOut(BaseModel):
 
 
 @router.get("/mfa/status", response_model=MfaStatusOut)
-async def mfa_status(user: Annotated[User, Depends(require_user)]) -> MfaStatusOut:
+async def mfa_status(
+    request: Request,
+    user: Annotated[User, Depends(require_user_or_enrolment)],
+) -> MfaStatusOut:
     return MfaStatusOut(
         enabled=user.mfa_enabled_at is not None,
         pending=user.mfa_secret is not None and user.mfa_enabled_at is None,
         enabled_at=user.mfa_enabled_at,
         backup_codes_remaining=len(user.backup_codes_hash or []),
+        enrolment_required=_on_enrolment_session(request),
     )
+
+
+def _on_enrolment_session(request: Request) -> bool:
+    return getattr(request.state, "session_restricted", None) == "mfa_enrolment"
 
 
 @router.post("/mfa/setup", response_model=MfaSetupOut)
 async def mfa_setup(
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[User, Depends(require_user_or_enrolment)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> MfaSetupOut:
     """Start (or restart) TOTP enrolment.
@@ -165,9 +174,12 @@ async def mfa_setup(
 
 @router.post("/mfa/activate", response_model=MfaActivateOut)
 async def mfa_activate(
+    request: Request,
+    response: Response,
     body: MfaActivateIn,
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[User, Depends(require_user_or_enrolment)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    audit: AuditDep,
 ) -> MfaActivateOut:
     if user.mfa_enabled_at is not None:
         raise HTTPException(
@@ -188,9 +200,33 @@ async def mfa_activate(
     plain_codes = [_generate_backup_code() for _ in range(BACKUP_CODE_COUNT)]
     user.backup_codes_hash = [hash_password(c) for c in plain_codes]
     user.mfa_enabled_at = datetime.now(UTC)
-    await db.commit()
+    enabled_at = user.mfa_enabled_at
 
-    return MfaActivateOut(backup_codes=plain_codes, enabled_at=user.mfa_enabled_at)
+    if _on_enrolment_session(request):
+        # The enrolment session has done its one job. It ends here, and
+        # the admin gets an ordinary session that has shown a code (the
+        # one just verified), so the app opens without a second login.
+        from bvphoenix.auth.deps import open_browser_session
+        from bvphoenix.services.sessions import revoke_session
+
+        await revoke_session(
+            db,
+            session_id=request.state.session_id,
+            user_subject_id=user.subject_id,
+            reason="mfa_enrolled",
+        )
+        await open_browser_session(
+            db, user=user, request=request, response=response, mfa_satisfied=True
+        )
+    await db.commit()
+    await audit.log(
+        action="mfa_enrolled",
+        actor_subject_id=user.subject_id,
+        resource_kind="user",
+        resource_id=user.subject_id,
+        metadata={"from_enrolment_session": _on_enrolment_session(request)},
+    )
+    return MfaActivateOut(backup_codes=plain_codes, enabled_at=enabled_at)
 
 
 @router.post("/mfa/disable", status_code=status.HTTP_204_NO_CONTENT)
@@ -240,27 +276,25 @@ async def login_mfa(
     Same budget, lockout and account checks as ``/auth/login``, from the
     same function: this route used to have none of them.
     """
-    user = await authenticate_password(
+    result = await sign_in(
         db,
         request=request,
         email=body.email,
         password=body.password,
+        totp_code=body.totp_code,
         settings=settings,
         audit=audit,
     )
-    if user.mfa_enabled_at is None:
-        # Admins without MFA still can't slip through this endpoint.
+    user = result.user
+    if not result.mfa_satisfied:
+        # No second factor on this account: this route is for the ones
+        # that have it. An unenrolled admin is sent to ``/auth/login``,
+        # which opens the enrolment session; nobody gets a session here
+        # without a code.
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="mfa_not_enabled",
         )
-    if not verify_mfa_code(user, body.totp_code):
-        await record_failure(user, email=user.email, origin=client_ip(request), audit=audit)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="invalid_totp",
-        )
-    await complete_login(request=request, email=user.email)
     await audit.log(
         action="login_success",
         actor_subject_id=user.subject_id,

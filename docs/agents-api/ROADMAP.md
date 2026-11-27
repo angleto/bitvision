@@ -60,6 +60,7 @@ ADR principali (status: tutti accepted salvo dove indicato).
 - [x] [P1][S3] [ADR 0020: Hardlink documenti e invariante no-orphan](decisions/0020-documents-hardlinks-and-no-orphan-invariant.md)
 - [x] [P0][S1] [ADR 0021: Riconciliazione degli inviti per email e identità del contatto](decisions/0021-invitation-reconciliation-and-contact-identity.md)
 - [x] [P0][S1] [ADR 0022: Durata della sessione scelta dall'utente e sessioni revocabili](decisions/0022-session-lifetime-and-devices.md)
+- [x] [P0][S1] [ADR 0023: L'admin attiva il secondo fattore dal browser, con un link via mail](decisions/0023-admin-mfa-enrolment-by-mailed-link.md)
 
 ## Sprint 1: Foundation cross-cutting
 

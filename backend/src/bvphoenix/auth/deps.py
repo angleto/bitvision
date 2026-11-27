@@ -210,6 +210,70 @@ async def _resolve_user_from_creds(
     return await _resolve_credential(request, effective, db)
 
 
+def _enrolment_required() -> HTTPException:
+    from bvphoenix.middleware.problem_details import problem
+
+    return problem(
+        status.HTTP_403_FORBIDDEN,
+        "mfa_enrolment_required",
+        "set up two-factor authentication to continue",
+    )
+
+
+async def require_user_or_enrolment(
+    request: Request,
+    creds: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> User:
+    """``require_user``, plus the restricted ``mfa_enrolment`` session.
+
+    Only for the routes an admin who has not enrolled the second factor
+    needs in order to do it: read who they are, set up and activate the
+    factor, sign out. Everything else uses ``require_user`` and refuses
+    that session. A route reading ``request.state.session_restricted``
+    knows which of the two it got.
+    """
+    user = await _resolve_user_from_creds(request, creds, db)
+    if user is None:
+        parked = getattr(request.state, "enrolment_user", None)
+        if parked is not None:
+            request.state.session_restricted = "mfa_enrolment"
+            return parked
+    # One resolution, then the same 401 / blocked-account rules as
+    # ``require_user`` (which takes the user it is given).
+    return await require_user(user)
+
+
+async def open_enrolment_session(
+    db,
+    *,
+    user,
+    request: Request,
+    response: Response,
+) -> str:
+    """Open the session an unenrolled admin uses to enrol MFA, and set its
+    cookie. Returns the token. Flushes; the caller commits.
+
+    The token lives exactly as long as the session (fifteen minutes) and
+    is never renewed: ``touch_session`` does not slide it.
+    """
+    from bvphoenix.db.models.user_sessions import ENROLMENT_SESSION_SECONDS
+    from bvphoenix.services import sessions as sessions_svc
+
+    session = await sessions_svc.start_enrolment_session(
+        db, user=user, user_agent=request.headers.get("user-agent")
+    )
+    token = issue_access_token(
+        subject_id=user.subject_id,
+        email=user.email,
+        is_admin=user.is_admin,
+        ttl_seconds=ENROLMENT_SESSION_SECONDS,
+        session_id=session.id,
+    )
+    set_session_cookie(response, request, token, max_age=ENROLMENT_SESSION_SECONDS)
+    return token
+
+
 async def optional_user(
     request: Request,
     creds: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
@@ -224,6 +288,8 @@ async def optional_user(
     instead.
     """
     user = await _resolve_user_from_creds(request, creds, db)
+    if user is None and getattr(request.state, "enrolment_user", None) is not None:
+        raise _enrolment_required()
     if user is None:
         from bvphoenix.config import get_settings as _get_settings
 
@@ -417,6 +483,18 @@ async def _resolve_credential(
                     user.subject_id,
                     outcome.reason,
                 )
+                return None
+            if outcome.restricted:
+                # An ``mfa_enrolment`` session (migration 0052). It does
+                # not resolve to a user here, so every route that has not
+                # opted in sees an anonymous caller: forgetting to guard a
+                # route cannot open it to a password-only admin. The user
+                # is parked for ``require_user_or_enrolment``, the one
+                # dependency that accepts it, and ``optional_user`` turns
+                # it into a 403 the client can act on.
+                request.state.session_id = outcome.session.id
+                request.state.enrolment_user = user
+                await set_current_subject(db, str(user.subject_id))
                 return None
             if outcome.session is not None:
                 # Published so a handler can act on *this* login —

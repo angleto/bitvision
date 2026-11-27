@@ -26,6 +26,10 @@ interface AuthState {
   register: (email: string, password: string, displayName: string) => Promise<RegisterResult>;
   loginMfa: (email: string, password: string, totpCode: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Re-read ``/api/auth/me``: after something outside ``login`` opened
+   * or replaced the session (the MFA enrolment link opens one, and
+   * activating MFA hands over an ordinary one). */
+  refresh: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -120,8 +124,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ user, status, login, loginMfa, register, logout }),
-    [user, status, login, loginMfa, register, logout],
+    () => ({ user, status, login, loginMfa, register, logout, refresh }),
+    [user, status, login, loginMfa, register, logout, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

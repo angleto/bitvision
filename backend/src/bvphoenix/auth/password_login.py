@@ -27,6 +27,8 @@ factor from being guessed without limit by whoever has the password.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from fastapi import HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -159,6 +161,66 @@ async def complete_login(*, request: Request, email: str) -> None:
     await clear_login_failures(email.strip().lower(), client_ip(request))
 
 
+@dataclass(frozen=True)
+class SignIn:
+    """What a correct sign-in established.
+
+    ``enrolment_only``: the password was right, but the account is an
+    admin with no second factor while ``require_mfa_for_admin`` is on.
+    Such a caller may only enrol the factor (an ``mfa_enrolment``
+    session, migration 0052); ``mfa_satisfied`` is then False.
+    """
+
+    user: User
+    mfa_satisfied: bool
+    enrolment_only: bool = False
+
+
+async def sign_in(
+    db: AsyncSession,
+    *,
+    request: Request,
+    email: str,
+    password: str,
+    totp_code: str | None,
+    settings: Settings,
+    audit,
+) -> SignIn:
+    """A whole sign-in: the password, then the second factor when the
+    account has one. The one place that decides it, for ``/auth/login``,
+    ``/auth/login-mfa`` and ``/share-sessions/attach``, which used to
+    carry three copies of the MFA rules.
+
+    * second factor enabled, no code: 401 ``mfa_required``;
+    * wrong code: counted as a failure like a wrong password, 401
+      ``invalid_totp``;
+    * an admin without a second factor while ``require_mfa_for_admin``:
+      returned with ``enrolment_only``, for the caller to decide (login
+      opens an enrolment session, attach refuses).
+
+    A backup code that matched is removed from the user row here; the
+    caller MUST commit, or the code stays usable. The failure counter is
+    cleared only once the second factor has passed (or there is none),
+    so a right password alone never wipes the failures of somebody
+    guessing the code.
+    """
+    user = await authenticate_password(
+        db, request=request, email=email, password=password, settings=settings, audit=audit
+    )
+    if user.mfa_enabled_at is not None:
+        if not totp_code or not totp_code.strip():
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="mfa_required")
+        if not verify_mfa_code(user, totp_code):
+            await record_failure(user, email=user.email, origin=client_ip(request), audit=audit)
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid_totp")
+        await complete_login(request=request, email=user.email)
+        return SignIn(user, mfa_satisfied=True)
+    await complete_login(request=request, email=user.email)
+    if user.is_admin and settings.require_mfa_for_admin:
+        return SignIn(user, mfa_satisfied=False, enrolment_only=True)
+    return SignIn(user, mfa_satisfied=False)
+
+
 async def authenticate_with_second_factor(
     db: AsyncSession,
     *,
@@ -169,37 +231,21 @@ async def authenticate_with_second_factor(
     settings: Settings,
     audit,
 ) -> tuple[User, bool]:
-    """A whole sign-in in one call: the password, then the second factor
-    when the account has one. Returns ``(user, mfa_satisfied)``.
-
-    For a route that signs somebody in and acts in the same request (the
-    guest session's ``/share-sessions/attach``), where there is no second
-    round trip to ``/auth/login-mfa``. The answers are the ones the two
-    login routes give, so a client handles them the same way:
-
-    * second factor enabled, no code: 401 ``mfa_required``;
-    * wrong code: counted as a failure like a wrong password, 401
-      ``invalid_totp``;
-    * an admin without a second factor while ``require_mfa_for_admin``:
-      403 ``mfa_enrolment_required``.
-
-    A backup code that matched is removed from the user row here; the
-    caller MUST commit, or the code stays usable. The failure counter is
-    cleared only once the second factor has passed, so a right password
-    alone never wipes the failures of somebody guessing the code.
+    """:func:`sign_in` for a route that must act as a fully signed-in
+    user in the same request (``/share-sessions/attach``). Returns
+    ``(user, mfa_satisfied)``; an account that could only enrol gets
+    403 ``mfa_enrolment_required``, since that route cannot hand it the
+    enrolment session.
     """
-    user = await authenticate_password(
-        db, request=request, email=email, password=password, settings=settings, audit=audit
+    result = await sign_in(
+        db,
+        request=request,
+        email=email,
+        password=password,
+        totp_code=totp_code,
+        settings=settings,
+        audit=audit,
     )
-    mfa_satisfied = False
-    if user.mfa_enabled_at is not None:
-        if not totp_code or not totp_code.strip():
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="mfa_required")
-        if not verify_mfa_code(user, totp_code):
-            await record_failure(user, email=user.email, origin=client_ip(request), audit=audit)
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid_totp")
-        mfa_satisfied = True
-    elif user.is_admin and settings.require_mfa_for_admin:
+    if result.enrolment_only:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="mfa_enrolment_required")
-    await complete_login(request=request, email=user.email)
-    return user, mfa_satisfied
+    return result.user, result.mfa_satisfied

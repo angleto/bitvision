@@ -33,8 +33,14 @@ from bvphoenix.auth import (
     issue_access_token,
     require_user,
 )
-from bvphoenix.auth.deps import clear_session_cookie, open_browser_session, set_session_cookie
-from bvphoenix.auth.password_login import authenticate_password, complete_login
+from bvphoenix.auth.deps import (
+    clear_session_cookie,
+    open_browser_session,
+    open_enrolment_session,
+    require_user_or_enrolment,
+    set_session_cookie,
+)
+from bvphoenix.auth.password_login import sign_in
 from bvphoenix.auth.tokens import decode_token
 from bvphoenix.config import Settings, get_settings
 from bvphoenix.db.models import (
@@ -171,6 +177,10 @@ class LoginIn(BaseModel):
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    # ``mfa_enrolment``: the password was right, but this admin has to
+    # enrol the second factor before anything else, and the session just
+    # opened is good for ``/settings/mfa`` only (migration 0052).
+    next_step: Literal["mfa_enrolment"] | None = None
 
 
 class VerifyEmailOut(BaseModel):
@@ -395,32 +405,55 @@ async def login(
     db: Annotated[AsyncSession, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
     audit: AuditDep,
+    background_tasks: BackgroundTasks,
 ) -> TokenOut:
     # Lockout, password, blocked account and unverified address are
     # decided in one place for every route that takes a password; see
     # ``auth.password_login``.
-    user = await authenticate_password(
+    # Password, second factor and the admin-enrolment rule are decided in
+    # one place for every route that signs somebody in; see
+    # ``auth.password_login.sign_in``. No code is sent here, so an account
+    # with MFA gets 401 ``mfa_required`` and the client moves to
+    # ``/auth/login-mfa``.
+    result = await sign_in(
         db,
         request=request,
         email=body.email,
         password=body.password,
+        totp_code=None,
         settings=settings,
         audit=audit,
     )
-    # MFA gating: active MFA → 401 mfa_required (frontend pivots to
-    # /auth/login-mfa); unenrolled admin → 403 when enforcement is on.
-    # Full flow lives in bvphoenix.api.mfa / docs/security-mfa.md.
-    if user.mfa_enabled_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="mfa_required",
+    user = result.user
+    if result.enrolment_only:
+        # This admin has no second factor and must enrol one. It used to
+        # be ``403 mfa_enrolment_required`` and nothing more, with no way
+        # to reach the enrolment page. The password now earns a mailed
+        # one-time link that opens it (``services.mfa_enrolment``); a
+        # session on the password alone would let whoever stole it enrol
+        # their own authenticator.
+        from bvphoenix.services.mfa_enrolment import request_enrolment_link
+
+        pending = await request_enrolment_link(db, user=user, settings=settings)
+        await audit.log(
+            action="login_enrolment_link",
+            actor_subject_id=user.subject_id,
+            resource_kind="user",
+            resource_id=user.subject_id,
+            metadata={"mail_sent": pending is not None},
         )
-    if user.is_admin and settings.require_mfa_for_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="mfa_enrolment_required",
+        await db.commit()
+        if pending is not None:
+            background_tasks.add_task(_run_delivery, pending.delivery_id, pending.message)
+        raise problem(
+            status.HTTP_403_FORBIDDEN,
+            "mfa_enrolment_required",
+            "set up two-factor authentication from the link sent to your address",
+            # The link goes to the account's own address, which the caller
+            # just proved they know the password of, so saying a mail went
+            # out tells them nothing they do not hold.
+            extra={"enrolment_link_sent": True},
         )
-    await complete_login(request=request, email=user.email)
     await audit.log(
         action="login_success",
         actor_subject_id=user.subject_id,
@@ -460,6 +493,43 @@ async def login(
     )
     await db.commit()
     return TokenOut(access_token=token)
+
+
+class MfaEnrolmentIn(BaseModel):
+    token: str = Field(min_length=16, max_length=512)
+
+
+@router.post("/mfa-enrolment", response_model=TokenOut)
+@limiter.limit(LOGIN_LIMIT)
+async def open_mfa_enrolment(
+    request: Request,
+    response: Response,
+    body: MfaEnrolmentIn,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    audit: AuditDep,
+) -> TokenOut:
+    """Spend the mailed enrolment link and open the session that can
+    only enrol the second factor (fifteen minutes; see
+    ``services.mfa_enrolment``). The page calls this on a click, not on
+    load, so a mail scanner that opens the link does not spend it."""
+    from bvphoenix.services.mfa_enrolment import consume_enrolment_link
+
+    user = await consume_enrolment_link(db, raw=body.token)
+    if user is None:
+        raise problem(
+            status.HTTP_400_BAD_REQUEST,
+            "enrolment_link_invalid",
+            "this link has expired or was already used; sign in again for a new one",
+        )
+    await audit.log(
+        action="mfa_enrolment_opened",
+        actor_subject_id=user.subject_id,
+        resource_kind="user",
+        resource_id=user.subject_id,
+    )
+    token = await open_enrolment_session(db, user=user, request=request, response=response)
+    await db.commit()
+    return TokenOut(access_token=token, next_step="mfa_enrolment")
 
 
 @router.post("/verify-email", response_model=VerifyEmailOut)
@@ -558,7 +628,8 @@ async def logout(
     request: Request,
     response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
-    user: Annotated[User, Depends(require_user)],
+    # Signing out must work from the enrolment session too.
+    user: Annotated[User, Depends(require_user_or_enrolment)],
     audit: AuditDep,
 ) -> None:
     """End the login, then drop the cookie.
@@ -594,7 +665,9 @@ async def logout(
 @router.get("/me", response_model=UserOut)
 async def me(
     request: Request,
-    user: Annotated[User, Depends(require_user)],
+    # The enrolment session may ask who it is: the settings page renders
+    # from this before it can show the QR code.
+    user: Annotated[User, Depends(require_user_or_enrolment)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> UserOut:
     subject = (await db.execute(select(Subject).where(Subject.id == user.subject_id))).scalar_one()

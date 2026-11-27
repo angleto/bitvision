@@ -54,6 +54,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bvphoenix.config import Settings
 from bvphoenix.db.models import User, UserSession
 from bvphoenix.db.models.user_sessions import (
+    ENROLMENT_SESSION_SECONDS,
     POLICY_IDLE_SECONDS,
     SESSION_HARD_MAX_SECONDS,
     SESSION_POLICIES,
@@ -199,13 +200,51 @@ async def start_session(
     return row
 
 
+async def start_enrolment_session(
+    db: AsyncSession, *, user: User, user_agent: str | None
+) -> UserSession:
+    """Open the session an unenrolled admin may use to enrol MFA, and only that.
+
+    Fifteen minutes, never slid, never a second factor already shown
+    (``ck_user_sessions_enrolment_not_mfa_satisfied``). The auth chain
+    marks a request carrying it as restricted, and only the routes that
+    depend on ``auth.deps.require_user_or_enrolment`` accept it.
+    Flushes; the caller commits.
+    """
+    now = datetime.now(UTC)
+    deadline = now + timedelta(seconds=ENROLMENT_SESSION_SECONDS)
+    row = UserSession(
+        id=uuid.uuid4(),
+        user_subject_id=user.subject_id,
+        # ``standard`` with both deadlines at fifteen minutes: the policy
+        # CHECK needs a value, and nothing about this session is
+        # the account holder's choice.
+        policy=FALLBACK_POLICY,
+        created_at=now,
+        last_seen_at=now,
+        idle_expires_at=deadline,
+        hard_expires_at=deadline,
+        mfa_satisfied=False,
+        purpose="mfa_enrolment",
+        user_agent=(user_agent or "")[:255] or None,
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
 @dataclass(frozen=True)
 class SessionCheck:
-    """Outcome of validating a session on a request."""
+    """Outcome of validating a session on a request.
+
+    ``restricted`` is set for an ``mfa_enrolment`` session: usable, but
+    only where a route says it accepts one.
+    """
 
     session: UserSession | None
     ok: bool
     reason: str | None = None
+    restricted: bool = False
 
 
 async def check_session(
@@ -237,6 +276,14 @@ async def check_session(
         return SessionCheck(row, False, "hard_expired")
     if row.idle_expires_at is not None and row.idle_expires_at <= now:
         return SessionCheck(row, False, "idle_expired")
+
+    if row.purpose == "mfa_enrolment":
+        # Only while there is something to enrol: an admin who has
+        # enrolled since (on this session or another) must sign in with
+        # the code, and a non-admin never needed this session at all.
+        if not user.is_admin or user.mfa_enabled_at is not None:
+            return SessionCheck(row, False, "enrolment_no_longer_needed")
+        return SessionCheck(row, True, restricted=True)
 
     # The second factor is checked against the user as they are now, not
     # as they were at login: promotion to admin must not bless a session
@@ -274,6 +321,8 @@ async def touch_session(session: UserSession) -> bool:
     of idle time; failing somebody's request over it would be worse.
     """
     now = datetime.now(UTC)
+    if session.purpose == "mfa_enrolment":
+        return False  # fixed fifteen minutes; see start_enrolment_session
     if session.last_seen_at is not None and now - session.last_seen_at < SLIDE_THROTTLE:
         return False
 
@@ -377,6 +426,7 @@ __all__ = [
     "renewed_token_ttl_seconds",
     "revoke_all_sessions",
     "revoke_session",
+    "start_enrolment_session",
     "start_session",
     "token_ttl_seconds",
     "touch_session",

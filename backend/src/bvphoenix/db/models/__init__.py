@@ -95,6 +95,7 @@ from bvphoenix.db.models.llm_rate_cards import (
     LLMRateCard,
 )
 from bvphoenix.db.models.markers import Marker, MarkerRevision
+from bvphoenix.db.models.mfa_enrolment import MfaEnrolmentToken
 from bvphoenix.db.models.notifications import (
     NOTIFICATION_CHANNELS,
     NOTIFICATION_KINDS,
@@ -314,6 +315,7 @@ __all__ = [
     "MarkerRevision",
     "Membership",
     "MergeConflict",
+    "MfaEnrolmentToken",
     "MorphologyTerm",
     "NotificationDispatch",
     "OAuthCode",

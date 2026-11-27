@@ -1,41 +1,63 @@
 "use client";
 
-// MFA setup / management page.
+// Two-factor authentication: set up, activate, disable.
 //
 // Three states:
-//   1. status loading         — the GET /api/mfa/status is in flight.
-//   2. not enabled / pending  — user can click "Start setup" to get a
-//                               secret + QR code, then activate with a
-//                               TOTP code. On success we show the
-//                               backup codes (one-time display) and
-//                               offer a .txt download.
-//   3. enabled                — user can disable (requires valid TOTP).
-
+//   1. loading                — GET /api/mfa/status is in flight.
+//   2. not enabled / pending  — "Start setup" gets a secret + QR code,
+//                               then a TOTP code activates it. On success
+//                               the backup codes are shown once, with a
+//                               .txt download.
+//   3. enabled                — disable it (with a code), unless admin.
+//
+// Enrolment. An admin who signs in without MFA while the platform
+// requires it lands here with a session that can do nothing else
+// (``status.enrolment_required``; backend ``mfa_enrolment`` session,
+// migration 0052). Activating hands over an ordinary session, so after
+// the backup codes the page offers to continue into the app.
+//
 // Auth gate is in ``settings/layout.tsx``; ``user`` is guaranteed set here.
-// We still read ``useAuth`` to surface the admin-HIPAA hint.
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
-import { ApiError, type MfaSetup, type MfaStatus, mfaApi } from "@/lib/api";
+import { ApiError, type MfaSetup, type MfaStatus, errorCode, mfaApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 
 export default function MfaSettingsPage() {
-  const { user } = useAuth();
+  const t = useTranslations("mfaSettings");
+  const { user, refresh: refreshAuth } = useAuth();
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [setup, setSetup] = useState<MfaSetup | null>(null);
   const [totp, setTotp] = useState("");
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  // Whether this visit began as an enrolment: the status flips to
+  // "enabled" on activation, and the page still has to offer the way in.
+  const [enrolling, setEnrolling] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const describe = useCallback(
+    (e: unknown, fallback: string) => {
+      const code = errorCode(e);
+      if (code === "invalid_totp" || (e instanceof ApiError && e.message === "invalid_totp")) {
+        return t("errorInvalidCode");
+      }
+      return e instanceof ApiError ? e.message : fallback;
+    },
+    [t],
+  );
+
   const refresh = useCallback(async () => {
     try {
-      setStatus(await mfaApi.status());
+      const s = await mfaApi.status();
+      setStatus(s);
+      if (s.enrolment_required) setEnrolling(true);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "failed to load MFA status");
+      setErr(describe(e, t("errorLoad")));
     }
-  }, []);
+  }, [describe, t]);
 
   useEffect(() => {
     refresh();
@@ -48,7 +70,7 @@ export default function MfaSettingsPage() {
       setSetup(await mfaApi.setup());
       await refresh();
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "setup failed");
+      setErr(describe(e, t("errorSetup")));
     } finally {
       setBusy(false);
     }
@@ -64,8 +86,10 @@ export default function MfaSettingsPage() {
       setSetup(null);
       setTotp("");
       await refresh();
+      // The enrolment session was just replaced by an ordinary one.
+      if (enrolling) await refreshAuth();
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "activation failed");
+      setErr(describe(e, t("errorActivate")));
     } finally {
       setBusy(false);
     }
@@ -81,7 +105,7 @@ export default function MfaSettingsPage() {
       setBackupCodes(null);
       await refresh();
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "disable failed");
+      setErr(describe(e, t("errorDisable")));
     } finally {
       setBusy(false);
     }
@@ -89,7 +113,7 @@ export default function MfaSettingsPage() {
 
   function downloadBackupCodes() {
     if (!backupCodes) return;
-    const body = `bitvision phoenix — MFA backup codes\nEach code is single-use. Keep them somewhere safe.\n\n${backupCodes.join("\n")}\n`;
+    const body = `${t("backupFileHeader")}\n\n${backupCodes.join("\n")}\n`;
     const blob = new Blob([body], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -104,54 +128,67 @@ export default function MfaSettingsPage() {
   if (status === null) {
     return (
       <div className="form">
-        <p className="meta">Loading…</p>
+        <p className="meta">{err ?? t("loading")}</p>
       </div>
     );
   }
 
   return (
     <div className="form" style={{ maxWidth: 560 }}>
-      <h1>Two-factor authentication</h1>
-      <p className="meta">
-        <Link href="/studies">← back</Link>
-      </p>
+      <h1>{t("title")}</h1>
+      {!enrolling && (
+        <p className="meta">
+          <Link href="/studies">{t("back")}</Link>
+        </p>
+      )}
+      {enrolling && !status.enabled && (
+        <div className="card" style={{ padding: "0.75rem 1rem", marginBottom: "1rem" }}>
+          <strong>{t("enrolTitle")}</strong>
+          <p className="meta" style={{ margin: "0.35rem 0 0" }}>
+            {t("enrolBody")}
+          </p>
+        </div>
+      )}
       {err && <div className="error">{err}</div>}
 
       {backupCodes && (
         <div className="card" style={{ padding: "1rem", marginBottom: "1rem" }}>
-          <h2>Backup codes</h2>
-          <p className="meta">
-            Store these one-time codes somewhere safe. You can use one in place of a TOTP code if
-            you lose access to your authenticator. They are shown only this once.
-          </p>
+          <h2>{t("backupTitle")}</h2>
+          <p className="meta">{t("backupBody")}</p>
           <ul style={{ fontFamily: "monospace", columns: 2 }}>
             {backupCodes.map((c) => (
               <li key={c}>{c}</li>
             ))}
           </ul>
-          <button type="button" onClick={downloadBackupCodes}>
-            Download .txt
-          </button>
+          <div className="actions">
+            <button type="button" onClick={downloadBackupCodes}>
+              {t("backupDownload")}
+            </button>
+            {enrolling && (
+              <Link href="/studies" className="meta">
+                {t("enrolContinue")}
+              </Link>
+            )}
+          </div>
         </div>
       )}
 
       {status.enabled ? (
         <form onSubmit={onDisable}>
           <p>
-            MFA is <strong>active</strong>
-            {status.enabled_at && <> since {new Date(status.enabled_at).toLocaleDateString()}</>}.
-            You have {status.backup_codes_remaining} backup code
-            {status.backup_codes_remaining === 1 ? "" : "s"} remaining.
+            {status.enabled_at
+              ? t("activeSince", {
+                  date: new Date(status.enabled_at).toLocaleDateString(),
+                  count: status.backup_codes_remaining,
+                })
+              : t("active", { count: status.backup_codes_remaining })}
           </p>
           {user?.is_admin ? (
-            <p className="meta">
-              Admins are required to keep MFA enabled on HIPAA-mode deployments. Contact a super
-              admin to disable it.
-            </p>
+            <p className="meta">{t("adminCannotDisable")}</p>
           ) : (
             <>
               <label>
-                Confirm with a TOTP or backup code
+                {t("disableLabel")}
                 <input
                   type="text"
                   inputMode="numeric"
@@ -163,7 +200,7 @@ export default function MfaSettingsPage() {
               </label>
               <div className="actions">
                 <button type="submit" disabled={busy}>
-                  {busy ? "…" : "Disable MFA"}
+                  {busy ? "…" : t("disableSubmit")}
                 </button>
               </div>
             </>
@@ -171,22 +208,19 @@ export default function MfaSettingsPage() {
         </form>
       ) : setup ? (
         <form onSubmit={onActivate}>
-          <p>
-            Scan this QR code with your authenticator (1Password, Authy, Google Authenticator, etc.)
-            or enter the secret manually.
-          </p>
+          <p>{t("scanHint")}</p>
           <div style={{ textAlign: "center", margin: "1rem 0" }}>
             <img
               src={`data:image/png;base64,${setup.qr_png_base64}`}
-              alt="MFA setup QR code"
+              alt={t("qrAlt")}
               style={{ maxWidth: 220, width: "100%" }}
             />
           </div>
           <p className="meta" style={{ fontFamily: "monospace", wordBreak: "break-all" }}>
-            Secret: {setup.secret}
+            {t("secret", { secret: setup.secret })}
           </p>
           <label>
-            Enter the 6-digit code from your authenticator to activate
+            {t("activateLabel")}
             <input
               type="text"
               inputMode="numeric"
@@ -198,26 +232,16 @@ export default function MfaSettingsPage() {
           </label>
           <div className="actions">
             <button type="submit" disabled={busy}>
-              {busy ? "…" : "Activate"}
+              {busy ? "…" : t("activateSubmit")}
             </button>
           </div>
         </form>
       ) : (
         <>
-          <p>
-            {status.pending
-              ? "You started MFA setup but did not finish. Restart below."
-              : "MFA is currently disabled. Turn it on to protect your account with a one-time code from an authenticator app."}
-          </p>
-          {user?.is_admin && (
-            <p className="meta">
-              As an admin you are required to have MFA enabled on HIPAA-mode deployments. Please
-              complete setup now.
-            </p>
-          )}
+          <p>{status.pending ? t("pending") : t("disabled")}</p>
           <div className="actions">
             <button type="button" disabled={busy} onClick={onStartSetup}>
-              {busy ? "…" : status.pending ? "Restart setup" : "Start setup"}
+              {busy ? "…" : status.pending ? t("restartSetup") : t("startSetup")}
             </button>
           </div>
         </>

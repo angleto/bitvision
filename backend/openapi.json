@@ -13610,6 +13610,21 @@
         "title": "MfaDisableIn",
         "type": "object"
       },
+      "MfaEnrolmentIn": {
+        "properties": {
+          "token": {
+            "maxLength": 512,
+            "minLength": 16,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "MfaEnrolmentIn",
+        "type": "object"
+      },
       "MfaSetupOut": {
         "properties": {
           "provisioning_uri": {
@@ -13655,6 +13670,11 @@
               }
             ],
             "title": "Enabled At"
+          },
+          "enrolment_required": {
+            "default": false,
+            "title": "Enrolment Required",
+            "type": "boolean"
           },
           "pending": {
             "title": "Pending",
@@ -24375,24 +24395,6 @@
         "title": "TimelineItem",
         "type": "object"
       },
-      "TokenOut": {
-        "properties": {
-          "access_token": {
-            "title": "Access Token",
-            "type": "string"
-          },
-          "token_type": {
-            "default": "bearer",
-            "title": "Token Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "access_token"
-        ],
-        "title": "TokenOut",
-        "type": "object"
-      },
       "TopPatientOut": {
         "properties": {
           "bytes_used": {
@@ -25869,6 +25871,36 @@
         "title": "StorageUsageOut",
         "type": "object"
       },
+      "bvphoenix__api__auth__TokenOut": {
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "next_step": {
+            "anyOf": [
+              {
+                "const": "mfa_enrolment",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Step"
+          },
+          "token_type": {
+            "default": "bearer",
+            "title": "Token Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token"
+        ],
+        "title": "TokenOut",
+        "type": "object"
+      },
       "bvphoenix__api__clinical_events__CompleteIn": {
         "description": "``POST /clinical-events/{id}/complete``. Records the realised\ntimestamp and an optional narrative (validated against the\ncross-patient mention DSL via ``validate_mentions_or_raise``).",
         "properties": {
@@ -26308,6 +26340,24 @@
           "mfa_satisfied"
         ],
         "title": "SessionOut",
+        "type": "object"
+      },
+      "bvphoenix__api__mfa__TokenOut": {
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "token_type": {
+            "default": "bearer",
+            "title": "Token Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token"
+        ],
+        "title": "TokenOut",
         "type": "object"
       },
       "bvphoenix__api__patient_tasks__CompleteIn": {
@@ -29431,7 +29481,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TokenOut"
+                  "$ref": "#/components/schemas/bvphoenix__api__auth__TokenOut"
                 }
               }
             },
@@ -29473,7 +29523,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TokenOut"
+                  "$ref": "#/components/schemas/bvphoenix__api__mfa__TokenOut"
                 }
               }
             },
@@ -29564,6 +29614,48 @@
           }
         ],
         "summary": "My Storage",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/mfa-enrolment": {
+      "post": {
+        "description": "Spend the mailed enrolment link and open the session that can\nonly enrol the second factor (fifteen minutes; see\n``services.mfa_enrolment``). The page calls this on a click, not on\nload, so a mail scanner that opens the link does not spend it.",
+        "operationId": "open_mfa_enrolment_api_auth_mfa_enrolment_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaEnrolmentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/bvphoenix__api__auth__TokenOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Mfa Enrolment",
         "tags": [
           "auth"
         ]

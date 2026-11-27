@@ -64,6 +64,19 @@ POLICY_IDLE_SECONDS: dict[str, int | None] = {
 # and "no deadline at all" is a state that should not be storable.
 SESSION_HARD_MAX_SECONDS: int = 400 * 24 * 3600
 
+# What a session is for. ``login`` is an ordinary sign-in. ``mfa_enrolment``
+# is what an admin who has not enrolled the second factor gets after a
+# correct password while ``require_mfa_for_admin`` is on: the auth chain
+# admits it only on the routes that enrol the factor, read the caller and
+# sign out (``auth.deps.require_user_or_enrolment``), and activating the
+# factor replaces it with a ``login`` session. Without it that admin had
+# no way in at all (migration 0052).
+SESSION_PURPOSES: tuple[str, ...] = ("login", "mfa_enrolment")
+
+# Long enough to scan a QR code and type one code, short enough that a
+# password alone buys nothing durable. Never slid.
+ENROLMENT_SESSION_SECONDS: int = 15 * 60
+
 
 class UserSession(Base):
     """A login. See the module docstring."""
@@ -112,6 +125,8 @@ class UserSession(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_reason: Mapped[str | None] = mapped_column(String(64))
 
+    purpose: Mapped[str] = mapped_column(String(16), nullable=False, server_default="login")
+
     __table_args__ = (
         CheckConstraint(
             "policy IN (" + ",".join(f"'{p}'" for p in SESSION_POLICIES) + ")",
@@ -120,6 +135,14 @@ class UserSession(Base):
         CheckConstraint(
             "(policy = 'persistent') = (idle_expires_at IS NULL)",
             name="ck_user_sessions_idle_matches_policy",
+        ),
+        CheckConstraint(
+            "purpose IN (" + ",".join(f"'{p}'" for p in SESSION_PURPOSES) + ")",
+            name="ck_user_sessions_purpose",
+        ),
+        CheckConstraint(
+            "purpose <> 'mfa_enrolment' OR mfa_satisfied = false",
+            name="ck_user_sessions_enrolment_not_mfa_satisfied",
         ),
         Index(
             "ix_user_sessions_owner_live",
@@ -132,8 +155,10 @@ class UserSession(Base):
 
 
 __all__ = [
+    "ENROLMENT_SESSION_SECONDS",
     "POLICY_IDLE_SECONDS",
     "SESSION_HARD_MAX_SECONDS",
     "SESSION_POLICIES",
+    "SESSION_PURPOSES",
     "UserSession",
 ]

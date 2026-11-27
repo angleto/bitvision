@@ -58,12 +58,13 @@ All endpoints live under `/api` and require a standard Bearer token
 
 | verb | path | purpose |
 |---|---|---|
-| `GET` | `/api/mfa/status` | Returns `{enabled, pending, enabled_at, backup_codes_remaining}`. |
+| `GET` | `/api/mfa/status` | Returns `{enabled, pending, enabled_at, backup_codes_remaining, enrolment_required}`. `enrolment_required` is true on the enrolment-only session. |
 | `POST` | `/api/mfa/setup` | Generates/refreshes the TOTP secret, returns provisioning URI + QR PNG (base64). Moves user to *pending*. Refused if already enabled. |
 | `POST` | `/api/mfa/activate` | Body `{totp_code}`. Verifies the code, stamps `mfa_enabled_at`, returns 10 backup codes (shown once). |
 | `POST` | `/api/mfa/disable` | Body `{totp_code}`. Requires a currently-valid TOTP **or** an unused backup code. Admins cannot disable while `BVP_REQUIRE_MFA_FOR_ADMIN` is on. |
 | `POST` | `/api/auth/login-mfa` | Body `{email, password, totp_code}`. Combined login once MFA is active. |
-| `POST` | `/api/auth/login` | Password-only; returns **401 `{detail: "mfa_required"}`** when the account has MFA enabled, **403 `{detail: "mfa_enrolment_required"}`** when admin + not enrolled. |
+| `POST` | `/api/auth/login` | Password-only; returns **401 `{detail: "mfa_required"}`** when the account has MFA enabled. For an admin who has not enrolled, while `BVP_REQUIRE_MFA_FOR_ADMIN` is on: **403 problem `mfa_enrolment_required`** with `enrolment_link_sent: true`, and a one-time enrolment link is mailed to the account (see below). No session is opened. |
+| `POST` | `/api/auth/mfa-enrolment` | Body `{token}` from the mailed link. Opens the enrolment-only session (15 min) and returns `{access_token, next_step: "mfa_enrolment"}`. 400 `enrolment_link_invalid` for an expired, used or no-longer-needed link. |
 
 ## Backup codes
 
@@ -78,15 +79,37 @@ All endpoints live under `/api` and require a standard Bearer token
 ## Enforcement
 
 - `BVP_REQUIRE_MFA_FOR_ADMIN` (default **true**) — plain
-  `/auth/login` refuses admins that have not yet activated MFA.
+  `/auth/login` gives an admin who has not activated MFA no session.
+  It mails a one-time link instead (ADR 0023).
+
+### Enrolling from the browser (ADR 0023)
+
+1. The admin signs in with the right password. `/auth/login` answers 403
+   `mfa_enrolment_required` and mails a link to the account's address:
+   single use, 15 minutes, at most one per account every 5 minutes. Only
+   its SHA-256 is stored (`mfa_enrolment_tokens`).
+2. `/mfa-enrol?token=…` spends the link **on a click**, so a mail scanner
+   that opens it first does not burn it. `POST /api/auth/mfa-enrolment`
+   opens a session with `purpose = 'mfa_enrolment'`: 15 minutes, never
+   slid, never `mfa_satisfied`.
+3. That session is refused everywhere by default. It resolves to no user
+   in `auth.deps`, and `optional_user` answers 403
+   `mfa_enrolment_required`. Only `require_user_or_enrolment` accepts it:
+   `/auth/me`, `/auth/logout`, `/mfa/status`, `/mfa/setup`,
+   `/mfa/activate`.
+4. `/mfa/activate` on that session revokes it (`mfa_enrolled`) and opens
+   an ordinary session with `mfa_satisfied`, so the admin is in.
+
+The password alone never opens the enrolment session. If it did, whoever
+stole an unenrolled admin's password could register their own
+authenticator. The link adds the mailbox.
 - Admins cannot self-disable MFA while the flag is on. This prevents
   an attacker with a freshly-stolen admin session from dropping MFA.
 
-### Bootstrap paradox
+### Bootstrap without mail
 
-The strict admin-MFA policy creates a chicken-and-egg on a fresh
-deployment: the first admin cannot log in to run `/mfa/setup`. Use the
-CLI escape hatch:
+The browser flow needs a working mail relay. On a deployment without one
+(a fresh install, a dev box writing mail to a file), use the CLI:
 
 ```bash
 # create the admin (no MFA yet)
