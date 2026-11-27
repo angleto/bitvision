@@ -101,7 +101,7 @@ def _autogen_password(length: int = 24) -> str:
 async def _resolve_or_create_grantee(
     db: AsyncSession, *, email: str | None
 ) -> tuple[uuid.UUID, bool]:
-    """Find an existing User by email or fall back to PUBLIC_SUBJECT_ID.
+    """Find the verified account for ``email``, or fall back to PUBLIC_SUBJECT_ID.
 
     Returns ``(subject_id, attached_to_existing_user)``. We don't
     pre-provision an account here — the magic-link claim flow will
@@ -115,7 +115,14 @@ async def _resolve_or_create_grantee(
     target = (
         await db.execute(select(User).where(User.email == email.lower()))
     ).scalar_one_or_none()
-    if target:
+    # Only an account that has proved the mailbox is that mailbox's owner.
+    # An unverified account merely carries the address: anyone can create
+    # one, for instance by claiming a share link with somebody else's
+    # address, and a delegation that followed it would hand the record to
+    # whoever got there first. Until the address is verified the grant
+    # stays on PUBLIC behind the link, and ``services.invitations``
+    # attaches it the moment the real owner proves the mailbox.
+    if target is not None and target.email_verified_at is not None:
         return target.subject_id, True
     return PUBLIC_SUBJECT_ID, False
 

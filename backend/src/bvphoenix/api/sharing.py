@@ -9,6 +9,7 @@ viewer can call normal API endpoints with the granted permissions.
 from __future__ import annotations
 
 import asyncio
+import enum
 import json
 import logging
 import secrets
@@ -40,14 +41,16 @@ from bvphoenix.auth import (
     verify_password,
 )
 from bvphoenix.auth.deps import open_browser_session, set_session_cookie
+from bvphoenix.auth.password_login import authenticate_with_second_factor
 from bvphoenix.auth.tokens import decode_token, issue_access_token
-from bvphoenix.config import get_settings
+from bvphoenix.config import Settings, get_settings
 from bvphoenix.db.models import Document, Grant, ImagingStudy, Patient, ShareLink, User
 from bvphoenix.db.models.email_delivery import EmailDelivery
 from bvphoenix.db.models.revoked_tokens import RevokedToken
 from bvphoenix.db.models.sharing import PUBLIC_SUBJECT_ID, SHARE_LINK_MODES
 from bvphoenix.db.session import get_db
 from bvphoenix.middleware.audit_dependency import AuditDep
+from bvphoenix.middleware.problem_details import problem
 from bvphoenix.services.access_levels import (
     level_to_permissions,
     permissions_to_level,
@@ -83,6 +86,7 @@ from bvphoenix.services.invitations import (
 )
 from bvphoenix.services.permissions import SHARED_DOWNLOAD
 from bvphoenix.services.rate_limit import (
+    SHARE_CLAIM_LIMIT,
     SHARE_DOWNLOAD_LIMIT,
     SHARE_METADATA_LIMIT,
     SHARE_NOTIFY_LIMIT,
@@ -566,6 +570,25 @@ def _link_out(
 _PASSWORD_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789abcdefghjkmnpqrstuvwxyz"
 
 
+async def _verified_account_for(db: AsyncSession, email: str) -> uuid.UUID:
+    """The account a share addressed to ``email`` is issued to.
+
+    Only an account that has proved the mailbox: an unverified one merely
+    carries the address, and anyone can create one (for instance by
+    claiming a share link with somebody else's address). Sharing with it
+    directly would hand the record to whoever registered first. An
+    address without a verified account is answered as absent; the grantor
+    can send a link instead, which reaches the real owner and attaches
+    when they prove the mailbox (``services.invitations``).
+    """
+    target = (
+        await db.execute(select(User).where(User.email == email.lower()))
+    ).scalar_one_or_none()
+    if target is None or target.email_verified_at is None:
+        raise HTTPException(status_code=404, detail=f"no user with email {email}")
+    return target.subject_id
+
+
 def _autogen_password(length: int = 24) -> str:
     return "".join(secrets.choice(_PASSWORD_ALPHABET) for _ in range(length))
 
@@ -637,14 +660,7 @@ async def create_share_link(
     # Resolve grantee based on target
     grantee_id = PUBLIC_SUBJECT_ID
     if body.target.kind == "email" and body.target.email:
-        from bvphoenix.db.models import User as UserModel
-
-        target_user = (
-            await db.execute(select(UserModel).where(UserModel.email == body.target.email.lower()))
-        ).scalar_one_or_none()
-        if not target_user:
-            raise HTTPException(status_code=404, detail=f"no user with email {body.target.email}")
-        grantee_id = target_user.subject_id
+        grantee_id = await _verified_account_for(db, body.target.email)
     elif body.target.kind in ("org", "link_org") and body.target.org_subject_id:
         grantee_id = uuid.UUID(body.target.org_subject_id)
 
@@ -820,14 +836,7 @@ async def create_folder_share_link(
     # Resolve grantee (same matrix as study/patient share).
     grantee_id = PUBLIC_SUBJECT_ID
     if body.target.kind == "email" and body.target.email:
-        from bvphoenix.db.models import User as UserModel
-
-        target_user = (
-            await db.execute(select(UserModel).where(UserModel.email == body.target.email.lower()))
-        ).scalar_one_or_none()
-        if not target_user:
-            raise HTTPException(status_code=404, detail=f"no user with email {body.target.email}")
-        grantee_id = target_user.subject_id
+        grantee_id = await _verified_account_for(db, body.target.email)
     elif body.target.kind in ("org", "link_org") and body.target.org_subject_id:
         grantee_id = uuid.UUID(body.target.org_subject_id)
 
@@ -1561,6 +1570,11 @@ class ClaimShareLinkIn(BaseModel):
     # mismatching value here is refused — a forwarded, person-addressed
     # link must not be redirected onto a different identity.
     email: EmailStr | None = None
+    # The link's own password, when the grantor set one. Required on the
+    # token route, which proves possession of the link and nothing else;
+    # the session route does not need it, because the guest session was
+    # opened by ``/verify``, which already checked it.
+    link_password: str | None = Field(default=None, max_length=256)
 
 
 class ClaimShareLinkOut(BaseModel):
@@ -1587,6 +1601,39 @@ class ClaimOutcome:
     grant: Grant
     pending_verification: PendingVerification | None
     attached: list[AttachedInvitation]
+
+
+def _require_link_password(link: ShareLink, supplied: str | None) -> None:
+    """Refuse unless ``supplied`` is the link's password, when it has one.
+
+    The one check behind every route that accepts the token as proof:
+    ``/verify``, and the token forms of claim and bind. Same answer as
+    ``/verify`` gives, so the landing page handles it in one place.
+    """
+    if link.password_hash and (not supplied or not verify_password(supplied, link.password_hash)):
+        raise HTTPException(status_code=401, detail={"reason": "invalid_password"})
+
+
+class LinkPossession(enum.Enum):
+    """How the caller proved they hold the link, which decides what an
+    unaddressed link may be attached on.
+
+    ``TOKEN``: the token, plus the link password when there is one.
+    ``GUEST_SESSION``: the guest session ``/verify`` opened from it.
+    ``NONE``: only the link id, which is not a secret (it travels through
+    redirects and appears in listings), so it is never enough on its own.
+    """
+
+    TOKEN = "token"
+    GUEST_SESSION = "guest_session"
+    NONE = "none"
+
+
+def _guest_session_link_id(request: Request) -> uuid.UUID | None:
+    """The link whose guest session made this request, if it is one."""
+    if getattr(request.state, "share_grant", None) is None:
+        return None
+    return getattr(request.state, "share_link_id", None)
 
 
 async def _perform_claim(
@@ -1724,12 +1771,31 @@ async def _perform_claim(
     return ClaimOutcome(user=user, grant=grant, pending_verification=pending, attached=attached)
 
 
-async def _perform_bind(db: AsyncSession, link: ShareLink, user: User) -> Grant:
-    """Core of "attach a PUBLIC-held link grant to the current account",
-    shared by the token route (``/share-links/{token}/bind``) and the
-    session route (``/share-sessions/bind``). Idempotent. Enforces the
-    addressee email-match so a forwarded link can't be redirected onto a
-    different account. Caller owns audit logging."""
+async def _perform_bind(
+    db: AsyncSession, link: ShareLink, user: User, *, possession: LinkPossession
+) -> Grant:
+    """Core of "attach a PUBLIC-held link grant to an account", shared by
+    the token route (``/share-links/{token}/bind``), the id route
+    (``/share-sessions/bind``) and the guest-session sign-in
+    (``/share-sessions/attach``). Idempotent. Caller owns audit logging.
+
+    Who may attach depends on whether the grantor addressed the link:
+
+    * **Addressed** (``recipient_email`` set): only the account that has
+      *proved* that mailbox. Matching the address alone was not enough:
+      an unverified account merely carries an address, anyone can create
+      one, and the email-match then attached the record to whoever
+      registered first. Proof is ``email_verified_at``, the same test
+      ``services.invitations`` applies.
+    * **Unaddressed**: the grantor named nobody, so the link itself is
+      the credential, and whoever holds it may keep its access on their
+      own account. This used to be refused outright ("addressed to a
+      different recipient"), which sent a recipient who already had an
+      account round a loop: claim said "log in and connect", bind said
+      no, and the login page swallowed the refusal. Holding it has to be
+      proved by the token or by the guest session; a link id is not
+      possession.
+    """
     if link.mode not in ("anonymous", "claim"):
         raise HTTPException(status_code=400, detail="this link cannot be bound to an account")
 
@@ -1746,9 +1812,22 @@ async def _perform_bind(db: AsyncSession, link: ShareLink, user: User) -> Grant:
         raise HTTPException(status_code=409, detail="this link is already attached to an account")
 
     recipient_email = (link.recipient_email or "").strip().lower()
-    if not recipient_email or recipient_email != user.email.lower():
-        raise HTTPException(
-            status_code=403, detail="this link was addressed to a different recipient"
+    if recipient_email:
+        if recipient_email != user.email.lower():
+            raise problem(
+                403, "share_recipient_mismatch", "this link was addressed to a different recipient"
+            )
+        if user.email_verified_at is None:
+            raise problem(
+                403,
+                "email_not_verified",
+                "verify your address before attaching a link addressed to it",
+            )
+    elif possession is LinkPossession.NONE:
+        raise problem(
+            403,
+            "share_link_possession_required",
+            "open the link itself to attach it to your account",
         )
 
     grant.grantee_subject_id = user.subject_id
@@ -1776,6 +1855,7 @@ async def _perform_bind(db: AsyncSession, link: ShareLink, user: User) -> Grant:
 
 
 @router.post("/share-links/{token}/claim", response_model=ClaimShareLinkOut)
+@limiter.limit(SHARE_CLAIM_LIMIT)
 async def claim_share_link(
     request: Request,
     response: Response,
@@ -1818,6 +1898,15 @@ async def claim_share_link(
     ).scalar_one_or_none()
     if link is None:
         raise HTTPException(status_code=404, detail="share link not found")
+    # The token is all this route sees, so it has to prove what ``/verify``
+    # proves before it creates an account: the link password, when there
+    # is one. Without it, a password-protected link handed out with its
+    # password sent separately could be claimed by anyone who saw the URL.
+    # ``max_uses`` is not consulted: it bounds how often the link is
+    # *opened*, and the person converting it has usually opened it already,
+    # so a single-use link would otherwise be unclaimable by its recipient.
+    # A claim happens once, and afterwards the link opens nothing.
+    _require_link_password(link, body.link_password)
 
     outcome = await _perform_claim(
         db,
@@ -1876,12 +1965,23 @@ class BindShareLinkOut(BaseModel):
     permissions: list[str]
 
 
+class BindShareLinkIn(BaseModel):
+    """Optional body of ``POST /api/share-links/{token}/bind``."""
+
+    # Needed only for an unaddressed link that has a password: there the
+    # token and the password are what prove the caller holds the link.
+    link_password: str | None = Field(default=None, max_length=256)
+
+
 @router.post("/share-links/{token}/bind", response_model=BindShareLinkOut)
+@limiter.limit(SHARE_CLAIM_LIMIT)
 async def bind_share_link(
+    request: Request,
     token: str,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(require_user)],
     audit: AuditDep,
+    body: BindShareLinkIn | None = None,
 ) -> BindShareLinkOut:
     """Attach a magic-link's grant to the CURRENT logged-in account.
 
@@ -1890,12 +1990,13 @@ async def bind_share_link(
     when they registered separately and then open the delegation link.
 
     Security: the caller proves possession of the link (the token) AND is
-    authenticated, and we still require ``user.email == recipient_email``
-    so a forwarded link can't be redirected onto a different account than
-    the grantor addressed. On a PHI platform the grantor picked a specific
-    recipient; possession alone must not let an arbitrary account inherit
-    access. Only PUBLIC-held grants are bindable, so a grant already on a
-    real subject can't be hijacked.
+    authenticated. For an addressed link we still require the account to
+    be the verified owner of ``recipient_email``, so a forwarded link
+    can't be redirected onto a different account than the grantor
+    addressed. An unaddressed link names nobody, so possession is the
+    credential; when it has a password, possession means the token and
+    the password. Only PUBLIC-held grants are bindable, so a grant
+    already on a real subject can't be hijacked. See ``_perform_bind``.
 
     Idempotent: re-binding a link already attached to the same user is a
     no-op success.
@@ -1905,8 +2006,10 @@ async def bind_share_link(
     ).scalar_one_or_none()
     if link is None:
         raise HTTPException(status_code=404, detail="share link not found")
+    if not link.recipient_email:
+        _require_link_password(link, body.link_password if body else None)
 
-    grant = await _perform_bind(db, link, user)
+    grant = await _perform_bind(db, link, user, possession=LinkPossession.TOKEN)
 
     await audit.log(
         action="share_link_bound",
@@ -1998,6 +2101,7 @@ async def current_share_session(
 
 
 @router.post("/share-sessions/claim", response_model=ClaimShareLinkOut)
+@limiter.limit(SHARE_CLAIM_LIMIT)
 async def claim_current_share_session(
     request: Request,
     response: Response,
@@ -2052,7 +2156,9 @@ async def claim_current_share_session(
 
 
 @router.post("/share-sessions/bind", response_model=BindShareLinkOut)
+@limiter.limit(SHARE_CLAIM_LIMIT)
 async def bind_share_session(
+    request: Request,
     body: BindSessionIn,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(require_user)],
@@ -2061,19 +2167,110 @@ async def bind_share_session(
     """Attach a share link's grant to the CURRENT logged-in account,
     addressed by ``share_link_id`` (the banner passes the id from
     ``/share-sessions/current`` through the login redirect, so no token
-    round-trips through JS). Same email-match guard as the token route."""
+    round-trips through JS). Same email-match guard as the token route.
+
+    The id is not possession, so this attaches only an *addressed* link,
+    to its verified addressee. An unaddressed one is attached with the
+    token (``/share-links/{token}/bind``) or by signing in from the guest
+    session (``/share-sessions/attach``)."""
     link = (
         await db.execute(select(ShareLink).where(ShareLink.id == body.share_link_id))
     ).scalar_one_or_none()
     if link is None:
         raise HTTPException(status_code=404, detail="share link not found")
-    grant = await _perform_bind(db, link, user)
+    grant = await _perform_bind(db, link, user, possession=LinkPossession.NONE)
     await audit.log(
         action="share_link_bound",
         actor_subject_id=user.subject_id,
         resource_kind="share_link",
         resource_id=link.id,
         metadata={"grant_id": str(grant.id), "share_token": link.token, "via": "session"},
+    )
+    return BindShareLinkOut(
+        grant_id=str(grant.id),
+        resource_kind=grant.resource_kind,
+        resource_id=str(grant.resource_id),
+        permissions=list(grant.permissions),
+    )
+
+
+class AttachSessionIn(BaseModel):
+    """Body of ``POST /api/share-sessions/attach``."""
+
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=256)
+    totp_code: str | None = Field(default=None, max_length=10)
+
+
+@router.post("/share-sessions/attach", response_model=BindShareLinkOut)
+@limiter.limit(SHARE_CLAIM_LIMIT)
+async def attach_share_session(
+    request: Request,
+    response: Response,
+    body: AttachSessionIn,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    audit: AuditDep,
+    # Resolves the cookie, which is what pins the guest session's grant
+    # and link onto ``request.state``; a request with no session at all
+    # is refused here with 401.
+    _caller: Annotated[User, Depends(require_user)],
+) -> BindShareLinkOut:
+    """Sign in to an existing account from a guest session, and keep the
+    link's access on it, in one request.
+
+    For the recipient who already has an account. Before this they were
+    sent to ``/login?then=bind``: the login replaced the guest cookie,
+    then the bind was refused for an unaddressed link and the refusal was
+    swallowed, so they landed on a record their account could not see
+    and had lost the guest access as well. Here possession is the guest
+    session itself (opened by ``/verify``, which checked the link
+    password) and identity is the account's password and second factor,
+    checked by the same function and with the same lockout as
+    ``/auth/login``. Nothing changes unless both hold.
+
+    Answers like the login routes on a bad sign-in (401 ``invalid
+    credentials``, 401 ``mfa_required`` asking for ``totp_code``, 401
+    ``invalid_totp``, 423 ``login_locked``), and like bind on a link that
+    cannot be attached.
+    """
+    link_id = _guest_session_link_id(request)
+    if link_id is None:
+        raise problem(403, "share_guest_session_required", "open the share link first")
+    link = (await db.execute(select(ShareLink).where(ShareLink.id == link_id))).scalar_one_or_none()
+    if link is None:
+        raise HTTPException(status_code=404, detail="share link not found")
+
+    user, mfa_satisfied = await authenticate_with_second_factor(
+        db,
+        request=request,
+        email=body.email,
+        password=body.password,
+        totp_code=body.totp_code,
+        settings=settings,
+        audit=audit,
+    )
+    grant = await _perform_bind(db, link, user, possession=LinkPossession.GUEST_SESSION)
+    # The guest cookie is replaced by a real session for the account just
+    # proved. Committed with any backup code the second factor consumed.
+    await open_browser_session(
+        db, user=user, request=request, response=response, mfa_satisfied=mfa_satisfied
+    )
+    await db.commit()
+
+    await audit.log(
+        action="login_success",
+        actor_subject_id=user.subject_id,
+        resource_kind="user",
+        resource_id=user.subject_id,
+        metadata={"via": "share_session_attach", "second_factor": mfa_satisfied},
+    )
+    await audit.log(
+        action="share_link_bound",
+        actor_subject_id=user.subject_id,
+        resource_kind="share_link",
+        resource_id=link.id,
+        metadata={"grant_id": str(grant.id), "share_token": link.token, "via": "attach"},
     )
     return BindShareLinkOut(
         grant_id=str(grant.id),
@@ -2512,10 +2709,15 @@ async def verify_share_link(
 
     # Password must be verified BEFORE the counter bump, otherwise a
     # brute-force attacker would burn legitimate uses with failed guesses.
-    if link.password_hash and (
-        not body.password or not verify_password(body.password, link.password_hash)
-    ):
-        raise HTTPException(status_code=401, detail={"reason": "invalid_password"})
+    _require_link_password(link, body.password)
+
+    # A link turned into account access opens nothing as a guest any more
+    # (``auth.deps`` refuses the guest sessions it minted before, too). The
+    # landing page tells the person to sign in instead. Answered after the
+    # password, so the state of a protected link is told only to whoever
+    # knows its password.
+    if link.claimed_at is not None:
+        raise HTTPException(status_code=409, detail={"reason": "claimed"})
 
     # Atomic check-and-increment. Without this, two concurrent requests
     # can both read use_count < max_uses and both commit +1, exceeding

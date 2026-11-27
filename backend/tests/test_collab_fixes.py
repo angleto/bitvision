@@ -264,6 +264,10 @@ async def test_bind_repoints_public_grant_to_logged_in_recipient(
     owner = await make_user(email=f"bindowner-{uuid.uuid4().hex[:8]}@test.local")
     recip_email = f"bindrecip-{uuid.uuid4().hex[:8]}@test.local"
     recipient = await make_user(email=recip_email)
+    # The addressee has proved the mailbox: an addressed link attaches
+    # only to a verified address (the unverified case is refused, see
+    # test_share_link_access.py).
+    recipient.email_verified_at = datetime.now(UTC)
     patient = Patient(
         id=uuid.uuid4(),
         managed_by_subject_id=owner.subject_id,

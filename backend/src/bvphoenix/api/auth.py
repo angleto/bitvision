@@ -217,7 +217,12 @@ class ResendVerificationIn(BaseModel):
 
 class UserOut(BaseModel):
     subject_id: str
-    email: EmailStr
+    # None for a share-link guest, who has no address: the guest principal
+    # carries the placeholder "shared-link", which is not an email, and
+    # validating it as one made ``/auth/me`` answer 500 for every guest
+    # since 4.0, so the SPA took guests for signed-out visitors and never
+    # showed them the banner below.
+    email: EmailStr | None
     display_name: str
     is_admin: bool
     email_verified: bool
@@ -593,12 +598,19 @@ async def me(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> UserOut:
     subject = (await db.execute(select(Subject).where(Subject.id == user.subject_id))).scalar_one()
-    out = _user_to_out(user, subject)
     # ``share_grant`` is pinned onto request.state by the share-link auth
     # branch (auth.deps); its presence means this is an anonymous guest
     # session, which the SPA surfaces as a "create an account" prompt.
-    out.is_anonymous_share = getattr(request.state, "share_grant", None) is not None
-    return out
+    if getattr(request.state, "share_grant", None) is not None:
+        return UserOut(
+            subject_id=str(user.subject_id),
+            email=None,
+            display_name=subject.display_name,
+            is_admin=False,
+            email_verified=False,
+            is_anonymous_share=True,
+        )
+    return _user_to_out(user, subject)
 
 
 class StorageUsageOut(BaseModel):

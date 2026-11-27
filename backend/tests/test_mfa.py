@@ -16,13 +16,11 @@ from bvphoenix.api.mfa import (
     BACKUP_CODE_ALPHABET,
     BACKUP_CODE_COUNT,
     BACKUP_CODE_LENGTH,
-    _consume_backup_code,
     _generate_backup_code,
     _qr_png_base64,
-    verify_mfa_code,
-    verify_totp,
 )
 from bvphoenix.auth.passwords import hash_password
+from bvphoenix.auth.second_factor import _consume_backup_code, verify_mfa_code, verify_totp
 from bvphoenix.db.models import User
 
 

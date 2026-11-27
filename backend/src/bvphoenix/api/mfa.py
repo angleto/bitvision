@@ -45,6 +45,7 @@ from bvphoenix.auth import (
     verify_password,
 )
 from bvphoenix.auth.password_login import authenticate_password, complete_login, record_failure
+from bvphoenix.auth.second_factor import verify_mfa_code, verify_totp
 from bvphoenix.config import Settings, get_settings
 from bvphoenix.db.models import User
 from bvphoenix.db.session import get_db
@@ -59,9 +60,6 @@ BACKUP_CODE_ALPHABET = string.ascii_uppercase + string.digits
 BACKUP_CODE_LENGTH = 8
 BACKUP_CODE_COUNT = 10
 
-# TOTP verification window in 30s steps. 1 covers typical clock skew.
-TOTP_VALID_WINDOW = 1
-
 
 def _generate_backup_code() -> str:
     return "".join(secrets.choice(BACKUP_CODE_ALPHABET) for _ in range(BACKUP_CODE_LENGTH))
@@ -73,41 +71,6 @@ def _qr_png_base64(data: str) -> str:
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return base64.b64encode(buf.getvalue()).decode("ascii")
-
-
-def verify_totp(secret: str | None, code: str) -> bool:
-    """Constant-ish-time verify. Returns False for missing secret."""
-    if not secret:
-        return False
-    code = (code or "").strip()
-    if not code:
-        return False
-    totp = pyotp.TOTP(secret)
-    return bool(totp.verify(code, valid_window=TOTP_VALID_WINDOW))
-
-
-def _consume_backup_code(user: User, code: str) -> bool:
-    """If ``code`` matches one of the user's backup-code hashes, remove
-    the hash from the array and return True. Returns False otherwise."""
-    hashes = user.backup_codes_hash or []
-    if not hashes:
-        return False
-    normalized = code.strip().upper()
-    for i, h in enumerate(hashes):
-        if verify_password(normalized, h):
-            # SQLAlchemy needs a new list for mutation tracking on
-            # ARRAY columns — in-place edits don't flip is_modified.
-            user.backup_codes_hash = hashes[:i] + hashes[i + 1 :]
-            return True
-    return False
-
-
-def verify_mfa_code(user: User, code: str) -> bool:
-    """Verify either a TOTP code or a backup code. Consumes the backup
-    code if one is matched. Caller must ``await db.commit()``."""
-    if verify_totp(user.mfa_secret, code):
-        return True
-    return _consume_backup_code(user, code)
 
 
 # ---------------------------------------------------------------------------

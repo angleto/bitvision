@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth.passwords import verify_password
+from bvphoenix.auth.second_factor import verify_mfa_code
 from bvphoenix.config import Settings
 from bvphoenix.db.models import User
 from bvphoenix.middleware.problem_details import problem
@@ -156,3 +157,49 @@ async def record_failure(user: User | None, *, email: str, origin: str, audit) -
 async def complete_login(*, request: Request, email: str) -> None:
     """The whole login succeeded from this origin: forget its failures."""
     await clear_login_failures(email.strip().lower(), client_ip(request))
+
+
+async def authenticate_with_second_factor(
+    db: AsyncSession,
+    *,
+    request: Request,
+    email: str,
+    password: str,
+    totp_code: str | None,
+    settings: Settings,
+    audit,
+) -> tuple[User, bool]:
+    """A whole sign-in in one call: the password, then the second factor
+    when the account has one. Returns ``(user, mfa_satisfied)``.
+
+    For a route that signs somebody in and acts in the same request (the
+    guest session's ``/share-sessions/attach``), where there is no second
+    round trip to ``/auth/login-mfa``. The answers are the ones the two
+    login routes give, so a client handles them the same way:
+
+    * second factor enabled, no code: 401 ``mfa_required``;
+    * wrong code: counted as a failure like a wrong password, 401
+      ``invalid_totp``;
+    * an admin without a second factor while ``require_mfa_for_admin``:
+      403 ``mfa_enrolment_required``.
+
+    A backup code that matched is removed from the user row here; the
+    caller MUST commit, or the code stays usable. The failure counter is
+    cleared only once the second factor has passed, so a right password
+    alone never wipes the failures of somebody guessing the code.
+    """
+    user = await authenticate_password(
+        db, request=request, email=email, password=password, settings=settings, audit=audit
+    )
+    mfa_satisfied = False
+    if user.mfa_enabled_at is not None:
+        if not totp_code or not totp_code.strip():
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="mfa_required")
+        if not verify_mfa_code(user, totp_code):
+            await record_failure(user, email=user.email, origin=client_ip(request), audit=audit)
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid_totp")
+        mfa_satisfied = True
+    elif user.is_admin and settings.require_mfa_for_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="mfa_enrolment_required")
+    await complete_login(request=request, email=user.email)
+    return user, mfa_satisfied

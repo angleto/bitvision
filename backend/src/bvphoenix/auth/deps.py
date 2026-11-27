@@ -40,6 +40,7 @@ from bvphoenix.db.models import (
     AgentToken,
     Grant,
     RevokedToken,
+    ShareLink,
     User,
 )
 from bvphoenix.db.session import get_db, set_current_subject
@@ -465,6 +466,21 @@ async def _resolve_credential(
             return None
         if grant.valid_until is not None and grant.valid_until < now:
             return None
+        # A link that has been turned into account access (claimed, or
+        # bound to an account) is no longer a guest credential, and
+        # neither is any guest session it minted before that: the grant
+        # now belongs to a person, and whoever else still holds a copy of
+        # the link or of its 1-hour cookie must not keep reading the
+        # record as that person's guest. Checked per request, against the
+        # link row, so a conversion takes effect on the very next call.
+        if payload.share_link_id is not None:
+            link_claimed_at = (
+                await db.execute(
+                    select(ShareLink.claimed_at).where(ShareLink.id == payload.share_link_id)
+                )
+            ).first()
+            if link_claimed_at is None or link_claimed_at[0] is not None:
+                return None
         synthetic = User(
             subject_id=payload.subject_id,
             email=payload.email or "shared-link",

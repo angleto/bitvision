@@ -196,8 +196,46 @@ GET    /api/shared/{token}/info
 POST   /api/shared/{token}/verify
   Body: { password: string }  (omit if no password required)
   Response: { access_token, expires_in }
-  (short-lived JWT scoped to this grant)
+  (short-lived JWT scoped to this grant; 409 {"reason": "claimed"} once
+  the link has been turned into account access)
 ```
+
+### Turning a link into account access
+
+A link opened with `/verify` gives a guest session. The recipient can keep
+that access on an account. Every route below is rate-limited per client
+(`SHARE_CLAIM_LIMIT`, 5/min), and once a link is converted its
+`claimed_at` is set. From then on, the link opens nothing as a guest, and
+every guest session it minted earlier stops working on its next request
+(`auth.deps`).
+
+| Route | Who | Proof of holding the link |
+|---|---|---|
+| `POST /api/share-sessions/claim` | no account yet: creates one | the guest session |
+| `POST /api/share-links/{token}/claim` | no account yet (API callers) | the token, plus `link_password` when the link has a password |
+| `POST /api/share-sessions/attach` | has an account: signs in (password, `totp_code` when MFA is on) and attaches in one request | the guest session |
+| `POST /api/share-links/{token}/bind` | already signed in | the token, plus `link_password` for an unaddressed link with a password |
+| `POST /api/share-sessions/bind` | already signed in | none: the link id is not a secret, so this attaches only an addressed link |
+
+Which account a link may land on depends on whether the grantor addressed
+it:
+
+- **Addressed** (`recipient_email` set): only the account that has
+  *verified* that address. An unverified account merely carries it, and
+  anyone can create one. Delegations and shares to an email follow the
+  same rule (`patient_delegation._resolve_or_create_grantee`,
+  `sharing._verified_account_for`). Until the address is verified, the
+  grant waits on PUBLIC, and `services.invitations` attaches it when the
+  owner proves the mailbox.
+- **Unaddressed**: the grantor named nobody, so whoever holds the link may
+  keep its access on their own account.
+
+Until 2026-11-27 a recipient who already had an account was sent to
+`/login?then=bind`. The login replaced the guest cookie, the bind of an
+unaddressed link was refused, and the refusal was swallowed. They ended
+up on a record their account could not see, and had lost the guest
+access too. The landing page and `/keep-access` now sign in from the
+guest session (`ShareAttachForm`), and say why when they cannot attach.
 
 ### Publication (owner only)
 
@@ -247,6 +285,11 @@ checks these directly — no database grant lookup needed for the hot path.
    invalid tokens — doesn't distinguish "doesn't exist" from "revoked".
 6. **Audit**: every link creation, verify, and revocation writes to
    `audit_log` with the actor, action, and metadata (IP, user-agent).
+7. **Converting a link is a one-way door**: see "Turning a link into
+   account access" above. The token claim route checks the link
+   password, as `/verify` does. `max_uses` is not consulted there,
+   because it bounds opens, and the recipient has usually opened the
+   link already.
 
 ---
 

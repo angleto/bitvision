@@ -48,6 +48,15 @@ LOGIN_LIMIT_PER_MINUTE = 5
 LOGIN_LIMIT = f"{LOGIN_LIMIT_PER_MINUTE}/minute"
 REGISTER_LIMIT = "3/minute"
 SHARE_VERIFY_LIMIT = "10/minute"
+# Turning a share link into account access: creating an account from it
+# (claim), attaching it to the signed-in account (bind), or signing in
+# from the guest session to attach it (attach). Each creates an account
+# or moves a grant, and claim answers differently for an address that
+# already has an account, so unbounded it is both an account factory and
+# an existence oracle for whoever holds a link. A person does this once
+# or twice; five a minute leaves room for a mistyped password.
+SHARE_CLAIM_LIMIT_PER_MINUTE = 5
+SHARE_CLAIM_LIMIT = f"{SHARE_CLAIM_LIMIT_PER_MINUTE}/minute"
 # Per-IP cap on share-link payload streams. A leaked link should not
 # be able to exhaust outbound S3 bandwidth or burn the per-grantor
 # job-result presigned cache; 5/minute is enough for a human who
@@ -364,6 +373,8 @@ __all__ = [
     "REGISTER_LIMIT",
     "SEARCH_LIMIT",
     "SEARCH_SEMANTIC_LIMIT",
+    "SHARE_CLAIM_LIMIT",
+    "SHARE_CLAIM_LIMIT_PER_MINUTE",
     "SHARE_DOWNLOAD_LIMIT",
     "SHARE_METADATA_LIMIT",
     "SHARE_NOTIFY_LIMIT",

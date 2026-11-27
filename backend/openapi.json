@@ -1375,6 +1375,40 @@
         "title": "AssistantUpdateIn",
         "type": "object"
       },
+      "AttachSessionIn": {
+        "description": "Body of ``POST /api/share-sessions/attach``.",
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          },
+          "totp_code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totp Code"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "AttachSessionIn",
+        "type": "object"
+      },
       "AttachmentOut": {
         "properties": {
           "created_at": {
@@ -1655,6 +1689,25 @@
           "share_link_id"
         ],
         "title": "BindSessionIn",
+        "type": "object"
+      },
+      "BindShareLinkIn": {
+        "description": "Optional body of ``POST /api/share-links/{token}/bind``.",
+        "properties": {
+          "link_password": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Password"
+          }
+        },
+        "title": "BindShareLinkIn",
         "type": "object"
       },
       "BindShareLinkOut": {
@@ -3718,6 +3771,18 @@
               }
             ],
             "title": "Email"
+          },
+          "link_password": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Password"
           },
           "password": {
             "maxLength": 256,
@@ -25177,9 +25242,16 @@
             "type": "string"
           },
           "email": {
-            "format": "email",
-            "title": "Email",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "email_verified": {
             "title": "Email Verified",
@@ -53360,7 +53432,7 @@
     },
     "/api/share-links/{token}/bind": {
       "post": {
-        "description": "Attach a magic-link's grant to the CURRENT logged-in account.\n\nCompanion to ``/claim`` for the case where the recipient already has\nan account (so a new one can't be minted) — the path a delegate hits\nwhen they registered separately and then open the delegation link.\n\nSecurity: the caller proves possession of the link (the token) AND is\nauthenticated, and we still require ``user.email == recipient_email``\nso a forwarded link can't be redirected onto a different account than\nthe grantor addressed. On a PHI platform the grantor picked a specific\nrecipient; possession alone must not let an arbitrary account inherit\naccess. Only PUBLIC-held grants are bindable, so a grant already on a\nreal subject can't be hijacked.\n\nIdempotent: re-binding a link already attached to the same user is a\nno-op success.",
+        "description": "Attach a magic-link's grant to the CURRENT logged-in account.\n\nCompanion to ``/claim`` for the case where the recipient already has\nan account (so a new one can't be minted) — the path a delegate hits\nwhen they registered separately and then open the delegation link.\n\nSecurity: the caller proves possession of the link (the token) AND is\nauthenticated. For an addressed link we still require the account to\nbe the verified owner of ``recipient_email``, so a forwarded link\ncan't be redirected onto a different account than the grantor\naddressed. An unaddressed link names nobody, so possession is the\ncredential; when it has a password, possession means the token and\nthe password. Only PUBLIC-held grants are bindable, so a grant\nalready on a real subject can't be hijacked. See ``_perform_bind``.\n\nIdempotent: re-binding a link already attached to the same user is a\nno-op success.",
         "operationId": "bind_share_link_api_share_links__token__bind_post",
         "parameters": [
           {
@@ -53373,6 +53445,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BindShareLinkIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -53459,9 +53548,56 @@
         ]
       }
     },
+    "/api/share-sessions/attach": {
+      "post": {
+        "description": "Sign in to an existing account from a guest session, and keep the\nlink's access on it, in one request.\n\nFor the recipient who already has an account. Before this they were\nsent to ``/login?then=bind``: the login replaced the guest cookie,\nthen the bind was refused for an unaddressed link and the refusal was\nswallowed, so they landed on a record their account could not see\nand had lost the guest access as well. Here possession is the guest\nsession itself (opened by ``/verify``, which checked the link\npassword) and identity is the account's password and second factor,\nchecked by the same function and with the same lockout as\n``/auth/login``. Nothing changes unless both hold.\n\nAnswers like the login routes on a bad sign-in (401 ``invalid\ncredentials``, 401 ``mfa_required`` asking for ``totp_code``, 401\n``invalid_totp``, 423 ``login_locked``), and like bind on a link that\ncannot be attached.",
+        "operationId": "attach_share_session_api_share_sessions_attach_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachSessionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindShareLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Attach Share Session",
+        "tags": [
+          "sharing"
+        ]
+      }
+    },
     "/api/share-sessions/bind": {
       "post": {
-        "description": "Attach a share link's grant to the CURRENT logged-in account,\naddressed by ``share_link_id`` (the banner passes the id from\n``/share-sessions/current`` through the login redirect, so no token\nround-trips through JS). Same email-match guard as the token route.",
+        "description": "Attach a share link's grant to the CURRENT logged-in account,\naddressed by ``share_link_id`` (the banner passes the id from\n``/share-sessions/current`` through the login redirect, so no token\nround-trips through JS). Same email-match guard as the token route.\n\nThe id is not possession, so this attaches only an *addressed* link,\nto its verified addressee. An unaddressed one is attached with the\ntoken (``/share-links/{token}/bind``) or by signing in from the guest\nsession (``/share-sessions/attach``).",
         "operationId": "bind_share_session_api_share_sessions_bind_post",
         "requestBody": {
           "content": {
