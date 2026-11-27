@@ -3,34 +3,63 @@
 When ``oidc_issuer`` is configured, browsers can authenticate via any
 OIDC-compliant issuer (Keycloak, Auth0, Authentik, Google, …). The
 local-password routes in ``api.auth`` are the default and remain in
-place; OIDC is opt-in.
+place; OIDC is opt-in, and every route answers 503 while it is not
+configured.
 
-Flow:
-1. Browser hits ``GET /api/auth/oidc/login`` → we redirect to the
-   issuer's authorize URL with a signed state cookie.
-2. Issuer redirects back to ``GET /api/auth/oidc/callback`` with
-   ``code`` + ``state``; we verify state, exchange the code for an
-   id_token (authlib handles JWKS verification), find or create the
-   matching ``users`` row, and issue our own local JWT so the rest of
-   the API sees a uniform authenticated principal.
+Flow (authorization code with PKCE):
 
-Notes:
-- We intentionally do NOT use Authlib's Starlette OAuth integration
-  because it couples tightly to ``request.session`` (SessionMiddleware)
-  which the app doesn't otherwise need. Instead we drive the flow
-  manually with ``httpx`` + a short-lived signed state cookie and use
-  Authlib only for id_token signature verification (``authlib.jose``).
-- All routes no-op (503) when ``oidc_issuer`` is empty — deployments
-  without OIDC configured must not expose half-wired endpoints.
+1. ``GET /api/auth/oidc/login?next=/path`` redirects to the issuer with a
+   fresh ``state``, ``nonce`` and an S256 ``code_challenge``. The three
+   secrets and the validated ``next`` travel back with the browser in one
+   HttpOnly cookie, signed with the service's JWT secret so it cannot be
+   forged or edited.
+2. The issuer redirects to ``GET /api/auth/oidc/callback``. The state must
+   match the cookie; the code is exchanged with the PKCE verifier; the
+   id_token must carry the nonce, our client id and the issuer, signed
+   with an asymmetric key from the issuer's JWKS.
+3. The account is found or created (rules below), the same refusals as a
+   password login apply, a session row is opened through
+   ``auth.deps.open_browser_session`` (HttpOnly cookie, revocable from the
+   devices page), and the browser goes to ``next``.
+
+Every failure redirects to ``/login?oidc_error=<code>``, so the person
+lands on a page that can say what happened instead of a JSON body.
+
+Which account the issuer may sign in as:
+
+* the one already linked to this issuer subject (``users.oidc_subject``);
+* otherwise the account with the same address, ONLY if the issuer asserts
+  ``email_verified``. An issuer that lets its users type any address would
+  otherwise hand out the local account of whoever owns that address;
+* otherwise a new account, again only for a verified address, created
+  with the required consents like every other way of making an account.
+
+What it deliberately does not do: an external issuer's login is not our
+second factor. A session opened here never has ``mfa_satisfied``. An
+account that has a second factor is refused here (``mfa_use_password``)
+rather than signed in without it, until a challenge step exists; an admin
+without one is refused while ``require_mfa_for_admin`` holds.
+
+Until 2026-11-27 none of the above held: no nonce, no PKCE, the address
+was linked unverified, the local JWT was put in the URL fragment for a
+frontend page that no longer existed, no session row, no consents, no
+audit, and the algorithms accepted were whatever the issuer's discovery
+listed (``none`` included, if it said so).
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import logging
 import secrets
+import time
+from datetime import UTC, datetime
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
 import httpx
+import jwt as pyjwt
 from authlib.jose import JsonWebKey, JsonWebToken
 from authlib.jose.errors import JoseError
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, status
@@ -38,39 +67,61 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bvphoenix.auth.tokens import issue_access_token
-from bvphoenix.config import get_settings
+from bvphoenix.auth.deps import open_browser_session
+from bvphoenix.config import Settings, get_settings
 from bvphoenix.db.models import Subject, User
 from bvphoenix.db.session import get_db
+from bvphoenix.middleware.audit_dependency import AuditDep
+from bvphoenix.services.account_provisioning import record_required_consents
+from bvphoenix.services.rate_limit import LOGIN_LIMIT, limiter
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth/oidc", tags=["auth"])
 
 _STATE_COOKIE = "bvp_oidc_state"
+_STATE_COOKIE_PATH = "/api/auth/oidc"
 _STATE_TTL_SECONDS = 600  # 10 minutes; the authorize round-trip is usually seconds
+_STATE_AUDIENCE = "bvphoenix-oidc-state"
+_DEFAULT_NEXT = "/studies"
 
-# Split httpx timeouts. The default
-# ``httpx.AsyncClient(timeout=10.0)`` collapses connect / read / write
-# / pool into one number; a slow-but-eventually-responsive issuer can
-# burn 30 s of TCP read while the connect phase finishes in 50 ms,
-# leaving the request thread blocked well past the user's patience.
-# Splitting them keeps connect short (a slow connect is almost always
-# DNS or routing, and is unrecoverable) while giving the read phase
-# room for an issuer cold-cache fetch.
+# Asymmetric only. The list the issuer's discovery advertises is not a
+# safe input: ``none`` is an algorithm name, and an HMAC algorithm would
+# be verified against a key the issuer publishes.
+_ACCEPTED_ALGS = ("RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512")
+
+# Split httpx timeouts. A slow connect is almost always DNS or routing
+# and unrecoverable, so it is kept short; the read phase gets room for an
+# issuer's cold cache.
 _OIDC_HTTP_TIMEOUT = httpx.Timeout(connect=5.0, read=15.0, write=5.0, pool=5.0)
 
-# Tiny in-process cache of discovery + JWKS documents. The issuer
-# barely ever rotates these, and refetching on every login adds 2
-# round-trips to what should be a fast redirect. One process per worker
-# is fine — the cache rebuilds itself if the issuer URL changes.
+# Discovery and JWKS barely ever rotate, and refetching on every login
+# adds two round trips. Per process; rebuilt if the issuer URL changes.
 _discovery_cache: dict[str, dict[str, Any]] = {}
 _jwks_cache: dict[str, Any] = {}
 
 
-async def _fetch_discovery(issuer: str) -> dict[str, Any]:
+def issuer_transport() -> httpx.AsyncBaseTransport | None:
+    """The transport used to reach the issuer: ``None`` means the network.
+
+    A FastAPI dependency, so a test supplies an issuer that implements the
+    protocol (``app.dependency_overrides``) without patching this module.
+    """
+    return None
+
+
+Transport = Annotated[httpx.AsyncBaseTransport | None, Depends(issuer_transport)]
+
+
+def _client(transport: httpx.AsyncBaseTransport | None) -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=_OIDC_HTTP_TIMEOUT, transport=transport)
+
+
+async def _fetch_discovery(issuer: str, transport) -> dict[str, Any]:
     if issuer in _discovery_cache:
         return _discovery_cache[issuer]
     url = issuer.rstrip("/") + "/.well-known/openid-configuration"
-    async with httpx.AsyncClient(timeout=_OIDC_HTTP_TIMEOUT) as client:
+    async with _client(transport) as client:
         resp = await client.get(url)
         resp.raise_for_status()
         data: dict[str, Any] = resp.json()
@@ -78,10 +129,10 @@ async def _fetch_discovery(issuer: str) -> dict[str, Any]:
     return data
 
 
-async def _fetch_jwks(jwks_uri: str) -> Any:
+async def _fetch_jwks(jwks_uri: str, transport) -> Any:
     if jwks_uri in _jwks_cache:
         return _jwks_cache[jwks_uri]
-    async with httpx.AsyncClient(timeout=_OIDC_HTTP_TIMEOUT) as client:
+    async with _client(transport) as client:
         resp = await client.get(jwks_uri)
         resp.raise_for_status()
         jwks = JsonWebKey.import_key_set(resp.json())
@@ -89,7 +140,7 @@ async def _fetch_jwks(jwks_uri: str) -> Any:
     return jwks
 
 
-def _require_configured() -> None:
+def _require_configured() -> Settings:
     s = get_settings()
     if not (s.oidc_issuer and s.oidc_client_id and s.oidc_client_secret and s.oidc_redirect_uri):
         # 503 not 404 — the endpoint exists by design, it's just disabled.
@@ -97,153 +148,292 @@ def _require_configured() -> None:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="oidc not configured",
         )
+    return s
+
+
+def _safe_next(candidate: str | None) -> str:
+    """An internal path to land on after sign-in, or the default.
+
+    Same rules as the frontend's ``safeInternalPath``: one leading slash,
+    no protocol-relative ``//``, no backslash (browsers normalise it to a
+    slash), no control characters.
+    """
+    if (
+        not candidate
+        or not candidate.startswith("/")
+        or candidate.startswith("//")
+        or "\\" in candidate
+        or any(ord(ch) < 0x20 for ch in candidate)
+    ):
+        return _DEFAULT_NEXT
+    return candidate
+
+
+def seal_state(fields: dict[str, str]) -> str:
+    """Sign the flow's secrets into the state cookie's value."""
+    payload = {**fields, "aud": _STATE_AUDIENCE, "exp": int(time.time()) + _STATE_TTL_SECONDS}
+    return pyjwt.encode(payload, get_settings().jwt_secret, algorithm="HS256")
+
+
+def open_state(raw: str | None) -> dict[str, str] | None:
+    """The cookie's fields, or ``None`` if it is missing, expired or not ours."""
+    if not raw:
+        return None
+    try:
+        data = pyjwt.decode(
+            raw, get_settings().jwt_secret, algorithms=["HS256"], audience=_STATE_AUDIENCE
+        )
+    except pyjwt.PyJWTError:
+        return None
+    if not all(isinstance(data.get(k), str) for k in ("state", "nonce", "verifier", "next")):
+        return None
+    return data
+
+
+def _cookie_secure() -> bool:
+    # Decided by the environment, as for the session cookie (see
+    # ``auth.deps.set_session_cookie``), not by the scheme of a hop.
+    return get_settings().env != "development"
+
+
+def _fail(code: str) -> RedirectResponse:
+    resp = RedirectResponse(url=f"/login?{urlencode({'oidc_error': code})}", status_code=302)
+    resp.delete_cookie(
+        _STATE_COOKIE, path=_STATE_COOKIE_PATH, secure=_cookie_secure(), samesite="lax"
+    )
+    return resp
 
 
 @router.get("/login")
-async def oidc_login(request: Request) -> RedirectResponse:
-    """Kick off the OIDC authorization-code flow.
-
-    Builds the issuer's authorize URL with a fresh ``state`` nonce and
-    stores the same nonce in a short-lived HttpOnly cookie. The callback
-    will refuse any code that doesn't echo this exact state → CSRF-safe.
-    """
-    _require_configured()
-    s = get_settings()
-    discovery = await _fetch_discovery(s.oidc_issuer)
-    authorize_url = discovery["authorization_endpoint"]
+@limiter.limit(LOGIN_LIMIT)
+async def oidc_login(
+    request: Request, transport: Transport, next: str | None = None
+) -> RedirectResponse:
+    """Start the authorization-code flow with PKCE (S256) and a nonce."""
+    s = _require_configured()
+    try:
+        discovery = await _fetch_discovery(s.oidc_issuer, transport)
+    except (httpx.HTTPError, ValueError):
+        logger.warning("oidc discovery failed for %s", s.oidc_issuer, exc_info=True)
+        return _fail("unavailable")
 
     state = secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(64)
+    challenge = (
+        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest())
+        .rstrip(b"=")
+        .decode("ascii")
+    )
     params = {
         "response_type": "code",
         "client_id": s.oidc_client_id,
         "redirect_uri": s.oidc_redirect_uri,
         "scope": "openid email profile",
         "state": state,
+        "nonce": nonce,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
     }
-    url = f"{authorize_url}?{urlencode(params)}"
-    resp = RedirectResponse(url=url, status_code=status.HTTP_302_FOUND)
-    # HttpOnly so JS can't read it, SameSite=lax to survive the issuer's
-    # redirect back, Secure only when we can infer HTTPS from the
-    # request (dev uses plain HTTP on localhost).
+    resp = RedirectResponse(
+        url=f"{discovery['authorization_endpoint']}?{urlencode(params)}",
+        status_code=status.HTTP_302_FOUND,
+    )
+    # SameSite=lax so it survives the issuer's top-level redirect back.
     resp.set_cookie(
         _STATE_COOKIE,
-        state,
+        seal_state(
+            {"state": state, "nonce": nonce, "verifier": verifier, "next": _safe_next(next)}
+        ),
         max_age=_STATE_TTL_SECONDS,
         httponly=True,
         samesite="lax",
-        secure=request.url.scheme == "https",
-        path="/api/auth/oidc",
+        secure=_cookie_secure(),
+        path=_STATE_COOKIE_PATH,
     )
     return resp
 
 
-@router.get("/callback")
-async def oidc_callback(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    code: str,
-    state: str,
-    oidc_state_cookie: Annotated[str | None, Cookie(alias=_STATE_COOKIE)] = None,
-) -> RedirectResponse:
-    """Exchange the authorization code and mint a local JWT."""
-    _require_configured()
-    if not oidc_state_cookie or not secrets.compare_digest(oidc_state_cookie, state):
-        raise HTTPException(status_code=400, detail="invalid oidc state")
-
-    s = get_settings()
-    discovery = await _fetch_discovery(s.oidc_issuer)
-    token_endpoint = discovery["token_endpoint"]
-    jwks_uri = discovery["jwks_uri"]
-    id_token_signing_algs = discovery.get("id_token_signing_alg_values_supported") or ["RS256"]
-
-    # Exchange authorization code for tokens.
-    async with httpx.AsyncClient(timeout=_OIDC_HTTP_TIMEOUT) as client:
-        token_resp = await client.post(
-            token_endpoint,
-            data={
-                "grant_type": "authorization_code",
-                "code": code,
-                "redirect_uri": s.oidc_redirect_uri,
-                "client_id": s.oidc_client_id,
-                "client_secret": s.oidc_client_secret,
-            },
-            headers={"Accept": "application/json"},
-        )
-        if token_resp.status_code != 200:
-            raise HTTPException(status_code=400, detail="oidc token exchange failed")
-        tokens = token_resp.json()
-
-    id_token = tokens.get("id_token")
-    if not id_token:
-        raise HTTPException(status_code=400, detail="oidc response missing id_token")
-
-    # Verify id_token signature + claims against the issuer's JWKS.
-    jwks = await _fetch_jwks(jwks_uri)
+async def _verified_claims(
+    s: Settings, code: str, flow: dict[str, str], transport
+) -> dict[str, Any] | str:
+    """Exchange the code and verify the id_token. A ``str`` is a failure code."""
     try:
-        jwt = JsonWebToken(id_token_signing_algs)
-        claims = jwt.decode(
+        discovery = await _fetch_discovery(s.oidc_issuer, transport)
+        async with _client(transport) as client:
+            token_resp = await client.post(
+                discovery["token_endpoint"],
+                data={
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": s.oidc_redirect_uri,
+                    "client_id": s.oidc_client_id,
+                    "client_secret": s.oidc_client_secret,
+                    "code_verifier": flow["verifier"],
+                },
+                headers={"Accept": "application/json"},
+            )
+        if token_resp.status_code != 200:
+            logger.info("oidc token exchange refused: %s", token_resp.status_code)
+            return "exchange"
+        id_token = token_resp.json().get("id_token")
+        if not id_token:
+            return "exchange"
+        jwks = await _fetch_jwks(discovery["jwks_uri"], transport)
+    except (httpx.HTTPError, ValueError, KeyError):
+        logger.warning("oidc issuer unreachable or malformed", exc_info=True)
+        return "unavailable"
+
+    try:
+        claims = JsonWebToken(list(_ACCEPTED_ALGS)).decode(
             id_token,
             jwks,
             claims_options={
                 "iss": {"essential": True, "value": s.oidc_issuer},
                 "aud": {"essential": True, "value": s.oidc_client_id},
                 "exp": {"essential": True},
+                "nonce": {"essential": True, "value": flow["nonce"]},
             },
         )
         claims.validate()
-    except JoseError as exc:
-        raise HTTPException(status_code=401, detail="invalid id_token") from exc
+    except (JoseError, ValueError):
+        logger.info("oidc id_token rejected", exc_info=True)
+        return "invalid_token"
+    if not claims.get("sub"):
+        return "invalid_token"
+    return dict(claims)
 
-    oidc_sub = str(claims.get("sub") or "")
-    email = str(claims.get("email") or "").lower()
-    display_name = str(claims.get("name") or claims.get("preferred_username") or email or oidc_sub)
-    if not oidc_sub:
-        raise HTTPException(status_code=401, detail="id_token missing sub")
 
-    # Link existing users by oidc_subject first, then fall back to email
-    # to catch the common "admin created a local account, now logs in
-    # via OIDC for the first time" case. Creating fresh users when
-    # neither matches keeps first-login frictionless.
-    user = (
-        await db.execute(select(User).where(User.oidc_subject == oidc_sub))
-    ).scalar_one_or_none()
-    if user is None and email:
-        user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
-        # Only link if the row isn't already bound to a different sub.
-        # Overwriting a populated oidc_subject would let a second IdP
-        # account hijack a local account that shares the same email.
-        if user is not None and user.oidc_subject is None:
-            user.oidc_subject = oidc_sub
-        elif user is not None and user.oidc_subject != oidc_sub:
-            raise HTTPException(
-                status_code=409,
-                detail="email already linked to a different oidc identity",
-            )
+async def _resolve_account(
+    db: AsyncSession, claims: dict[str, Any]
+) -> tuple[User | None, str | None]:
+    """The account these claims sign in as, or a failure code. See the
+    module docstring for the rules."""
+    sub = str(claims["sub"])
+    email = str(claims.get("email") or "").strip().lower()
+    # Only the boolean ``true`` counts: some issuers send the string
+    # "false", which is truthy.
+    address_proved = claims.get("email_verified") is True
 
-    if user is None:
-        if not email:
-            raise HTTPException(status_code=400, detail="id_token missing email for new user")
-        subject = Subject(kind="user", display_name=display_name)
-        db.add(subject)
-        await db.flush()
-        user = User(
-            subject_id=subject.id,
-            email=email,
-            oidc_subject=oidc_sub,
-            password_hash=None,
-        )
-        db.add(user)
+    user = (await db.execute(select(User).where(User.oidc_subject == sub))).scalar_one_or_none()
+    if user is not None:
+        return user, None
 
-    await db.commit()
+    if not email:
+        return None, "email_missing"
+    if not address_proved:
+        return None, "email_unverified"
 
-    local_token = issue_access_token(
-        subject_id=user.subject_id,
-        email=user.email,
-        is_admin=user.is_admin,
+    user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    if user is not None:
+        if user.oidc_subject is not None:
+            # Already linked to a different identity at this issuer: never
+            # overwrite it, or a second issuer account would take this one.
+            return None, "identity_conflict"
+        user.oidc_subject = sub
+        if user.email_verified_at is None:
+            # The issuer has just proved the mailbox.
+            user.email_verified_at = datetime.now(UTC)
+        return user, None
+
+    display_name = str(claims.get("name") or claims.get("preferred_username") or email)
+    subject = Subject(kind="user", display_name=display_name[:255])
+    db.add(subject)
+    await db.flush()
+    user = User(
+        subject_id=subject.id,
+        email=email,
+        oidc_subject=sub,
+        password_hash=None,
+        email_verified_at=datetime.now(UTC),
     )
-    # Hand the token back to the SPA via fragment — avoids leaking into
-    # server access logs / Referer headers. Frontend reads it from
-    # ``window.location.hash`` on the ``/auth/callback`` page.
-    redirect_to = f"/auth/callback#access_token={local_token}&token_type=bearer"
-    resp = RedirectResponse(url=redirect_to, status_code=status.HTTP_302_FOUND)
-    resp.delete_cookie(_STATE_COOKIE, path="/api/auth/oidc")
+    db.add(user)
+    await db.flush()
+    await record_required_consents(db, user=user, source="oidc")
+    return user, None
+
+
+def _refusal(user: User, settings: Settings) -> str | None:
+    """The account rules a password login applies, for this login."""
+    if not user.is_active and not user.is_admin:
+        return "account_blocked"
+    if user.mfa_enabled_at is not None:
+        # The issuer's login is not our second factor; signing in here
+        # would skip the one this account set up.
+        return "mfa_use_password"
+    if user.is_admin and settings.require_mfa_for_admin:
+        return "mfa_enrolment_required"
+    if settings.require_email_verification and user.email_verified_at is None:
+        return "email_unverified"
+    return None
+
+
+@router.get("/callback")
+@limiter.limit(LOGIN_LIMIT)
+async def oidc_callback(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    audit: AuditDep,
+    transport: Transport,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    oidc_state_cookie: Annotated[str | None, Cookie(alias=_STATE_COOKIE)] = None,
+) -> RedirectResponse:
+    """Finish the flow: verify, find or create the account, open a session."""
+    s = _require_configured()
+    flow = open_state(oidc_state_cookie)
+    if flow is None or not state or not secrets.compare_digest(flow["state"], state):
+        return _fail("state")
+    if error:
+        # The person cancelled, or the issuer refused them.
+        return _fail("denied")
+    if not code:
+        return _fail("exchange")
+
+    claims = await _verified_claims(s, code, flow, transport)
+    if isinstance(claims, str):
+        return _fail(claims)
+
+    user, failure = await _resolve_account(db, claims)
+    if user is None:
+        await db.rollback()
+        await audit.log(
+            action="login_failed",
+            actor_subject_id=None,
+            resource_kind="user",
+            resource_id=None,
+            metadata={"via": "oidc", "reason": failure},
+        )
+        return _fail(failure or "invalid_token")
+
+    refusal = _refusal(user, s)
+    if refusal is not None:
+        # Read before the rollback, which expires the row (a link made by
+        # ``_resolve_account`` is undone with it).
+        subject_id = user.subject_id
+        await db.rollback()
+        await audit.log(
+            action="login_refused",
+            actor_subject_id=subject_id,
+            resource_kind="user",
+            resource_id=subject_id,
+            metadata={"via": "oidc", "reason": refusal},
+        )
+        return _fail(refusal)
+
+    resp = RedirectResponse(url=flow["next"], status_code=status.HTTP_302_FOUND)
+    # Never mfa_satisfied: see the module docstring.
+    await open_browser_session(db, user=user, request=request, response=resp, mfa_satisfied=False)
+    await db.commit()
+    await audit.log(
+        action="login_success",
+        actor_subject_id=user.subject_id,
+        resource_kind="user",
+        resource_id=user.subject_id,
+        metadata={"via": "oidc"},
+    )
+    resp.delete_cookie(
+        _STATE_COOKIE, path=_STATE_COOKIE_PATH, secure=_cookie_secure(), samesite="lax"
+    )
     return resp

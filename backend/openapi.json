@@ -29571,25 +29571,55 @@
     },
     "/api/auth/oidc/callback": {
       "get": {
-        "description": "Exchange the authorization code and mint a local JWT.",
+        "description": "Finish the flow: verify, find or create the account, open a session.",
         "operationId": "oidc_callback_api_auth_oidc_callback_get",
         "parameters": [
           {
             "in": "query",
             "name": "code",
-            "required": true,
+            "required": false,
             "schema": {
-              "title": "Code",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code"
             }
           },
           {
             "in": "query",
             "name": "state",
-            "required": true,
+            "required": false,
             "schema": {
-              "title": "State",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error"
             }
           },
           {
@@ -29637,8 +29667,26 @@
     },
     "/api/auth/oidc/login": {
       "get": {
-        "description": "Kick off the OIDC authorization-code flow.\n\nBuilds the issuer's authorize URL with a fresh ``state`` nonce and\nstores the same nonce in a short-lived HttpOnly cookie. The callback\nwill refuse any code that doesn't echo this exact state → CSRF-safe.",
+        "description": "Start the authorization-code flow with PKCE (S256) and a nonce.",
         "operationId": "oidc_login_api_auth_oidc_login_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "next",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Next"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -29647,6 +29695,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Oidc Login",

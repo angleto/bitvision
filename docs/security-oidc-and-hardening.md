@@ -3,8 +3,8 @@
 This document collects the security-relevant subsystems added in Unit
 S10 of the audit-follow-up work:
 
-1. **OIDC login flow** — external-identity path that converges on the
-   same local JWT as the local-password route.
+1. **OIDC login flow** — external-identity path that ends in the same
+   kind of session as a password login (session row, HttpOnly cookie).
 2. **PHI-redacting logger** — root-level filter that scrubs emails,
    Italian codici fiscali, JWTs, and bcrypt hashes from every
    `LogRecord` before a formatter ever sees it.
@@ -22,16 +22,41 @@ close the medium/low findings from the most recent audit pass.
 
 ### Module
 
-`backend/src/bvphoenix/auth/oidc.py` — exposes two endpoints under
-the `/api/auth/oidc` prefix:
+`backend/src/bvphoenix/auth/oidc.py`. It is opt-in: if any of the four
+settings below is empty, both endpoints answer `503`. Both are
+rate-limited per client like password login (`LOGIN_LIMIT`).
 
-- `GET /api/auth/oidc/login` — builds the issuer's authorize URL,
-  drops a signed `bvp_oidc_state` cookie (HttpOnly, SameSite=lax, 10
-  min TTL), and 302-redirects the browser.
-- `GET /api/auth/oidc/callback` — reads `code` + `state`, verifies
-  state against the cookie, exchanges the code at the issuer's
-  `token_endpoint`, validates the `id_token` signature against the
-  live JWKS, then issues a local JWT via `issue_access_token`.
+- `GET /api/auth/oidc/login?next=/path` starts the authorization-code flow
+  with PKCE (S256) and a `nonce`. `state`, `nonce`, the PKCE verifier and
+  the validated `next` travel in the `bvp_oidc_state` cookie: HttpOnly,
+  SameSite=lax, 10 minutes, `Secure` outside development, and signed with
+  the service's JWT secret (HS256, audience `bvphoenix-oidc-state`), so it
+  can be neither forged nor edited.
+- `GET /api/auth/oidc/callback` checks `state` against the cookie and
+  exchanges the code with the verifier. The `id_token` must carry our
+  client id, the configured issuer and the cookie's nonce, and must be
+  signed by a key in the issuer's JWKS with an asymmetric algorithm
+  (RS*, PS*, ES*). The list in the issuer's discovery is not used: it is
+  the issuer's input, and it can name `none`.
+
+On success the callback opens a session through
+`auth.deps.open_browser_session`: a `user_sessions` row, revocable from
+the devices page, and the `bvp_session` HttpOnly cookie. It then
+redirects to `next`. No token appears in a URL. On any failure it
+redirects to `/login?oidc_error=<code>`:
+
+| code | meaning |
+|---|---|
+| `state` | missing, expired, forged or mismatched state cookie |
+| `denied` | the person cancelled at the issuer, or the issuer refused them |
+| `exchange` | the issuer refused the code (wrong PKCE verifier, reused code) |
+| `invalid_token` | id_token signature, issuer, audience, expiry or nonce wrong |
+| `unavailable` | the issuer could not be reached or answered garbage |
+| `email_missing` / `email_unverified` | see the linking rules |
+| `identity_conflict` | the address is linked to a different identity at the issuer |
+| `account_blocked` | the account is suspended |
+| `mfa_use_password` | the account has a second factor: sign in with password and code |
+| `mfa_enrolment_required` | an admin without a second factor while `BVP_REQUIRE_MFA_FOR_ADMIN` |
 
 ### Configuration
 
@@ -40,62 +65,60 @@ Set in `backend/src/bvphoenix/config.py`:
 | Setting (env)              | Purpose                                                |
 |----------------------------|--------------------------------------------------------|
 | `BVP_OIDC_ISSUER`          | Base URL of any OIDC issuer (Keycloak, Auth0, …)       |
-| `BVP_OIDC_CLIENT_ID`       | Public client identifier registered with the provider  |
+| `BVP_OIDC_CLIENT_ID`       | Client identifier registered with the provider         |
 | `BVP_OIDC_CLIENT_SECRET`   | Confidential client secret                             |
 | `BVP_OIDC_REDIRECT_URI`    | Callback URL registered at the provider                |
 
-If any of the four are empty, the endpoints return `503 Service
-Unavailable`. This guarantees we never ship half-wired auth in a
-deployment where the operator forgot to configure it.
-
 ### JWKS / discovery caching
 
-The discovery document and JWKS are cached per process in two
-dictionaries. They refresh automatically if the issuer URL changes
-(cache key) but not on time — operators rotating signing keys should
-bounce the worker. This matches our other "boot-time configuration"
-idioms and avoids adding a background refresh task for something
-that changes every few months at most.
+The discovery document and the JWKS are cached per process. They refresh
+when the issuer URL changes, but not on a timer, so an operator rotating
+the issuer's signing keys should restart the workers.
 
 ### User linking rules
 
-1. Match existing `users` row by `oidc_subject = claims.sub` first.
-2. If no match, try `email = claims.email.lower()` and link
-   (`users.oidc_subject = claims.sub`) on hit.
-3. If still no match, create a new `Subject` + `User` with
-   `password_hash = NULL` (OIDC-only account).
+1. The account already linked to `claims.sub` (`users.oidc_subject`).
+2. Otherwise the account with `claims.email`, **only if
+   `claims.email_verified` is the boolean `true`**. The account is then
+   linked, and its address marked verified. An issuer that lets its users
+   type any address would otherwise hand out the local account of whoever
+   owns that address. An account already linked to a different issuer
+   subject is never relinked.
+3. Otherwise a new account, again only for a verified address, with
+   `password_hash = NULL` and the required consents
+   (`record_required_consents`, source `oidc`), as for every other way of
+   creating an account.
 
-The local-password path in `api/auth.py` is untouched — rows created
-via `POST /api/auth/register` continue to authenticate with bcrypt
-and remain independent of OIDC.
+### The same refusals as a password login
 
-### Token handoff to the SPA
+A blocked account is refused. An external issuer's login is **not** our
+second factor: a session opened here never has `mfa_satisfied`. An
+account that has set up a second factor is refused with
+`mfa_use_password` rather than signed in without it; a challenge step
+that accepts the code after the issuer is a follow-up. An admin without a
+second factor is refused while `BVP_REQUIRE_MFA_FOR_ADMIN` holds. Every
+outcome writes an audit row (`login_success`, `login_failed`,
+`login_refused`, with `via: oidc`).
 
-The callback returns a 302 to `/auth/callback` with the local JWT in
-the URL fragment (`#access_token=...`). Fragments never cross the
-network in `Referer` headers and never land in server access logs,
-so the token doesn't leak through ordinary log shipping.
-
-### CSRF protection
-
-`state` is a `secrets.token_urlsafe(32)` nonce stored in an HttpOnly
-cookie scoped to `/api/auth/oidc`. The callback rejects any request
-whose `state` query parameter doesn't match the cookie via
-`secrets.compare_digest`. An attacker who can land the victim on a
-forged callback URL cannot satisfy both constraints simultaneously.
+Until 2026-11-27 none of this held. There was no nonce and no PKCE, and
+the address was linked unverified. The local JWT was handed to a frontend
+page, `/auth/callback`, that no longer existed. There was no session row,
+no consents and no audit, the algorithms came from discovery, and errors
+were JSON. `backend/tests/test_oidc_login.py` drives the flow against an
+issuer faked at the network edge that implements PKCE and signs RS256
+tokens.
 
 ### What this does *not* cover
 
-- No refresh-token handling — the local JWT lifetime
-  (`BVP_JWT_EXPIRES_SECONDS`, default 24h) is authoritative. Users
-  re-login via OIDC after expiry; the browser round-trip is fast if
-  the IdP session is still valid.
-- No logout propagation (RP-initiated logout). Clearing the local
-  JWT on the client is sufficient for the app's session; revoking
-  the upstream session is left to the IdP.
-- No group / role claims mapping — `is_admin` still derives from the
-  local `users.is_admin` column. Mapping IdP groups onto roles is a
-  follow-up.
+- No refresh-token handling. The session's own lifetime is authoritative,
+  and a person signs in again through the issuer when it lapses.
+- No logout propagation (RP-initiated logout). Logout ends the local
+  session; ending the session at the issuer is left to the issuer.
+- No group or role claims mapping: `is_admin` still comes from the local
+  `users.is_admin` column.
+- The login page has no "Sign in with SSO" button yet, and does not yet
+  explain the `oidc_error` codes. That lands with the work on the login
+  page's messages.
 
 ---
 
