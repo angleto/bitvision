@@ -388,6 +388,48 @@ async def replace_all_contacts(
     return await list_contacts(db, patient_id)
 
 
+def to_versioning_payload(row: PatientContact) -> dict[str, Any]:
+    """The shape of a contact as the fascicolo's version history sees it.
+
+    Deliberately carries no name, address, email or phone number, and
+    that is the whole design of this function rather than an oversight.
+
+    Two reasons, and the first is decisive. A contact can be deleted
+    (``DELETE /api/patients/{id}/contacts/{cid}``), and the version DAG
+    is append-only: if the values lived in commits, deleting a contact
+    would leave their email and phone number in the record forever and
+    the delete would be a promise the system does not keep. Second, a
+    contact is a pointer to *another person*. The fascicolo's history is
+    the history of the patient's record; it can say that the pointer
+    changed without copying a third party into an immutable store that
+    has no erasure path of its own.
+
+    What the history therefore answers is "who changed the contact list,
+    when, and in what way" — which is what a history is for here. The
+    values live in the row, which is mutable and deletable, and the
+    audit log already records which fields were touched.
+
+    No server timestamp either, as in ``_patient_versioning_payload``.
+    Two edits of the same field (a phone number changed twice) give the
+    same payload here, and that is fine: the commit header carries its
+    parent and its own ``created_at`` (``services.versioning.
+    commit_change``), so each edit is still a new commit and still moves
+    the patient ETag. ``updated_at`` used to be included for that reason,
+    which did not hold, and reading it here after an UPDATE flush, where
+    the server-computed value is expired, made every contact PATCH a 500.
+    """
+    return {
+        "id": str(row.id),
+        "has_relationship": row.relationship_ is not None,
+        "has_email": row.email is not None,
+        "has_phone": row.phone is not None,
+        "is_primary": row.is_primary,
+        "consent_to_contact": row.consent_to_contact,
+        "delegation_level": row.delegation_level,
+        "schema_version": 1,
+    }
+
+
 def to_pydantic_dict(row: PatientContact) -> dict[str, Any]:
     """Project a row to the dict shape ``PatientContact`` (Pydantic)
     expects. Keeps the API surface stable across the JSONB → table
@@ -424,5 +466,6 @@ __all__ = [
     "normalise_email",
     "replace_all_contacts",
     "to_pydantic_dict",
+    "to_versioning_payload",
     "update_contact",
 ]

@@ -87,6 +87,15 @@ async def create_patient_contact(
             is_primary=body.is_primary,
             consent_to_contact=body.consent_to_contact,
         )
+        await _record_contact_change(
+            db,
+            patient=patient,
+            user=user,
+            request=request,
+            contact_id=row.id,
+            payload=svc.to_versioning_payload(row),
+            message="[contact] add",
+        )
         await db.commit()
     except sqlalchemy_exc.IntegrityError as exc:
         await db.rollback()
@@ -100,6 +109,48 @@ async def create_patient_contact(
         metadata={"patient_id": str(patient.id)},
     )
     return PatientContact(**svc.to_pydantic_dict(row))
+
+
+async def _record_contact_change(
+    db: AsyncSession,
+    *,
+    patient,
+    user: User,
+    request: Request,
+    contact_id: uuid.UUID,
+    payload: dict | None,
+    message: str,
+) -> None:
+    """Put a contact change on the patient's version chain.
+
+    Contacts used to be the one part of the fascicolo that changed
+    without leaving a commit, which cost two things. The history did not
+    show who touched the contact list — including an agent, whose writes
+    are supposed to be visibly attributed. And the patient ETag never
+    moved, so a client holding a stale read could PATCH the patient with
+    a valid If-Match and quietly overwrite a contact change it had never
+    seen. ``_shared._patient_versioning_payload`` already said contacts
+    were "versioned by their own commits"; this is that sentence coming
+    true.
+
+    The payload is value-free by construction — see
+    ``services.patient_contacts.to_versioning_payload`` for why the
+    third party's details deliberately stay out of an append-only
+    store. ``payload=None`` records a delete.
+
+    Commits after the mutation and before the caller's own commit, so
+    the two land in one transaction.
+    """
+    await record_versioned_change(
+        db,
+        patient=patient,
+        user=user,
+        request=request,
+        entity_kind="patient_contact",
+        entity_id=contact_id,
+        payload=payload,
+        message=message,
+    )
 
 
 @router.patch(
@@ -131,6 +182,15 @@ async def patch_patient_contact(
         )
         if row is None:
             raise HTTPException(status_code=404, detail="contact not found")
+        await _record_contact_change(
+            db,
+            patient=patient,
+            user=user,
+            request=request,
+            contact_id=row.id,
+            payload=svc.to_versioning_payload(row),
+            message=f"[contact] edit ({', '.join(sorted(fields.keys())) or 'no-op'})",
+        )
         await db.commit()
     except sqlalchemy_exc.IntegrityError as exc:
         await db.rollback()
@@ -197,6 +257,19 @@ async def delete_patient_contact(
             "separately first",
             extra={"contact_id": str(contact_id)},
         )
+    await _record_contact_change(
+        db,
+        patient=patient,
+        user=user,
+        request=request,
+        contact_id=contact_id,
+        payload=None,
+        message=(
+            "[contact] remove (delegation revoked)"
+            if outcome.revoked_delegation
+            else "[contact] remove"
+        ),
+    )
     await db.commit()
     await audit.log(
         action="patient_contact_delete",

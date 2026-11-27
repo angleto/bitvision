@@ -74,6 +74,13 @@ ENTITY_KINDS: tuple[str, ...] = (
     "summary",
     "measurement",
     "segmentation",
+    # Administrative rather than clinical: a contact is a pointer to
+    # another person, and its commits carry no name, address, email or
+    # phone number. See ``services.patient_contacts.to_versioning_payload``
+    # for why the values deliberately stay out of an append-only store,
+    # and ``services.versioning.DIRECT_TO_MAIN_KINDS`` for why its
+    # changes never open a consultation branch.
+    "patient_contact",
     "_tree_",  # internal: the manifest blob of a commit
 )
 

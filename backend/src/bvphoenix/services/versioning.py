@@ -67,6 +67,23 @@ TEXTUAL_FIELDS: dict[str, str] = {
 }
 
 
+# Entity kinds whose changes are administrative rather than clinical,
+# and which therefore always land on ``main``.
+#
+# The consultation-branch rule exists because a non-owner editing the
+# *clinical* record is proposing something the owner reviews. That is
+# the wrong shape for a contact: a delegated editor correcting a phone
+# number is exercising a permission somebody already granted them, not
+# opening a case for review, and routing them through a consultation
+# branch would mean a clinical review to fix a typo. For these kinds
+# the endpoint's permission check IS the authorization, and the branch
+# question has one answer.
+#
+# Adding a kind here is a deliberate statement that its content is not
+# reviewable, so keep the set small and argue each entry.
+DIRECT_TO_MAIN_KINDS: frozenset[str] = frozenset({"patient_contact"})
+
+
 # ---------------------------------------------------------------------------
 # Types
 # ---------------------------------------------------------------------------
@@ -541,10 +558,16 @@ async def resolve_branch_for_write(
     user_subject_id: uuid.UUID,
     consultation_id: uuid.UUID | None,
     is_owner: bool,
+    entity_kind: str | None = None,
 ) -> str:
     """Pick the branch a write should land on.
 
     Rules:
+      - An administrative kind (:data:`DIRECT_TO_MAIN_KINDS`) always
+        goes to ``main``, whoever is writing: its content is not
+        reviewable, so there is nothing for a consultation branch to
+        hold. The endpoint that called in has already authorized the
+        write.
       - If a consultation_id is supplied AND its branch ref is owned by
         the same user and not locked, the write goes to that branch.
       - Otherwise, owner writes go to ``main`` directly.
@@ -564,6 +587,9 @@ async def resolve_branch_for_write(
     determined ``is_owner``; this function handles the branch policy
     only, not the read-side authorization.
     """
+    if entity_kind is not None and entity_kind in DIRECT_TO_MAIN_KINDS:
+        return "main"
+
     if consultation_id is not None:
         row = (
             await db.execute(

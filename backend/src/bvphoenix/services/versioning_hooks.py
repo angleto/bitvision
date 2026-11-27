@@ -129,6 +129,7 @@ async def record_versioned_change(
             user_subject_id=user.subject_id,
             consultation_id=consultation_id,
             is_owner=_is_owner(patient, user),
+            entity_kind=entity_kind,
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
