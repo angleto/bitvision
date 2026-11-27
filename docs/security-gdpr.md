@@ -272,3 +272,31 @@ personal data; a sweep confirming that is an open item below.
   writes, confirming each holds interface state rather than personal
   data, and listing them in section 9 alongside the service-worker
   cache.
+
+## Terms of service and privacy policy
+
+The texts ship with the backend, one file per document and language
+(`backend/src/bvphoenix/legal/<kind>.<lang>.md`, `it` and `en`), each with a
+front matter `version` and `status` (`draft` or `in_force`). The backend
+serves them publicly (`GET /api/legal`, `GET /api/legal/{kind}?lang=`) and
+the frontend renders them at `/terms` and `/privacy`. They live in the
+backend because the backend records which version somebody accepted and
+must refuse an acceptance given on a page older than the texts.
+
+A version is never edited in place: a changed text is a new version, in
+both languages at once (checked at load, and at startup in production).
+
+While either document is `draft`, nothing is asked: the first proof of an
+address records the required consents with no version, as before, and the
+pages show that the text is a draft that binds nobody. Once both are
+`in_force`, the first proof (the verification link, or a reset of an
+address never proved) needs `accepted_terms` equal to the current
+versions; otherwise it answers `422 terms_acceptance_required` with the
+versions and changes nothing. The consent rows then carry
+`{"explicit": true, "version": ...}`. A reset of an address already
+proved does not ask again.
+
+As of 2026-11-27 both texts are drafts written from what the code does,
+with the controller's identity, the basis of the transfer to the AI
+provider and the audit-log retention left to complete. Marking them
+`in_force` is for whoever answers for them, after legal review.

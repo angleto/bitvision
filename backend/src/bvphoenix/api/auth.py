@@ -48,6 +48,7 @@ from bvphoenix.db.models import (
 from bvphoenix.db.session import get_db
 from bvphoenix.middleware.audit_dependency import AuditDep
 from bvphoenix.middleware.problem_details import problem
+from bvphoenix.services import legal
 from bvphoenix.services.account_provisioning import (
     PendingVerification,
     build_account_exists_message,
@@ -71,7 +72,11 @@ from bvphoenix.services.email_delivery import (
 from bvphoenix.services.email_delivery import (
     run_in_background as run_email_delivery,
 )
-from bvphoenix.services.mailbox_proof import may_sign_in_after_proof, set_password_from_mailbox
+from bvphoenix.services.mailbox_proof import (
+    TermsAcceptanceRequired,
+    may_sign_in_after_proof,
+    set_password_from_mailbox,
+)
 from bvphoenix.services.quota import (
     STORAGE_FREE_TIER_BYTES,
     get_user_storage_usage,
@@ -212,6 +217,10 @@ class VerifyEmailOut(BaseModel):
     access_token: str | None = None
     token_type: str = "bearer"
     email: EmailStr | None = None
+    # With ``password_required``, once the terms are in force: the version
+    # of each document by consent kind, which the form shows with its box
+    # and sends back as ``accepted_terms``. ``None`` while they are drafts.
+    terms: dict[str, str] | None = None
 
 
 class RegisterOut(BaseModel):
@@ -231,6 +240,9 @@ class VerifyEmailIn(BaseModel):
     # Absent on the first call, which only asks what the link is for and
     # spends nothing (a mail scanner opening it changes nothing).
     new_password: str | None = Field(default=None, min_length=8, max_length=256)
+    # The document versions the person accepted, by consent kind; see
+    # ``VerifyEmailOut.terms``.
+    accepted_terms: dict[str, str] | None = None
 
 
 class ResendVerificationIn(BaseModel):
@@ -262,6 +274,10 @@ class ForgotPasswordIn(BaseModel):
 class ResetPasswordIn(BaseModel):
     token: str = Field(min_length=16, max_length=512)
     new_password: str = Field(min_length=8, max_length=256)
+    # Needed only when this reset is the first proof of the address and
+    # the terms are in force; the answer is then 422
+    # ``terms_acceptance_required`` with the versions to accept.
+    accepted_terms: dict[str, str] | None = None
 
 
 def _user_to_out(user: User, subject: Subject) -> UserOut:
@@ -613,6 +629,18 @@ async def open_mfa_enrolment(
     return TokenOut(access_token=token, next_step="mfa_enrolment")
 
 
+def _terms_problem(exc: TermsAcceptanceRequired):
+    """422 for a first proof without the acceptance of the terms in
+    force; nothing was changed, the link is still good, and ``terms`` is
+    what to show and send back."""
+    return problem(
+        status.HTTP_422_UNPROCESSABLE_ENTITY,
+        "terms_acceptance_required",
+        "accept the terms of service and the privacy policy to continue",
+        extra={"terms": exc.versions},
+    )
+
+
 @router.post("/verify-email", response_model=VerifyEmailOut)
 @limiter.limit(LOGIN_LIMIT)
 async def verify_email(
@@ -661,15 +689,27 @@ async def verify_email(
             "invalid or expired token",
         )
     if body.new_password is None:
-        return VerifyEmailOut(status="password_required", email=user.email)
+        return VerifyEmailOut(
+            status="password_required",
+            email=user.email,
+            terms=legal.current_versions() if legal.acceptance_required() else None,
+        )
 
     row.used_at = now
     # There is no "the account already has a password, keep it" branch,
     # and there must not be: that password was set by whoever filled in
     # the registration, and keeping it is the hijack this closes.
-    attached = await set_password_from_mailbox(
-        db, user=user, new_password=body.new_password, reason="mailbox_proof"
-    )
+    try:
+        attached = await set_password_from_mailbox(
+            db,
+            user=user,
+            new_password=body.new_password,
+            reason="mailbox_proof",
+            accepted_terms=body.accepted_terms,
+        )
+    except TermsAcceptanceRequired as exc:
+        await db.rollback()
+        raise _terms_problem(exc) from None
     for item in attached:
         await audit.log(
             action="invitation_attached",
@@ -924,9 +964,17 @@ async def reset_password(
     # it). A reset used not to mark it, so an account squatted before
     # 0053 stayed unverified, and its invitations uncollected, after its
     # owner had taken it back.
-    attached = await set_password_from_mailbox(
-        db, user=user, new_password=body.new_password, reason="password_reset"
-    )
+    try:
+        attached = await set_password_from_mailbox(
+            db,
+            user=user,
+            new_password=body.new_password,
+            reason="password_reset",
+            accepted_terms=body.accepted_terms,
+        )
+    except TermsAcceptanceRequired as exc:
+        await db.rollback()
+        raise _terms_problem(exc) from None
     for item in attached:
         await audit.log(
             action="invitation_attached",

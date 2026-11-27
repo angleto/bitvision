@@ -75,6 +75,9 @@ export interface VerifyEmailResponse {
   access_token: string | null;
   token_type: "bearer";
   email: string | null;
+  /** With ``password_required`` once the terms are in force: the
+   * versions to show and accept. ``null`` while they are drafts. */
+  terms: TermsVersions | null;
 }
 
 /** Registration and the share-link claim answer the same for every
@@ -207,10 +210,16 @@ export const authApi = {
       method: "POST",
       json: { token },
     }),
-  verifyEmail: (token: string, newPassword?: string) =>
+  verifyEmail: (token: string, newPassword?: string, acceptedTerms?: TermsVersions | null) =>
     request<VerifyEmailResponse>("/api/auth/verify-email", {
       method: "POST",
-      json: newPassword ? { token, new_password: newPassword } : { token },
+      json: newPassword
+        ? {
+            token,
+            new_password: newPassword,
+            ...(acceptedTerms ? { accepted_terms: acceptedTerms } : {}),
+          }
+        : { token },
     }),
   resendVerification: (email: string) =>
     request<{ status: string }>("/api/auth/resend-verification", {
@@ -222,11 +231,38 @@ export const authApi = {
       method: "POST",
       json: { email },
     }),
-  resetPassword: (token: string, newPassword: string) =>
+  /** 422 ``terms_acceptance_required`` (with ``terms``) when this reset
+   *  is the first proof of the address and the terms are in force. */
+  resetPassword: (token: string, newPassword: string, acceptedTerms?: TermsVersions | null) =>
     request<void>("/api/auth/reset-password", {
       method: "POST",
-      json: { token, new_password: newPassword },
+      json: {
+        token,
+        new_password: newPassword,
+        ...(acceptedTerms ? { accepted_terms: acceptedTerms } : {}),
+      },
     }),
+};
+
+// -------- Terms of service and privacy policy --------
+
+/** Version of each document by consent kind (``terms_of_service``,
+ * ``privacy_policy``): what the password form shows with its box and
+ * sends back as the acceptance. */
+export type TermsVersions = Record<string, string>;
+
+export interface LegalDocument {
+  kind: "terms_of_service" | "privacy_policy";
+  version: string;
+  /** ``draft``: not reviewed yet and not binding; the pages say so. */
+  status: "draft" | "in_force";
+  lang: string;
+  body_md: string;
+}
+
+export const legalApi = {
+  document: (kind: LegalDocument["kind"], lang: string) =>
+    request<LegalDocument>(`/api/legal/${kind}?${new URLSearchParams({ lang }).toString()}`),
 };
 
 // -------- MFA --------

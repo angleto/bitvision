@@ -3766,7 +3766,8 @@
     "resendSending": "Invio…",
     "resendDone": "Se c’è un account per {email} ancora da confermare, il nuovo link sta arrivando. Vale 24 ore.",
     "errRateLimited": "Troppi tentativi in poco tempo. Aspetta un minuto e riprova.",
-    "errGeneric": "Non è stato possibile salvare la password. Riprova tra poco."
+    "errGeneric": "Non è stato possibile salvare la password. Riprova tra poco.",
+    "termsChanged": "I termini o l’informativa sono stati aggiornati mentre la pagina era aperta. Rileggili e conferma di nuovo."
   },
   "shareAttach": {
     "title": "Hai già un account?",
@@ -3848,7 +3849,8 @@
     "sentExisting": "Se hai già un account con questo indirizzo, l’email te lo ricorda e ti dice come accedere: l’account non è stato toccato.",
     "resendAction": "Rimanda l’email",
     "resendDone": "Fatto. Se non arriva entro qualche minuto, controlla che l’indirizzo sia giusto.",
-    "backToLogin": "Torna all’accesso"
+    "backToLogin": "Torna all’accesso",
+    "legalLinks": "Prima di scegliere la password ti chiederemo di accettare i <terms>termini d’uso</terms> e l’<privacy>informativa sulla privacy</privacy>."
   },
   "forgotPassword": {
     "title": "Password dimenticata",
@@ -3873,7 +3875,8 @@
     "doneTitle": "Password aggiornata",
     "doneBody": "Ti porto all’accesso…",
     "requestNew": "Chiedi un nuovo link",
-    "backToLogin": "Torna all’accesso"
+    "backToLogin": "Torna all’accesso",
+    "termsNeeded": "È il primo accesso con questo indirizzo: prima di salvare la password accetta i termini d’uso e l’informativa sulla privacy."
   },
   "setPassword": {
     "forAddress": "Account: {email}",
@@ -3882,7 +3885,9 @@
     "tooShort": "La password deve avere almeno {min} caratteri.",
     "mismatch": "Le due password non coincidono.",
     "submit": "Salva la password",
-    "busy": "…"
+    "busy": "…",
+    "termsAccept": "Ho letto e accetto i <terms>termini d’uso</terms> e l’<privacy>informativa sulla privacy</privacy>.",
+    "termsRequired": "Per continuare devi accettare i termini d’uso e l’informativa sulla privacy."
   },
   "shareClaim": {
     "emailLabel": "La tua email",
@@ -3898,5 +3903,11 @@
     "errGone": "La condivisione è stata revocata o è scaduta.",
     "errRateLimited": "Troppe richieste in poco tempo. Aspetta un minuto e riprova.",
     "errGeneric": "Non è stato possibile inviare la richiesta. Riprova tra poco."
+  },
+  "legal": {
+    "loading": "Caricamento…",
+    "loadError": "Non è stato possibile caricare il documento. Riprova tra poco.",
+    "draftNotice": "Questa è una bozza, non ancora rivista: non è in vigore e non vincola nessuno.",
+    "version": "Versione {version}"
   }
 }

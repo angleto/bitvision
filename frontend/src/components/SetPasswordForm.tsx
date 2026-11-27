@@ -11,17 +11,25 @@
 import { useTranslations } from "next-intl";
 import { type FormEvent, useState } from "react";
 
+import type { TermsVersions } from "@/lib/api";
+
 const MIN_LENGTH = 8;
 
 export function SetPasswordForm({
   email,
+  terms,
   onSubmit,
   error,
 }: {
   /** The address being proved, when known: shown, and given to the
    * browser's password manager as the username. */
   email?: string | null;
-  onSubmit: (password: string) => Promise<void>;
+  /** The versions of the terms and the privacy policy to accept, when
+   * the server asks for it (a first proof, texts in force). The box links
+   * both texts, must be ticked, and what is sent back is exactly these
+   * versions, so the record names the texts this page showed. */
+  terms?: TermsVersions | null;
+  onSubmit: (password: string, accepted: TermsVersions | null) => Promise<void>;
   error?: string | null;
 }) {
   const t = useTranslations("setPassword");
@@ -29,6 +37,7 @@ export function SetPasswordForm({
   const [confirm, setConfirm] = useState("");
   const [localErr, setLocalErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [accepted, setAccepted] = useState(false);
 
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
@@ -41,9 +50,13 @@ export function SetPasswordForm({
       setLocalErr(t("mismatch"));
       return;
     }
+    if (terms && !accepted) {
+      setLocalErr(t("termsRequired"));
+      return;
+    }
     setBusy(true);
     try {
-      await onSubmit(password);
+      await onSubmit(password, terms ? terms : null);
     } finally {
       setBusy(false);
     }
@@ -87,6 +100,31 @@ export function SetPasswordForm({
           onChange={(e) => setConfirm(e.target.value)}
         />
       </label>
+      {terms && (
+        <label style={{ display: "flex", gap: "0.5rem", alignItems: "flex-start" }}>
+          <input
+            type="checkbox"
+            required
+            checked={accepted}
+            onChange={(e) => setAccepted(e.target.checked)}
+            style={{ width: "auto", marginTop: "0.2rem" }}
+          />
+          <span>
+            {t.rich("termsAccept", {
+              terms: (chunks) => (
+                <a href="/terms" target="_blank" rel="noreferrer noopener">
+                  {chunks}
+                </a>
+              ),
+              privacy: (chunks) => (
+                <a href="/privacy" target="_blank" rel="noreferrer noopener">
+                  {chunks}
+                </a>
+              ),
+            })}
+          </span>
+        </label>
+      )}
       <div className="actions">
         <button type="submit" disabled={busy}>
           {busy ? t("busy") : t("submit")}

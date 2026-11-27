@@ -97,6 +97,7 @@ async def test_an_expired_link_on_a_verified_address_is_a_success(
         "access_token": None,
         "token_type": "bearer",
         "email": None,
+        "terms": None,
     }
     assert "set-cookie" not in resp.headers
 

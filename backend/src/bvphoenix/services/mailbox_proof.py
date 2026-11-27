@@ -31,7 +31,10 @@ Every proof:
 The first proof of an address (the account was never verified) also
 withdraws the ToS and privacy acceptance recorded before it and records
 it again, attributed to this proof: the consent ledger must not credit
-the owner with an acceptance given by whoever filled in the form. A reset
+the owner with an acceptance given by whoever filled in the form. Once
+the texts are in force (``services.legal``) that acceptance is explicit:
+the form shows a box with both texts, and the rows name the versions
+ticked; a first proof without it changes nothing. A reset
 of an address already proved leaves the consents alone, so a withdrawal
 is never re-granted by it.
 
@@ -73,6 +76,7 @@ from bvphoenix.db.models.agent_tokens import AgentAssistant, AgentToken
 from bvphoenix.db.models.calendar_subscriptions import CalendarSubscription
 from bvphoenix.db.models.gdpr import REQUIRED_CONSENT_KINDS, Consent
 from bvphoenix.db.models.mfa_enrolment import MfaEnrolmentToken
+from bvphoenix.services import legal
 from bvphoenix.services.invitations import AttachedInvitation, reconcile_invitations_for_user
 from bvphoenix.services.sessions import revoke_all_sessions
 
@@ -124,10 +128,39 @@ async def end_every_credential(db: AsyncSession, *, user: User, reason: str) -> 
     await db.flush()
 
 
-async def _reattribute_required_consents(db: AsyncSession, *, user: User, source: str) -> None:
+class TermsAcceptanceRequired(Exception):
+    """A first proof, with the terms in force, came without their
+    acceptance, or with an acceptance of versions no longer current (the
+    page was older than the texts). Nothing has been changed; ``versions``
+    is what the form must show and send back."""
+
+    def __init__(self, versions: dict[str, str]) -> None:
+        super().__init__("terms acceptance required")
+        self.versions = versions
+
+
+def _explicit_acceptance(accepted_terms: dict[str, str] | None) -> dict[str, str] | None:
+    """The versions accepted, when an acceptance is asked for; ``None``
+    while the texts are drafts (``services.legal``). Raises
+    ``TermsAcceptanceRequired`` when it is asked for and not given."""
+    if not legal.acceptance_required():
+        return None
+    current = legal.current_versions()
+    if accepted_terms != current:
+        raise TermsAcceptanceRequired(current)
+    return current
+
+
+async def _reattribute_required_consents(
+    db: AsyncSession, *, user: User, source: str, accepted: dict[str, str] | None
+) -> None:
     """Withdraw the required acceptances recorded before the first proof
     and record them again for it. The ledger is append-only episodes, so
-    the earlier ones stay, closed, and the history says who gave which."""
+    the earlier ones stay, closed, and the history says who gave which.
+
+    With ``accepted`` each row names the version of the text the person
+    ticked the box for (``explicit``). Without it the texts were drafts
+    and nothing was shown, and the row says so by carrying no version."""
     now = datetime.now(UTC)
     await db.execute(
         update(Consent)
@@ -139,26 +172,39 @@ async def _reattribute_required_consents(db: AsyncSession, *, user: User, source
         .values(revoked_at=now)
     )
     for kind in REQUIRED_CONSENT_KINDS:
-        db.add(Consent(user_subject_id=user.subject_id, kind=kind, metadata_={"source": source}))
+        meta: dict[str, object] = {"source": source}
+        if accepted is not None:
+            meta |= {"explicit": True, "version": accepted[kind]}
+        db.add(Consent(user_subject_id=user.subject_id, kind=kind, metadata_=meta))
     await db.flush()
 
 
 async def set_password_from_mailbox(
-    db: AsyncSession, *, user: User, new_password: str, reason: str
+    db: AsyncSession,
+    *,
+    user: User,
+    new_password: str,
+    reason: str,
+    accepted_terms: dict[str, str] | None = None,
 ) -> list[AttachedInvitation]:
     """Apply the proof; see the module docstring. Flushes, never commits.
 
     ``reason`` names the link (``mailbox_proof``, ``password_reset``); it
     is stamped on the revoked sessions and is the consent source on a
-    first proof. Returns the invitations collected, for the caller to
-    audit.
+    first proof. ``accepted_terms`` is the versions the form showed and
+    the person accepted, by consent kind; a first proof needs it once the
+    texts are in force, and raises ``TermsAcceptanceRequired`` before
+    changing anything otherwise. A later proof (a reset of a proved
+    address) ignores it: that person accepted when they first proved it.
+    Returns the invitations collected, for the caller to audit.
     """
     first_proof = user.email_verified_at is None
+    accepted = _explicit_acceptance(accepted_terms) if first_proof else None
     user.password_hash = hash_password(new_password)
     await end_every_credential(db, user=user, reason=reason)
     if first_proof:
         user.email_verified_at = datetime.now(UTC)
-        await _reattribute_required_consents(db, user=user, source=reason)
+        await _reattribute_required_consents(db, user=user, source=reason, accepted=accepted)
     await db.flush()
     return await reconcile_invitations_for_user(db, user=user)
 
@@ -180,4 +226,9 @@ def may_sign_in_after_proof(user: User, settings: Settings) -> bool:
     return not (user.is_admin and settings.require_mfa_for_admin)
 
 
-__all__ = ["end_every_credential", "may_sign_in_after_proof", "set_password_from_mailbox"]
+__all__ = [
+    "TermsAcceptanceRequired",
+    "end_every_credential",
+    "may_sign_in_after_proof",
+    "set_password_from_mailbox",
+]

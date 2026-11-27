@@ -11853,6 +11853,91 @@
         "title": "LastFailureOut",
         "type": "object"
       },
+      "LegalDocumentOut": {
+        "properties": {
+          "body_md": {
+            "title": "Body Md",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "lang": {
+            "title": "Lang",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "in_force"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "version",
+          "status",
+          "lang",
+          "body_md"
+        ],
+        "title": "LegalDocumentOut",
+        "type": "object"
+      },
+      "LegalIndexOut": {
+        "properties": {
+          "acceptance_required": {
+            "title": "Acceptance Required",
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/LegalVersionOut"
+            },
+            "title": "Documents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "acceptance_required",
+          "documents"
+        ],
+        "title": "LegalIndexOut",
+        "type": "object"
+      },
+      "LegalVersionOut": {
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "in_force"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "version",
+          "status"
+        ],
+        "title": "LegalVersionOut",
+        "type": "object"
+      },
       "LesionTrackCreateIn": {
         "properties": {
           "anatomy": {
@@ -19769,6 +19854,20 @@
       },
       "ResetPasswordIn": {
         "properties": {
+          "accepted_terms": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted Terms"
+          },
           "new_password": {
             "maxLength": 256,
             "minLength": 8,
@@ -25334,6 +25433,20 @@
       },
       "VerifyEmailIn": {
         "properties": {
+          "accepted_terms": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted Terms"
+          },
           "new_password": {
             "anyOf": [
               {
@@ -25394,6 +25507,20 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms"
           },
           "token_type": {
             "default": "bearer",
@@ -36569,6 +36696,80 @@
         "summary": "Download Job Result",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/api/legal": {
+      "get": {
+        "operationId": "legal_index_api_legal_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalIndexOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Legal Index",
+        "tags": [
+          "legal"
+        ]
+      }
+    },
+    "/api/legal/{kind}": {
+      "get": {
+        "operationId": "legal_document_api_legal__kind__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "default": "it",
+              "maxLength": 8,
+              "title": "Lang",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalDocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Legal Document",
+        "tags": [
+          "legal"
         ]
       }
     },
@@ -53618,7 +53819,7 @@
     },
     "/api/share-links/{token}/claim": {
       "post": {
-        "description": "Convert an anonymous share link into a real user account.\n\nPreconditions enforced explicitly (no silent failures so the UI can\nsurface the right message):\n\n* The link exists and is not revoked.\n* The link was created in ``mode='anonymous'`` (claim from a\n  regular ``mode='claim'`` link is a separate flow because that\n  link already targets a known user).\n* It has not been claimed yet (``claimed_at IS NULL``).\n* It carries a ``recipient_email`` (the one captured at create\n  time, used as the new account's primary email).\n* The email is not already taken by another account — we don't\n  try to merge identities here.\n\nOn success:\n\n* A new ``Subject`` (kind='user') and ``User`` row are created\n  with the supplied password.\n* The link's ``Grant`` is rewritten so ``grantee_subject_id``\n  points at the new user instead of ``PUBLIC_SUBJECT_ID``. The\n  grant stays valid; the user keeps the same access scope.\n* The link is marked as claimed (``claimed_by_subject_id`` +\n  ``claimed_at``); historical\n  ``commits.share_link_id`` rows stay attributed to the link\n  so the \"modality A\" badge survives the conversion.\n* A regular access JWT is minted and returned.",
+        "description": "Ask for an account that keeps this link's access, by token.\n\nFor API callers; the landing page uses the guest-session route below.\nProves the link the way ``/verify`` does (the token, and the link\npassword when there is one), then does what ``_perform_claim``\ndescribes: the account is created without a password, the link is\nmarked as claimed for it, and the mailed link completes both. No\nsession is opened and nothing is converted here.",
         "operationId": "claim_share_link_api_share_links__token__claim_post",
         "parameters": [
           {
@@ -53765,7 +53966,7 @@
     },
     "/api/share-sessions/claim": {
       "post": {
-        "description": "In-app account creation for an anonymous share session: reads the\noriginating link from the session JWT (no token in JS), creates the\naccount, reconciles the grant, and logs the new account in via the\nsession cookie.",
+        "description": "Ask for an account that keeps the current guest session's access.\n\nReads the originating link from the session JWT (no token in JS),\nthen does what ``_perform_claim`` describes. The guest session goes on\nuntil the mailed link is used, and opens nothing new here.",
         "operationId": "claim_current_share_session_api_share_sessions_claim_post",
         "requestBody": {
           "content": {
@@ -55819,7 +56020,7 @@
     },
     "/api/system/features": {
       "get": {
-        "description": "Optional capability flags consumed by upstream clients (the MCP\nserver, the FE) to decide whether to surface features that depend\non backend-side configuration.\n\nCurrently advertised:\n\n* ``llm_classifier`` — is a real LLM provider configured? When\n  ``False`` the propose / apply care-phase endpoints would always\n  return 503 because ``get_llm_provider`` falls through to\n  ``StubLLM``. The MCP server reads this flag at first\n  ``list_tools()`` call to decide whether to surface\n  ``propose_care_phases`` / ``apply_phase_proposal``: in BYO mode\n  (no key) the agent classifies in its own LLM and uses\n  ``create_care_phase`` + ``assign_event_to_phase`` directly.\n* ``oidc_login`` — is sign-in through an external issuer configured?\n  The login page offers the button only then; ``/api/auth/oidc/login``\n  answers 503 otherwise.",
+        "description": "Optional capability flags consumed by upstream clients (the MCP\nserver, the FE) to decide whether to surface features that depend\non backend-side configuration.\n\nCurrently advertised:\n\n* ``llm_classifier`` — is a real LLM provider configured? When\n  ``False`` the propose / apply care-phase endpoints would always\n  return 503 because ``get_llm_provider`` falls through to\n  ``StubLLM``. The MCP server reads this flag at first\n  ``list_tools()`` call to decide whether to surface\n  ``propose_care_phases`` / ``apply_phase_proposal``: in BYO mode\n  (no key) the agent classifies in its own LLM and uses\n  ``create_care_phase`` + ``assign_event_to_phase`` directly.\n* ``oidc_login`` — is sign-in through an external issuer configured?\n  The login page offers the button only then; ``/api/auth/oidc/login``\n  answers 503 otherwise. Read from ``get_settings()``, the source the\n  OIDC routes read, so the flag and the routes cannot disagree.",
         "operationId": "system_features_api_system_features_get",
         "responses": {
           "200": {

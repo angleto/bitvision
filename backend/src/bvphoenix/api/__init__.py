@@ -43,6 +43,7 @@ from bvphoenix.api import inbox as inbox_routes
 from bvphoenix.api import internal_auth as internal_auth_routes
 from bvphoenix.api import internal_inbound_email as internal_inbound_email_routes
 from bvphoenix.api import jobs as jobs_routes
+from bvphoenix.api import legal as legal_routes
 from bvphoenix.api import lesion_tracks as lesion_tracks_routes
 from bvphoenix.api import llm_stream as llm_stream_routes
 from bvphoenix.api import markers as markers_routes
@@ -87,6 +88,7 @@ from bvphoenix.auth import oidc as oidc_routes
 api_router = APIRouter(prefix="/api")
 api_router.include_router(version_routes.router)
 api_router.include_router(auth_routes.router)
+api_router.include_router(legal_routes.router)
 api_router.include_router(mfa_routes.router)
 api_router.include_router(oidc_routes.router)
 api_router.include_router(studies_routes.router)

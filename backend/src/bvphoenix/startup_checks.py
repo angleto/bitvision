@@ -87,6 +87,19 @@ def _check_trusted_proxies(settings: Settings, errors: list[str]) -> None:
             )
 
 
+def _check_legal_documents(errors: list[str]) -> None:
+    """The terms and the privacy policy must load in both languages with
+    one version each: the consent records name that version, and the
+    pages and the password form read it. A broken file found at the
+    first sign-up would leave nobody able to finish one."""
+    from bvphoenix.services import legal
+
+    try:
+        legal.documents()
+    except (OSError, ValueError) as exc:
+        errors.append(f"legal documents: {exc}")
+
+
 def run_startup_checks(settings: Settings) -> None:
     """Validate the effective configuration. Raise ``RuntimeError`` with
     every violation concatenated into the message (so operators see the
@@ -99,6 +112,7 @@ def run_startup_checks(settings: Settings) -> None:
     _check_s3(settings, errors)
     _check_cors(settings, errors)
     _check_trusted_proxies(settings, errors)
+    _check_legal_documents(errors)
 
     if errors:
         joined = "\n  - ".join(errors)

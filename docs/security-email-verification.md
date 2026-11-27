@@ -58,7 +58,10 @@ clicking. That is a pre-account hijack, and it is what this flow closes.
    invitations and pending share-link claims waiting on the mailbox.
    Because this is the first proof of the address, it also records the
    ToS and privacy acceptance, withdrawing any recorded at the form,
-   which was given by whoever filled it in. Registration and the claim
+   which was given by whoever filled it in. Once the texts are in force
+   that acceptance is a ticked box naming their versions
+   (`accepted_terms`; see `docs/security-gdpr.md`), and without it the
+   answer is `422 terms_acceptance_required` and nothing changes. Registration and the claim
    record no consent themselves. No proof, first or later, touches the
    second factor: the mailbox alone must not remove one. An admin made
    by `cli/admin.py create-user` is unverified with MFA enrolled, so

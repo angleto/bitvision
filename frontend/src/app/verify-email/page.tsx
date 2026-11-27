@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, Suspense, useEffect, useState } from "react";
 
 import { SetPasswordForm } from "@/components/SetPasswordForm";
-import { ApiError, authApi } from "@/lib/api";
+import { ApiError, type TermsVersions, authApi, errorCode } from "@/lib/api";
 
 // The link a registration (or a share-link claim) mails proves the
 // address AND sets the password, in two calls: on load the page sends the
@@ -52,6 +52,7 @@ function VerifyEmailInner() {
   const token = search.get("token");
   const [status, setStatus] = useState<Status>("pending");
   const [email, setEmail] = useState<string | null>(null);
+  const [terms, setTerms] = useState<TermsVersions | null>(null);
   const [submitErr, setSubmitErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -66,6 +67,7 @@ function VerifyEmailInner() {
       .then((out) => {
         if (out.status === "password_required") {
           setEmail(out.email);
+          setTerms(out.terms);
           setStatus("choose");
         } else {
           setStatus("already");
@@ -74,11 +76,11 @@ function VerifyEmailInner() {
       .catch(() => setStatus("failed"));
   }, [token, status]);
 
-  async function choose(password: string): Promise<void> {
+  async function choose(password: string, accepted: TermsVersions | null): Promise<void> {
     if (!token) return;
     setSubmitErr(null);
     try {
-      const out = await authApi.verifyEmail(token, password);
+      const out = await authApi.verifyEmail(token, password, accepted);
       if (out.status === "already_verified") {
         setStatus("already");
       } else if (out.access_token) {
@@ -89,7 +91,12 @@ function VerifyEmailInner() {
         setStatus("signIn");
       }
     } catch (e) {
-      if (e instanceof ApiError && e.status === 429) setSubmitErr(t("errRateLimited"));
+      if (errorCode(e) === "terms_acceptance_required") {
+        // The texts changed while the page was open: show the current
+        // versions and ask again.
+        setTerms((e as ApiError & { detail: { terms: TermsVersions } }).detail.terms);
+        setSubmitErr(t("termsChanged"));
+      } else if (e instanceof ApiError && e.status === 429) setSubmitErr(t("errRateLimited"));
       else if (e instanceof ApiError && e.status === 400) setStatus("failed");
       else setSubmitErr(t("errGeneric"));
     }
@@ -102,7 +109,7 @@ function VerifyEmailInner() {
           <h1>{t("chooseTitle")}</h1>
           <p className="meta">{t("chooseBody")}</p>
         </div>
-        <SetPasswordForm email={email} onSubmit={choose} error={submitErr} />
+        <SetPasswordForm email={email} terms={terms} onSubmit={choose} error={submitErr} />
       </div>
     );
   }
