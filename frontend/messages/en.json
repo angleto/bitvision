@@ -3711,5 +3711,19 @@
     "body": "The health record could not be loaded because the device is offline. Everything is still there; it just needs a connection to reach it.",
     "why": "Nothing clinical is kept on the device on purpose: a phone that is lost or shared should not carry a copy of anyone’s record.",
     "retry": "Try again"
+  },
+  "verifyEmail": {
+    "loading": "Loading…",
+    "verifyingTitle": "Verifying…",
+    "verifyingBody": "One moment while we confirm your email address.",
+    "verifiedTitle": "Address confirmed",
+    "verifiedBody": "Your account is active. Taking you to the app…",
+    "alreadyTitle": "Address already confirmed",
+    "alreadyBody": "This link has already done its job: your address is confirmed. Sign in with your email and password.",
+    "failedTitle": "This link no longer works",
+    "failedBody": "The link has expired or is not valid. Sign in with your email and password: if the address is not confirmed yet, you will be offered a new confirmation email.",
+    "missingToken": "The link is incomplete: the verification code is missing. Open it again from the email, or sign in with your email and password.",
+    "signIn": "Sign in",
+    "backToSignUp": "Back to sign up"
   }
 }

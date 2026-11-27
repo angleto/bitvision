@@ -19,8 +19,22 @@ now in place and the knobs available to operators.
    `<BVP_FRONTEND_BASE_URL>/verify-email?token=<raw>`.
 3. The user follows the link; the Next.js page `POST`s the token back
    to `/api/auth/verify-email`. On success the row's `used_at` is set,
-   `users.email_verified_at` is populated, and a JWT is returned so the
+   `users.email_verified_at` is populated, and the answer is
+   `{"status": "verified", "access_token": ...}` with a session, so the
    user lands logged in.
+   * **Opening the link again is a success, not an error.** Mail
+     scanners follow links before people do, people click twice, the
+     same mail is read on two devices. A used or expired token whose
+     account is verified answers `200 {"status": "already_verified",
+     "access_token": null}`, opens no session (a link that keeps
+     signing people in would be a password that never expires), and the
+     page sends the person to sign in. Until 2026-11-27 this was a 400
+     "invalid or expired token".
+   * Still a 400, indistinguishable from each other: a token that never
+     existed, an expired one on an address never verified (the login
+     screen offers a new mail), and a used one on an address that has
+     changed since (it proved control of a different mailbox; the 0048
+     trigger clears `email_verified_at` on every address change).
 4. If the link is lost or expires, `POST /api/auth/resend-verification`
    mints a fresh token. This endpoint always responds `202 Accepted`
    regardless of whether the address exists — account-enumeration

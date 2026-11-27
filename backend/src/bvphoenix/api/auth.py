@@ -20,7 +20,7 @@ import logging
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
@@ -170,6 +170,24 @@ class LoginIn(BaseModel):
 
 class TokenOut(BaseModel):
     access_token: str
+    token_type: str = "bearer"
+
+
+class VerifyEmailOut(BaseModel):
+    """Answer of ``/auth/verify-email``.
+
+    ``verified``: this link proved the address just now, and the response
+    opens a session (``access_token`` set, cookie issued).
+
+    ``already_verified``: the address is verified and this link has
+    already done its job, or expired since. A success, not an error:
+    the person did what the mail asked. No session is opened, because
+    a link that keeps logging people in is a password sent by mail that
+    never expires; the screen sends them to sign in instead.
+    """
+
+    status: Literal["verified", "already_verified"]
+    access_token: str | None = None
     token_type: str = "bearer"
 
 
@@ -434,7 +452,7 @@ async def login(
     return TokenOut(access_token=token)
 
 
-@router.post("/verify-email", response_model=TokenOut)
+@router.post("/verify-email", response_model=VerifyEmailOut)
 async def verify_email(
     request: Request,
     response: Response,
@@ -442,7 +460,7 @@ async def verify_email(
     db: Annotated[AsyncSession, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
     audit: AuditDep,
-) -> TokenOut:
+) -> VerifyEmailOut:
     token_hash = _hash_token(body.token)
     row = (
         await db.execute(
@@ -450,18 +468,25 @@ async def verify_email(
         )
     ).scalar_one_or_none()
     now = datetime.now(UTC)
-    # Constant-ish error: do not leak whether the token existed but
-    # expired vs. never existed — both collapse to "invalid".
-    if row is None or row.used_at is not None or row.expires_at < now:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="invalid or expired token",
-        )
-
-    user = (
-        await db.execute(select(User).where(User.subject_id == row.user_subject_id))
-    ).scalar_one_or_none()
-    if user is None:
+    user = None
+    if row is not None:
+        user = (
+            await db.execute(select(User).where(User.subject_id == row.user_subject_id))
+        ).scalar_one_or_none()
+    spent = row is None or row.used_at is not None or row.expires_at < now
+    if spent and row is not None and user is not None and user.email_verified_at is not None:
+        # The second opening of a link that worked: a mail scanner that
+        # followed it first, the person clicking twice, the same mail on
+        # a second device. It used to answer 400 "invalid or expired" to
+        # somebody whose address was verified, which reads as "your
+        # account is broken". The address is what the link was about,
+        # and it is verified, so this is a success; see
+        # ``VerifyEmailOut`` for why it opens no session.
+        return VerifyEmailOut(status="already_verified")
+    if spent or user is None:
+        # Do not tell apart a token that never existed, one that expired
+        # and one that was used on an address no longer verified (it was
+        # changed since): all of them need a fresh link.
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="invalid or expired token",
@@ -480,7 +505,7 @@ async def verify_email(
 
     token = issue_access_token(subject_id=user.subject_id, email=user.email, is_admin=user.is_admin)
     _set_session_cookie(response, request, token, max_age=settings.jwt_expires_seconds)
-    return TokenOut(access_token=token)
+    return VerifyEmailOut(status="verified", access_token=token)
 
 
 @router.post("/resend-verification", status_code=status.HTTP_202_ACCEPTED)

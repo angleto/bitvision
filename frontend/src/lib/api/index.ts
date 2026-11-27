@@ -54,6 +54,14 @@ export interface TokenResponse {
   token_type: "bearer";
 }
 
+/** ``already_verified``: the link was spent on an address that is
+ * verified. A success that opens no session (``access_token`` null). */
+export interface VerifyEmailResponse {
+  status: "verified" | "already_verified";
+  access_token: string | null;
+  token_type: "bearer";
+}
+
 export interface RegisterResponse {
   subject_id: string;
   email: string;
@@ -185,7 +193,7 @@ export const authApi = {
       permissions: string[];
     }>("/api/share-sessions/bind", { method: "POST", json: { share_link_id: shareLinkId } }),
   verifyEmail: (token: string) =>
-    request<TokenResponse>("/api/auth/verify-email", {
+    request<VerifyEmailResponse>("/api/auth/verify-email", {
       method: "POST",
       json: { token },
     }),

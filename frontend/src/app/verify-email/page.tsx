@@ -1,19 +1,25 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
-import { ApiError, authApi, setStoredToken } from "@/lib/api";
+import { authApi, setStoredToken } from "@/lib/api";
 
-type Status = "pending" | "verifying" | "success" | "error";
+// ``already``: the address is verified and this link had already been
+// used (a mail scanner, a second click, another device). The backend
+// answers it as a success but opens no session, so the page sends the
+// person to sign in rather than telling them the link is broken.
+type Status = "pending" | "verifying" | "verified" | "already" | "failed" | "missing";
 
 export default function VerifyEmailPage() {
+  const t = useTranslations("verifyEmail");
   return (
     <Suspense
       fallback={
         <div className="form">
-          <p className="meta">Loading…</p>
+          <p className="meta">{t("loading")}</p>
         </div>
       }
     >
@@ -23,56 +29,69 @@ export default function VerifyEmailPage() {
 }
 
 function VerifyEmailInner() {
+  const t = useTranslations("verifyEmail");
   const router = useRouter();
   const search = useSearchParams();
   const token = search.get("token");
   const [status, setStatus] = useState<Status>("pending");
-  const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => {
     // A React strict-mode double-effect would also re-spend the token.
     // We guard with the state transition: only the first "pending" run
     // proceeds to call the API.
     if (!token) {
-      setStatus("error");
-      setMsg("Missing verification token.");
+      setStatus("missing");
       return;
     }
     if (status !== "pending") return;
     setStatus("verifying");
     authApi
       .verifyEmail(token)
-      .then(({ access_token }) => {
-        setStoredToken(access_token);
-        setStatus("success");
+      .then((out) => {
+        if (out.status === "already_verified" || !out.access_token) {
+          setStatus("already");
+          return;
+        }
+        setStoredToken(out.access_token);
+        setStatus("verified");
         // Small delay so the user sees the confirmation before redirect.
         setTimeout(() => router.push("/studies"), 1200);
       })
-      .catch((e) => {
-        setStatus("error");
-        setMsg(e instanceof ApiError ? e.message : "verification failed");
-      });
+      .catch(() => setStatus("failed"));
   }, [token, status, router]);
 
-  if (status === "success") {
+  if (status === "verified") {
     return (
       <div className="form">
-        <h1>Email verified</h1>
-        <p>Thanks — your account is now active. Redirecting you to the app…</p>
+        <h1>{t("verifiedTitle")}</h1>
+        <p>{t("verifiedBody")}</p>
       </div>
     );
   }
-  if (status === "error") {
+  if (status === "already") {
     return (
       <div className="form">
-        <h1>Verification failed</h1>
-        <div className="error">{msg ?? "The link is invalid or expired."}</div>
+        <h1>{t("alreadyTitle")}</h1>
+        <p>{t("alreadyBody")}</p>
         <div className="actions">
-          <Link href="/register" className="meta">
-            Back to sign up
-          </Link>
           <Link href="/login" className="meta">
-            Log in
+            {t("signIn")}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+  if (status === "failed" || status === "missing") {
+    return (
+      <div className="form">
+        <h1>{t("failedTitle")}</h1>
+        <div className="error">{status === "missing" ? t("missingToken") : t("failedBody")}</div>
+        <div className="actions">
+          <Link href="/login" className="meta">
+            {t("signIn")}
+          </Link>
+          <Link href="/register" className="meta">
+            {t("backToSignUp")}
           </Link>
         </div>
       </div>
@@ -80,8 +99,8 @@ function VerifyEmailInner() {
   }
   return (
     <div className="form">
-      <h1>Verifying…</h1>
-      <p className="meta">One moment while we confirm your email.</p>
+      <h1>{t("verifyingTitle")}</h1>
+      <p className="meta">{t("verifyingBody")}</p>
     </div>
   );
 }

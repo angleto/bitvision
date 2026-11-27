@@ -3711,5 +3711,19 @@
     "body": "Il fascicolo non è stato caricato perché il dispositivo è offline. È tutto lì, serve solo una connessione per raggiungerlo.",
     "why": "Sul dispositivo non viene tenuto nulla di clinico, di proposito: un telefono perso o condiviso non deve portarsi dietro una copia del fascicolo di qualcuno.",
     "retry": "Riprova"
+  },
+  "verifyEmail": {
+    "loading": "Caricamento…",
+    "verifyingTitle": "Verifica in corso…",
+    "verifyingBody": "Un momento, stiamo confermando il tuo indirizzo email.",
+    "verifiedTitle": "Indirizzo confermato",
+    "verifiedBody": "Il tuo account è attivo. Ti porto all’app…",
+    "alreadyTitle": "Indirizzo già confermato",
+    "alreadyBody": "Questo link ha già fatto il suo lavoro: il tuo indirizzo è confermato. Accedi con email e password.",
+    "failedTitle": "Link non più valido",
+    "failedBody": "Il link è scaduto o non è valido. Accedi con email e password: se l’indirizzo non è ancora confermato, ti proponiamo di rimandare l’email di conferma.",
+    "missingToken": "Il link è incompleto: manca il codice di verifica. Riaprilo dall’email, o accedi con email e password.",
+    "signIn": "Accedi",
+    "backToSignUp": "Torna alla registrazione"
   }
 }

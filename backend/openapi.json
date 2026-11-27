@@ -25295,6 +25295,40 @@
         "title": "VerifyEmailIn",
         "type": "object"
       },
+      "VerifyEmailOut": {
+        "description": "Answer of ``/auth/verify-email``.\n\n``verified``: this link proved the address just now, and the response\nopens a session (``access_token`` set, cookie issued).\n\n``already_verified``: the address is verified and this link has\nalready done its job, or expired since. A success, not an error:\nthe person did what the mail asked. No session is opened, because\na link that keeps logging people in is a password sent by mail that\nnever expires; the screen sends them to sign in instead.",
+        "properties": {
+          "access_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Token"
+          },
+          "status": {
+            "enum": [
+              "verified",
+              "already_verified"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "token_type": {
+            "default": "bearer",
+            "title": "Token Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "VerifyEmailOut",
+        "type": "object"
+      },
       "VerifyIn": {
         "properties": {
           "password": {
@@ -29576,7 +29610,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TokenOut"
+                  "$ref": "#/components/schemas/VerifyEmailOut"
                 }
               }
             },
