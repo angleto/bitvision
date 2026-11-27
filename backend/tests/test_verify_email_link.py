@@ -15,6 +15,11 @@ What it must do instead, and what it must still refuse:
   since) is still refused, because it proved control of another mailbox;
 * an expired link on an address never verified is still refused, so the
   screen offers a new one.
+
+Since 0053 the link also sets the password (``test_mailbox_sets_password``),
+so the opening that proves the address is the one that sends it; the
+"already verified" answer still comes first, before any password is asked
+for.
 """
 
 from __future__ import annotations
@@ -50,7 +55,9 @@ async def test_a_link_opened_twice_succeeds_twice_and_signs_in_once(
     raw = await _link(db_session, user)
 
     async with public_client(db_session) as client:
-        first = await client.post("/api/auth/verify-email", json={"token": raw})
+        first = await client.post(
+            "/api/auth/verify-email", json={"token": raw, "new_password": "chosen password 1"}
+        )
         assert first.status_code == 200, first.text
         assert first.json()["status"] == "verified"
         assert first.json()["access_token"]
@@ -89,6 +96,7 @@ async def test_an_expired_link_on_a_verified_address_is_a_success(
         "status": "already_verified",
         "access_token": None,
         "token_type": "bearer",
+        "email": None,
     }
     assert "set-cookie" not in resp.headers
 
@@ -99,8 +107,10 @@ async def test_a_spent_link_does_not_vouch_for_a_changed_address(
     user = await make_user(email="old-mailbox@example.com")
     raw = await _link(db_session, user)
     async with public_client(db_session) as client:
-        first = await client.post("/api/auth/verify-email", json={"token": raw})
-        assert first.status_code == 200, first.text
+        first = await client.post(
+            "/api/auth/verify-email", json={"token": raw, "new_password": "chosen password 1"}
+        )
+        assert first.json()["status"] == "verified", first.text
 
     # The trigger from 0048 clears the verification when the address changes.
     user.email = "new-mailbox@example.com"
@@ -109,7 +119,9 @@ async def test_a_spent_link_does_not_vouch_for_a_changed_address(
     assert user.email_verified_at is None
 
     async with public_client(db_session) as client:
-        again = await client.post("/api/auth/verify-email", json={"token": raw})
+        again = await client.post(
+            "/api/auth/verify-email", json={"token": raw, "new_password": "chosen password 2"}
+        )
     assert again.status_code == 400, again.text
 
 
@@ -129,7 +141,9 @@ async def test_an_expired_link_on_an_unverified_address_is_refused(
     await db_session.commit()
 
     async with public_client(db_session) as client:
-        resp = await client.post("/api/auth/verify-email", json={"token": raw})
+        resp = await client.post(
+            "/api/auth/verify-email", json={"token": raw, "new_password": "chosen password 1"}
+        )
     assert resp.status_code == 400, resp.text
     await db_session.refresh(user)
     assert user.email_verified_at is None

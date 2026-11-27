@@ -3746,7 +3746,8 @@
         "type": "object"
       },
       "ClaimShareLinkIn": {
-        "description": "Body for ``POST /api/share-links/{token}/claim``.\n\nThe recipient of an anonymous share link converts their token-only\naccess into a real account by setting a password (and optionally a\ndisplay name). The link's ``recipient_email`` is reused as the new\naccount's email.",
+        "additionalProperties": false,
+        "description": "Body for both claim routes: keep a link's access on an account.\n\nNo password. The account is created without one and the mailed link\nsets it, so that whoever proves the mailbox chooses it\n(``services.mailbox_proof``). Unknown fields are refused, so a client\nstill sending ``password`` fails loudly instead of leaving its user\nbelieving they chose one.",
         "properties": {
           "display_name": {
             "anyOf": [
@@ -3783,46 +3784,21 @@
               }
             ],
             "title": "Link Password"
-          },
-          "password": {
-            "maxLength": 256,
-            "minLength": 8,
-            "title": "Password",
-            "type": "string"
           }
         },
-        "required": [
-          "password"
-        ],
         "title": "ClaimShareLinkIn",
         "type": "object"
       },
       "ClaimShareLinkOut": {
-        "description": "Response of a successful claim — pretty close to the registration\nresponse shape so the frontend can drop the same logic in.",
+        "description": "The same answer whoever holds the address: the rest is in the mail.\n\nThe guest access goes on until the mailed link is used, and ends then,\nwhen the link becomes the account's (``services.invitations``).",
         "properties": {
-          "access_token": {
-            "title": "Access Token",
-            "type": "string"
-          },
-          "email": {
-            "title": "Email",
-            "type": "string"
-          },
-          "expires_in": {
-            "title": "Expires In",
-            "type": "integer"
-          },
-          "subject_id": {
-            "title": "Subject Id",
+          "status": {
+            "const": "check_your_mail",
+            "default": "check_your_mail",
+            "title": "Status",
             "type": "string"
           }
         },
-        "required": [
-          "subject_id",
-          "email",
-          "access_token",
-          "expires_in"
-        ],
         "title": "ClaimShareLinkOut",
         "type": "object"
       },
@@ -18882,6 +18858,8 @@
         "type": "object"
       },
       "RegisterIn": {
+        "additionalProperties": false,
+        "description": "No password: the mailed link sets it (``services.mailbox_proof``).\n\nUnknown fields are refused rather than ignored, so a client still\nsending ``password`` fails loudly instead of leaving its user\nbelieving they chose one.",
         "properties": {
           "display_name": {
             "maxLength": 255,
@@ -18893,60 +18871,25 @@
             "format": "email",
             "title": "Email",
             "type": "string"
-          },
-          "password": {
-            "maxLength": 256,
-            "minLength": 8,
-            "title": "Password",
-            "type": "string"
           }
         },
         "required": [
           "email",
-          "password",
           "display_name"
         ],
         "title": "RegisterIn",
         "type": "object"
       },
       "RegisterOut": {
-        "description": "Registration response.\n\nWhen email verification is required, ``access_token`` is null until\nthe user completes the flow — the frontend shows the \"check your\nemail\" state instead of logging the user in. When verification is\noptional we still ship a token so the current UX doesn't regress.",
+        "description": "Registration response: the same for every address, always.\n\nIt used to carry the new account's id and a token, and to answer 409\nfor an address already registered, so anybody could ask which\naddresses have an account here. What differs between a new address\nand a known one now goes to the mailbox only.",
         "properties": {
-          "access_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Access Token"
-          },
-          "email": {
-            "format": "email",
-            "title": "Email",
-            "type": "string"
-          },
-          "email_verification_required": {
-            "title": "Email Verification Required",
-            "type": "boolean"
-          },
-          "subject_id": {
-            "title": "Subject Id",
-            "type": "string"
-          },
-          "token_type": {
-            "default": "bearer",
-            "title": "Token Type",
+          "status": {
+            "const": "check_your_mail",
+            "default": "check_your_mail",
+            "title": "Status",
             "type": "string"
           }
         },
-        "required": [
-          "subject_id",
-          "email",
-          "email_verification_required"
-        ],
         "title": "RegisterOut",
         "type": "object"
       },
@@ -25391,6 +25334,19 @@
       },
       "VerifyEmailIn": {
         "properties": {
+          "new_password": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Password"
+          },
           "token": {
             "maxLength": 256,
             "minLength": 16,
@@ -25405,7 +25361,7 @@
         "type": "object"
       },
       "VerifyEmailOut": {
-        "description": "Answer of ``/auth/verify-email``.\n\n``verified``: this link proved the address just now, and the response\nopens a session (``access_token`` set, cookie issued).\n\n``already_verified``: the address is verified and this link has\nalready done its job, or expired since. A success, not an error:\nthe person did what the mail asked. No session is opened, because\na link that keeps logging people in is a password sent by mail that\nnever expires; the screen sends them to sign in instead.",
+        "description": "Answer of ``/auth/verify-email``.\n\n``verified``: this link proved the address just now, and the response\nopens a session (``access_token`` set, cookie issued).\n\n``already_verified``: the address is verified and this link has\nalready done its job, or expired since. A success, not an error:\nthe person did what the mail asked. No session is opened, because\na link that keeps logging people in is a password sent by mail that\nnever expires; the screen sends them to sign in instead.\n\n``password_required``: the link is good and nothing has been spent.\nThe page asks for the password to set and sends it back with the\ntoken. ``email`` is the address being proved, shown on that form\nand given to the browser's password manager; whoever holds the link\nholds the mailbox, so it tells them nothing new.\n\n``verified`` without ``access_token``: the address is proved and the\npassword set, but this account signs in with more than a password\n(a second factor, or an admin's enrolment), so the page sends the\nperson to sign in.",
         "properties": {
           "access_token": {
             "anyOf": [
@@ -25418,10 +25374,23 @@
             ],
             "title": "Access Token"
           },
+          "email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
           "status": {
             "enum": [
               "verified",
-              "already_verified"
+              "already_verified",
+              "password_required"
             ],
             "title": "Status",
             "type": "string"
@@ -29430,7 +29399,7 @@
     },
     "/api/auth/forgot-password": {
       "post": {
-        "description": "Issue a reset token for ``body.email`` and email it.\n\nAlways returns 204 regardless of whether the address has an account —\nleaking existence makes account-discovery trivial. The token itself\nis only persisted as a SHA-256 hash; the plaintext leaves via email\nand is never stored, so a DB snapshot can't be replayed.",
+        "description": "Issue a reset token for ``body.email`` and email it.\n\nAlways 204, given before the address is looked up (see\n``_after_the_answer``): leaking existence makes account discovery\ntrivial, by the body or by the time it takes. The token is persisted\nonly as a SHA-256 hash; the plaintext leaves via email and is never\nstored, so a DB snapshot can't be replayed.",
         "operationId": "forgot_password_api_auth_forgot_password_post",
         "requestBody": {
           "content": {
@@ -29807,6 +29776,7 @@
     },
     "/api/auth/register": {
       "post": {
+        "description": "Ask for an account; the mailbox does the rest.\n\nTakes no password and opens no session, whatever the address and\nwhether or not verification is required: the account gets its\npassword from the mailed link, from whoever reads it\n(``services.mailbox_proof``). Taking one here let anybody register\nanother person's address with a password of their own and have the\nowner validate it by clicking \"confirm your address\".\n\nOne answer for every address, given before the address is looked up\n(see ``_after_the_answer``); what differs goes to the mailbox:\n\n* a new address: the account, without a password, and the link;\n* an address with a verified account: \"you already have an account\",\n  and the account is not touched;\n* an address with an account nobody has verified: the link again,\n  and the account is not touched either. Its password, if it has one\n  from before 0053, ends when the link sets a new one.\n\nAt most one such mail per recipient every five minutes\n(``account_provisioning.RECIPIENT_MAIL_INTERVAL``).",
         "operationId": "register_api_auth_register_post",
         "requestBody": {
           "content": {
@@ -29819,7 +29789,7 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
@@ -29848,7 +29818,7 @@
     },
     "/api/auth/resend-verification": {
       "post": {
-        "description": "Mint a fresh verification token and mail it.\n\nAlways returns 202 regardless of whether the email is registered —\naccount-enumeration avoidance. The concrete outcome is visible only\nvia the email inbox of the address provided.\n\nThis is the recovery path for an account that cannot log in because\n``email_verified_at`` is NULL, including the accounts created by the\nshare-link claim flow before it started issuing a token of its own.",
+        "description": "Mail the link that sets the password again, if there is an account\nfor the address that has not proved it.\n\nAlways 202, given before the address is looked up (see\n``_after_the_answer``): the outcome is visible only in that mailbox.",
         "operationId": "resend_verification_api_auth_resend_verification_post",
         "requestBody": {
           "content": {
@@ -29976,6 +29946,7 @@
     },
     "/api/auth/verify-email": {
       "post": {
+        "description": "Prove the mailbox and choose the password, in one act.\n\nCalled twice by the page: first with the token alone, which spends\nnothing and answers what the link is for, then with the password.\nProving the address used to be all this did, keeping whatever\npassword the account had, and that password was chosen by whoever\nregistered the address; see ``services.mailbox_proof``.",
         "operationId": "verify_email_api_auth_verify_email_post",
         "requestBody": {
           "content": {
@@ -53671,7 +53642,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
@@ -53807,7 +53778,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
@@ -55848,7 +55819,7 @@
     },
     "/api/system/features": {
       "get": {
-        "description": "Optional capability flags consumed by upstream clients (the MCP\nserver, the FE) to decide whether to surface features that depend\non backend-side configuration.\n\nCurrently advertised:\n\n* ``llm_classifier`` — is a real LLM provider configured? When\n  ``False`` the propose / apply care-phase endpoints would always\n  return 503 because ``get_llm_provider`` falls through to\n  ``StubLLM``. The MCP server reads this flag at first\n  ``list_tools()`` call to decide whether to surface\n  ``propose_care_phases`` / ``apply_phase_proposal``: in BYO mode\n  (no key) the agent classifies in its own LLM and uses\n  ``create_care_phase`` + ``assign_event_to_phase`` directly.",
+        "description": "Optional capability flags consumed by upstream clients (the MCP\nserver, the FE) to decide whether to surface features that depend\non backend-side configuration.\n\nCurrently advertised:\n\n* ``llm_classifier`` — is a real LLM provider configured? When\n  ``False`` the propose / apply care-phase endpoints would always\n  return 503 because ``get_llm_provider`` falls through to\n  ``StubLLM``. The MCP server reads this flag at first\n  ``list_tools()`` call to decide whether to surface\n  ``propose_care_phases`` / ``apply_phase_proposal``: in BYO mode\n  (no key) the agent classifies in its own LLM and uses\n  ``create_care_phase`` + ``assign_event_to_phase`` directly.\n* ``oidc_login`` — is sign-in through an external issuer configured?\n  The login page offers the button only then; ``/api/auth/oidc/login``\n  answers 503 otherwise.",
         "operationId": "system_features_api_system_features_get",
         "responses": {
           "200": {

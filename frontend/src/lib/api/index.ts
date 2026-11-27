@@ -61,20 +61,26 @@ export interface TokenResponse {
   next_step?: LoginNextStep;
 }
 
-/** ``already_verified``: the link was spent on an address that is
- * verified. A success that opens no session (``access_token`` null). */
+/** The mailed link proves the address and sets the password, in two
+ * calls: the first (token only) spends nothing and answers what the link
+ * is for, the second sends the password.
+ *
+ * ``password_required``: ask for the password; ``email`` is the address
+ * being proved. ``verified``: done; with ``access_token`` null the
+ * account signs in with more than a password (a second factor), so send
+ * the person to sign in. ``already_verified``: the link has done its job
+ * already; a success that opens no session. */
 export interface VerifyEmailResponse {
-  status: "verified" | "already_verified";
+  status: "verified" | "already_verified" | "password_required";
   access_token: string | null;
   token_type: "bearer";
+  email: string | null;
 }
 
-export interface RegisterResponse {
-  subject_id: string;
-  email: string;
-  email_verification_required: boolean;
-  access_token: string | null;
-  token_type: "bearer";
+/** Registration and the share-link claim answer the same for every
+ * address; what differs goes to the mailbox. */
+export interface CheckYourMail {
+  status: "check_your_mail";
 }
 
 /**
@@ -144,6 +150,9 @@ export interface SystemFeatures {
    * (care-phase classifier, fascicolo summary, agent flows) and
    * surface a "feature temporarily unavailable" hint. */
   llm_classifier: boolean;
+  /** True when sign-in through an external issuer (SSO) is configured;
+   * the login page offers the button only then. */
+  oidc_login: boolean;
 }
 
 export const systemApi = {
@@ -151,10 +160,12 @@ export const systemApi = {
 };
 
 export const authApi = {
-  register: (email: string, password: string, displayName: string) =>
-    request<RegisterResponse>("/api/auth/register", {
+  /** No password: the mailed link sets it, so that only whoever reads
+   * the mail can choose it. Never opens a session. */
+  register: (email: string, displayName: string) =>
+    request<CheckYourMail>("/api/auth/register", {
       method: "POST",
-      json: { email, password, display_name: displayName },
+      json: { email, display_name: displayName },
     }),
   login: (email: string, password: string) =>
     request<TokenResponse>("/api/auth/login", {
@@ -171,15 +182,13 @@ export const authApi = {
    *  in-app "create an account to keep this access" banner. ``null`` for
    *  a normal logged-in account. */
   shareSessionCurrent: () => request<ShareSession | null>("/api/share-sessions/current"),
-  /** Create a real account from the current anonymous share session and
-   *  reconcile the grant onto it (logs in via the session cookie).
-   *  ``email`` is required only when the link carries no recipient_email
-   *  (i.e. ``recipient_email_known === false``). */
-  shareSessionClaim: (body: { password: string; display_name?: string; email?: string }) =>
-    request<{ subject_id: string; email: string; access_token: string; expires_in: number }>(
-      "/api/share-sessions/claim",
-      { method: "POST", json: body },
-    ),
+  /** Ask for an account that keeps the current share session's access.
+   *  No password and no session: the mail sets the password, and the
+   *  guest access goes on until then. ``email`` is required only when the
+   *  link carries no recipient_email (``recipient_email_known === false``).
+   *  409 ``claim_pending``: somebody else's claim is waiting on its mail. */
+  shareSessionClaim: (body: { display_name?: string; email?: string }) =>
+    request<CheckYourMail>("/api/share-sessions/claim", { method: "POST", json: body }),
   /** From the current anonymous share session: sign in to an existing
    *  account and keep the link's access on it, in one request. Answers a
    *  missing second factor with 401 ``detail: "mfa_required"``, like
@@ -198,10 +207,10 @@ export const authApi = {
       method: "POST",
       json: { token },
     }),
-  verifyEmail: (token: string) =>
+  verifyEmail: (token: string, newPassword?: string) =>
     request<VerifyEmailResponse>("/api/auth/verify-email", {
       method: "POST",
-      json: { token },
+      json: newPassword ? { token, new_password: newPassword } : { token },
     }),
   resendVerification: (email: string) =>
     request<{ status: string }>("/api/auth/resend-verification", {

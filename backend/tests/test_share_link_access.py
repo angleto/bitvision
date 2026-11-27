@@ -214,44 +214,25 @@ async def test_claim_by_token_needs_the_link_password(db_session, world):
     link = await world.link(password=LINK_PASSWORD)
     email = f"new-{uuid.uuid4().hex}@example.com"
     async with _client(db_session) as c:
-        without = await c.post(
-            f"/api/share-links/{link.token}/claim", json={"password": PASSWORD, "email": email}
-        )
+        without = await c.post(f"/api/share-links/{link.token}/claim", json={"email": email})
         wrong = await c.post(
             f"/api/share-links/{link.token}/claim",
-            json={"password": PASSWORD, "email": email, "link_password": "nope"},
+            json={"email": email, "link_password": "nope"},
         )
         right = await c.post(
             f"/api/share-links/{link.token}/claim",
-            json={"password": PASSWORD, "email": email, "link_password": LINK_PASSWORD},
+            json={"email": email, "link_password": LINK_PASSWORD},
         )
     assert without.status_code == 401, without.text
     assert wrong.status_code == 401, wrong.text
-    assert right.status_code == 200, right.text
-    world.created_subjects.append(uuid.UUID(right.json()["subject_id"]))
+    assert right.status_code == 202, right.text
+    created = (await db_session.execute(select(User).where(User.email == email))).scalar_one()
+    world.created_subjects.append(created.subject_id)
 
 
-@pytest.mark.asyncio
-async def test_a_converted_link_no_longer_opens_as_a_guest(db_session, world):
-    link = await world.link()
-    email = f"new-{uuid.uuid4().hex}@example.com"
-    async with _client(db_session) as owner_of_link, _client(db_session) as forwarded_to:
-        # Two people opened the same link before it was converted.
-        assert (await _open(owner_of_link, link)).status_code == 200
-        assert (await _open(forwarded_to, link)).status_code == 200
-        assert (await forwarded_to.get("/api/auth/me")).status_code == 200
-
-        claimed = await owner_of_link.post(
-            "/api/share-sessions/claim", json={"password": PASSWORD, "email": email}
-        )
-        assert claimed.status_code == 200, claimed.text
-        world.created_subjects.append(uuid.UUID(claimed.json()["subject_id"]))
-
-        stale_guest = await forwarded_to.get("/api/auth/me")
-        reopened = await _open(forwarded_to, link)
-    assert stale_guest.status_code == 401, stale_guest.text
-    assert reopened.status_code == 409, reopened.text
-    assert _code(reopened) == "claimed"
+# That a converted link stops opening as a guest, and when (at the proof
+# of the mailbox, not at the claim), is pinned in
+# ``test_mailbox_sets_password``.
 
 
 # --------------------------------------------------------------------
@@ -409,9 +390,9 @@ async def test_claim_is_rate_limited_per_origin(db_session, world, monkeypatch):
         for _ in range(rate_limit.SHARE_CLAIM_LIMIT_PER_MINUTE + 1):
             r = await c.post(
                 f"/api/share-links/{link.token}/claim",
-                # An address that already has an account: every attempt is
-                # refused, so the budget is what is being counted.
-                json={"password": PASSWORD, "email": world.owner.email},
+                # An address with a verified account: nothing is created,
+                # so the budget is all that is being counted.
+                json={"email": world.owner.email},
             )
             codes.append(r.status_code)
     assert codes[-1] == 429, codes

@@ -75,6 +75,10 @@ EMAIL_DELIVERY_PURPOSES: tuple[str, ...] = (
     # The one-time link an unenrolled admin uses to enrol MFA
     # (``db.models.mfa_enrolment``, migration 0052).
     "mfa_enrolment",
+    # "You already have an account here": what a registration for an
+    # address with a verified account sends, since the answer to the
+    # caller is the same for every address (migration 0053).
+    "account_exists",
 )
 
 # ``queued``      — owed, eligible once next_attempt_at passes

@@ -14,7 +14,6 @@ import json
 import logging
 import secrets
 import uuid
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -29,7 +28,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,6 +57,7 @@ from bvphoenix.services.access_levels import (
 from bvphoenix.services.account_provisioning import (
     PendingVerification,
     record_required_consents,
+    start_account_exists_mail,
     start_email_verification,
 )
 from bvphoenix.services.email import (
@@ -81,8 +81,8 @@ from bvphoenix.services.email_delivery import (
 )
 from bvphoenix.services.grants import resolve_deidentify_default
 from bvphoenix.services.invitations import (
-    AttachedInvitation,
     reconcile_invitations_for_user,
+    transfer_link_to_account,
 )
 from bvphoenix.services.permissions import SHARED_DOWNLOAD
 from bvphoenix.services.rate_limit import (
@@ -1554,15 +1554,17 @@ async def notify_share_link(
 
 
 class ClaimShareLinkIn(BaseModel):
-    """Body for ``POST /api/share-links/{token}/claim``.
+    """Body for both claim routes: keep a link's access on an account.
 
-    The recipient of an anonymous share link converts their token-only
-    access into a real account by setting a password (and optionally a
-    display name). The link's ``recipient_email`` is reused as the new
-    account's email.
+    No password. The account is created without one and the mailed link
+    sets it, so that whoever proves the mailbox chooses it
+    (``services.mailbox_proof``). Unknown fields are refused, so a client
+    still sending ``password`` fails loudly instead of leaving its user
+    believing they chose one.
     """
 
-    password: str = Field(min_length=8, max_length=256)
+    model_config = ConfigDict(extra="forbid")
+
     display_name: str | None = Field(default=None, max_length=255)
     # Recipient-provided email, honoured ONLY when the link itself carries
     # no ``recipient_email`` (a bare anonymous link not addressed to a
@@ -1578,29 +1580,13 @@ class ClaimShareLinkIn(BaseModel):
 
 
 class ClaimShareLinkOut(BaseModel):
-    """Response of a successful claim — pretty close to the registration
-    response shape so the frontend can drop the same logic in.
+    """The same answer whoever holds the address: the rest is in the mail.
+
+    The guest access goes on until the mailed link is used, and ends then,
+    when the link becomes the account's (``services.invitations``).
     """
 
-    subject_id: str
-    email: str
-    access_token: str
-    expires_in: int
-
-
-@dataclass
-class ClaimOutcome:
-    """What a completed claim produced.
-
-    ``pending_verification`` is the mail the caller must dispatch on a
-    background task; ``attached`` lists any *other* invitation addressed
-    to the same mailbox that was collected in the same movement.
-    """
-
-    user: User
-    grant: Grant
-    pending_verification: PendingVerification | None
-    attached: list[AttachedInvitation]
+    status: Literal["check_your_mail"] = "check_your_mail"
 
 
 def _require_link_password(link: ShareLink, supplied: str | None) -> None:
@@ -1636,35 +1622,65 @@ def _guest_session_link_id(request: Request) -> uuid.UUID | None:
     return getattr(request.state, "share_link_id", None)
 
 
+async def _recipient_can_sign_in(db: AsyncSession, link: ShareLink) -> bool:
+    """Whether the link's addressee has an account they can sign in to,
+    which decides between "sign in and keep it" (bindable) and "create an
+    account" (claimable).
+
+    A proved address, not merely an account: a claim creates the account
+    without a password, and until its mailbox sets one there is nothing
+    to sign in with, so the page must keep offering the claim (which
+    mails the link again) rather than a sign-in that cannot succeed.
+    """
+    if not link.recipient_email:
+        return False
+    return (
+        await db.execute(
+            select(User.subject_id).where(
+                User.email == link.recipient_email.lower(),
+                User.email_verified_at.is_not(None),
+            )
+        )
+    ).first() is not None
+
+
 async def _perform_claim(
     db: AsyncSession,
     link: ShareLink,
     *,
-    password: str,
     display_name: str | None,
     email_override: str | None,
-) -> ClaimOutcome:
-    """Core of "turn a share link into a real account", shared by the
-    token route (``/share-links/{token}/claim``) and the in-app session
-    route (``/share-sessions/claim``).
+) -> tuple[uuid.UUID | None, PendingVerification | None]:
+    """Core of "keep this link's access on an account", shared by the
+    token route (``/share-links/{token}/claim``) and the guest-session
+    route (``/share-sessions/claim``). Returns the account the claim is
+    for (None when it already belongs to a verified address, which signs
+    in and attaches instead) and the mail the caller must dispatch.
 
-    Validates the link, creates the Subject + User, repoints the grant
-    (and any contact delegation) off ``PUBLIC`` onto the new account,
-    marks the link claimed, materialises the wallet sponsorship
-    (best-effort), commits, and returns the outcome. Raises
-    ``HTTPException`` on every precondition so the UI shows a precise
-    message. The caller owns audit logging + token/cookie minting, and
-    must dispatch ``pending_verification`` if there is one.
+    The link is not converted here. It used to be, on the spot, onto an
+    account created with a password from the same form: whoever held the
+    link could register any address with a password of their own, and
+    the owner of the address validated it by confirming. Now the account
+    is created without a password, the link is marked as claimed *for*
+    it, and both complete when its mailbox sets the password, from the
+    verification link or from a reset (``services.invitations``). Until
+    then the guest access stays, so the person loses nothing by waiting
+    for the mail.
 
-    The account created here is a full local account and has to be
-    usable as one. It was not: with ``require_email_verification`` on it
-    was born with ``email_verified_at`` NULL and no verification token
-    anywhere, so ``POST /api/auth/login`` answered 403 forever after and
-    ``/api/auth/verify-email`` had nothing to consume. The claim handed
-    back a session, so the lockout only surfaced once that session
-    expired — twelve hours later, looking like a password problem. Going
-    through ``services.account_provisioning`` is what makes this path
-    produce the same kind of account as ``POST /api/auth/register``.
+    One pending claim per link, and the first wins while it is younger
+    than a verification link. Last-wins would let a second claimer push
+    out the recipient waiting for the mail; first-wins forever would let
+    a claim nobody completes hold the link. A claim for the same account
+    again is idempotent.
+
+    On an unaddressed link the claimer names the address. Somebody who
+    holds the link (and its password) and names another person's address
+    can at most give that person the access, if they set a password from
+    the mail: the holder could share the link with them anyway, so that
+    is not an escalation, and it is not "fixed" by refusing it.
+
+    Raises ``HTTPException`` on every precondition so the UI shows a
+    precise message. Commits.
     """
     if link.mode not in ("anonymous", "claim"):
         raise HTTPException(status_code=400, detail="this link cannot be converted to an account")
@@ -1698,77 +1714,54 @@ async def _perform_claim(
             )
         email = override
 
+    settings = get_settings()
     existing = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
-    if existing is not None:
-        # The recipient already has an account; we can't mint a second one
-        # for the same email. They attach the grant via bind instead (the
-        # FE flips to "log in and connect" on this 409).
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "an account already exists for this email; log in and open "
-                "this link again to attach it to your account"
-            ),
+    if existing is not None and existing.email_verified_at is not None:
+        # A proved address signs in and attaches from the guest session
+        # (``/share-sessions/attach``); nothing is pending for it, and its
+        # mailbox is told it already has an account.
+        pending_mail = await start_account_exists_mail(db, user=existing, settings=settings)
+        await db.commit()
+        return None, pending_mail
+
+    pending_for = link.claim_pending_subject_id
+    pending_alive = (
+        pending_for is not None
+        and link.claim_pending_at is not None
+        and link.claim_pending_at > now - timedelta(seconds=settings.email_verification_ttl_seconds)
+    )
+    if pending_alive and (existing is None or pending_for != existing.subject_id):
+        # Says that a claim is waiting, not for which address.
+        raise problem(
+            409,
+            "claim_pending",
+            "this link is waiting for somebody to confirm their address; try again later",
         )
 
-    # Lazy import keeps the sharing module light (Subject lives in
-    # db.models.principals).
-    from bvphoenix.db.models.principals import Subject
+    if existing is None:
+        # Lazy import keeps the sharing module light (Subject lives in
+        # db.models.principals).
+        from bvphoenix.db.models.principals import Subject
 
-    dn = (display_name or link.recipient_name or email).strip()
-    subject = Subject(kind="user", display_name=dn)
-    db.add(subject)
-    await db.flush()
-    user = User(subject_id=subject.id, email=email, password_hash=hash_password(password))
-    db.add(user)
-    await db.flush()
+        dn = (display_name or link.recipient_name or email).strip()
+        subject = Subject(kind="user", display_name=dn)
+        db.add(subject)
+        await db.flush()
+        user = User(subject_id=subject.id, email=email, password_hash=None)
+        db.add(user)
+        await db.flush()
+        # Same steps ``POST /api/auth/register`` performs, from the same
+        # service: without them this account could never be signed in to.
+        await record_required_consents(db, user=user, source="share_link_claim")
+    else:
+        user = existing
 
-    grant.grantee_subject_id = user.subject_id
-    link.claimed_by_subject_id = user.subject_id
-    link.claimed_at = now
-
-    from bvphoenix.db.models import PatientContact
-
-    contact = (
-        await db.execute(
-            select(PatientContact).where(PatientContact.delegation_share_link_id == link.id)
-        )
-    ).scalar_one_or_none()
-    if contact is not None:
-        contact.delegation_subject_id = user.subject_id
-
-    if link.ai_sponsorship_cap_cents and grant.resource_kind == "patient":
-        try:
-            from bvphoenix.services.sponsorship import create_sponsorship
-
-            sp = await create_sponsorship(
-                db,
-                sponsor_subject_id=grant.grantor_subject_id,
-                sponsored_subject_id=user.subject_id,
-                scope_kind="patient",
-                scope_id=grant.resource_id,
-                cap_cents=int(link.ai_sponsorship_cap_cents),
-                purpose=f"share-link claim ({link.label or link.recipient_name or 'unnamed'})",
-            )
-            link.ai_sponsorship_id = sp.id
-        except Exception as exc:
-            logger.warning("share_link claim sponsorship materialisation failed: %s", exc)
-
-    # Same two steps ``POST /api/auth/register`` performs, from the same
-    # service: without them this account cannot ever log in, and its
-    # consent rows would have to be synthesised rather than read.
-    await record_required_consents(db, user=user, source="share_link_claim")
-    pending = await start_email_verification(db, user=user, settings=get_settings())
-
-    # This link is attached above; the sweep collects any *other*
-    # invitation already addressed to the same mailbox. It is a no-op
-    # until the address is verified, so on this path it normally finds
-    # nothing and starts paying off at verify-email time.
-    attached = await reconcile_invitations_for_user(db, user=user)
-
+    if not pending_alive:
+        link.claim_pending_subject_id = user.subject_id
+        link.claim_pending_at = now
+    pending_mail = await start_email_verification(db, user=user, settings=settings)
     await db.commit()
-    await db.refresh(user)
-    return ClaimOutcome(user=user, grant=grant, pending_verification=pending, attached=attached)
+    return user.subject_id, pending_mail
 
 
 async def _perform_bind(
@@ -1830,20 +1823,7 @@ async def _perform_bind(
             "open the link itself to attach it to your account",
         )
 
-    grant.grantee_subject_id = user.subject_id
-    if link.claimed_at is None:
-        link.claimed_by_subject_id = user.subject_id
-        link.claimed_at = now
-
-    from bvphoenix.db.models import PatientContact
-
-    contact = (
-        await db.execute(
-            select(PatientContact).where(PatientContact.delegation_share_link_id == link.id)
-        )
-    ).scalar_one_or_none()
-    if contact is not None:
-        contact.delegation_subject_id = user.subject_id
+    await transfer_link_to_account(db, link=link, grant=grant, user=user, now=now)
 
     # Attaching one invitation is a good moment to collect the rest:
     # somebody who was sent two share links to the same address should
@@ -1854,7 +1834,7 @@ async def _perform_bind(
     return grant
 
 
-@router.post("/share-links/{token}/claim", response_model=ClaimShareLinkOut)
+@router.post("/share-links/{token}/claim", response_model=ClaimShareLinkOut, status_code=202)
 @limiter.limit(SHARE_CLAIM_LIMIT)
 async def claim_share_link(
     request: Request,
@@ -1865,33 +1845,14 @@ async def claim_share_link(
     db: Annotated[AsyncSession, Depends(get_db)],
     audit: AuditDep,
 ) -> ClaimShareLinkOut:
-    """Convert an anonymous share link into a real user account.
+    """Ask for an account that keeps this link's access, by token.
 
-    Preconditions enforced explicitly (no silent failures so the UI can
-    surface the right message):
-
-    * The link exists and is not revoked.
-    * The link was created in ``mode='anonymous'`` (claim from a
-      regular ``mode='claim'`` link is a separate flow because that
-      link already targets a known user).
-    * It has not been claimed yet (``claimed_at IS NULL``).
-    * It carries a ``recipient_email`` (the one captured at create
-      time, used as the new account's primary email).
-    * The email is not already taken by another account — we don't
-      try to merge identities here.
-
-    On success:
-
-    * A new ``Subject`` (kind='user') and ``User`` row are created
-      with the supplied password.
-    * The link's ``Grant`` is rewritten so ``grantee_subject_id``
-      points at the new user instead of ``PUBLIC_SUBJECT_ID``. The
-      grant stays valid; the user keeps the same access scope.
-    * The link is marked as claimed (``claimed_by_subject_id`` +
-      ``claimed_at``); historical
-      ``commits.share_link_id`` rows stay attributed to the link
-      so the "modality A" badge survives the conversion.
-    * A regular access JWT is minted and returned.
+    For API callers; the landing page uses the guest-session route below.
+    Proves the link the way ``/verify`` does (the token, and the link
+    password when there is one), then does what ``_perform_claim``
+    describes: the account is created without a password, the link is
+    marked as claimed for it, and the mailed link completes both. No
+    session is opened and nothing is converted here.
     """
     link = (
         await db.execute(select(ShareLink).where(ShareLink.token == token))
@@ -1908,51 +1869,26 @@ async def claim_share_link(
     # A claim happens once, and afterwards the link opens nothing.
     _require_link_password(link, body.link_password)
 
-    outcome = await _perform_claim(
-        db,
-        link,
-        password=body.password,
-        display_name=body.display_name,
-        email_override=body.email,
+    claimed_for, pending_mail = await _perform_claim(
+        db, link, display_name=body.display_name, email_override=body.email
     )
-    user, grant = outcome.user, outcome.grant
-    if outcome.pending_verification is not None:
+    if pending_mail is not None:
         background_tasks.add_task(
-            run_email_delivery,
-            outcome.pending_verification.delivery_id,
-            outcome.pending_verification.message,
+            run_email_delivery, pending_mail.delivery_id, pending_mail.message
         )
-
-    # The claim creates a real account, so it opens a real session. Its
-    # policy is clamped to ``standard`` for as long as the address is
-    # unverified — the claim path does not check verification the way
-    # login does, and that bypass must not become permanent.
-    access_token, claim_ttl = await open_browser_session(
-        db, user=user, request=request, response=response, mfa_satisfied=False
-    )
-    await db.commit()
-
     await audit.log(
-        action="share_link_claimed",
-        actor_subject_id=user.subject_id,
+        action="share_link_claim_requested",
+        actor_subject_id=None,
         resource_kind="share_link",
         resource_id=link.id,
         metadata={
-            "grant_id": str(grant.id),
-            "share_token": link.token,
-            "recipient_name": link.recipient_name,
+            "grant_id": str(link.grant_id),
+            "claimed_for": str(claimed_for) if claimed_for else None,
+            "mail_sent": pending_mail is not None,
+            "via": "token",
         },
     )
-
-    # The cookie was already set by ``open_browser_session`` above; what
-    # is reported here is the life of the token in this response, which
-    # is the session's, not a fixed constant.
-    return ClaimShareLinkOut(
-        subject_id=str(user.subject_id),
-        email=user.email,
-        access_token=access_token,
-        expires_in=claim_ttl,
-    )
+    return ClaimShareLinkOut()
 
 
 class BindShareLinkOut(BaseModel):
@@ -2077,13 +2013,7 @@ async def current_share_session(
         grant.valid_until is None or grant.valid_until > now
     )
     recipient_email_known = bool(link.recipient_email)
-    recipient_has_account = False
-    if link.recipient_email:
-        recipient_has_account = (
-            await db.execute(
-                select(User.subject_id).where(User.email == link.recipient_email.lower())
-            )
-        ).first() is not None
+    recipient_has_account = await _recipient_can_sign_in(db, link)
     attachable = (
         link.mode in ("anonymous", "claim")
         and link.claimed_at is None
@@ -2100,7 +2030,7 @@ async def current_share_session(
     )
 
 
-@router.post("/share-sessions/claim", response_model=ClaimShareLinkOut)
+@router.post("/share-sessions/claim", response_model=ClaimShareLinkOut, status_code=202)
 @limiter.limit(SHARE_CLAIM_LIMIT)
 async def claim_current_share_session(
     request: Request,
@@ -2111,10 +2041,11 @@ async def claim_current_share_session(
     user: Annotated[User, Depends(require_user)],
     audit: AuditDep,
 ) -> ClaimShareLinkOut:
-    """In-app account creation for an anonymous share session: reads the
-    originating link from the session JWT (no token in JS), creates the
-    account, reconciles the grant, and logs the new account in via the
-    session cookie."""
+    """Ask for an account that keeps the current guest session's access.
+
+    Reads the originating link from the session JWT (no token in JS),
+    then does what ``_perform_claim`` describes. The guest session goes on
+    until the mailed link is used, and opens nothing new here."""
     sid = getattr(request.state, "share_link_id", None)
     if sid is None:
         raise HTTPException(status_code=403, detail="not an anonymous share session")
@@ -2122,37 +2053,26 @@ async def claim_current_share_session(
     if link is None:
         raise HTTPException(status_code=404, detail="share link not found")
 
-    outcome = await _perform_claim(
-        db,
-        link,
-        password=body.password,
-        display_name=body.display_name,
-        email_override=body.email,
+    claimed_for, pending_mail = await _perform_claim(
+        db, link, display_name=body.display_name, email_override=body.email
     )
-    new_user, grant = outcome.user, outcome.grant
-    if outcome.pending_verification is not None:
+    if pending_mail is not None:
         background_tasks.add_task(
-            run_email_delivery,
-            outcome.pending_verification.delivery_id,
-            outcome.pending_verification.message,
+            run_email_delivery, pending_mail.delivery_id, pending_mail.message
         )
     await audit.log(
-        action="share_link_claimed",
-        actor_subject_id=new_user.subject_id,
+        action="share_link_claim_requested",
+        actor_subject_id=None,
         resource_kind="share_link",
         resource_id=link.id,
-        metadata={"grant_id": str(grant.id), "share_token": link.token, "via": "session"},
+        metadata={
+            "grant_id": str(link.grant_id),
+            "claimed_for": str(claimed_for) if claimed_for else None,
+            "mail_sent": pending_mail is not None,
+            "via": "session",
+        },
     )
-    access_token, claim_ttl = await open_browser_session(
-        db, user=new_user, request=request, response=response, mfa_satisfied=False
-    )
-    await db.commit()
-    return ClaimShareLinkOut(
-        subject_id=str(new_user.subject_id),
-        email=new_user.email,
-        access_token=access_token,
-        expires_in=claim_ttl,
-    )
+    return ClaimShareLinkOut()
 
 
 @router.post("/share-sessions/bind", response_model=BindShareLinkOut)
@@ -2516,13 +2436,7 @@ async def share_link_info(
     # and kept landing on "patient not found". If an account already
     # exists for the recipient we can't mint a second one, so the link is
     # *bindable* (log in + /bind) rather than *claimable* (create account).
-    recipient_has_account = False
-    if link.recipient_email:
-        recipient_has_account = (
-            await db.execute(
-                select(User.subject_id).where(User.email == link.recipient_email.lower())
-            )
-        ).first() is not None
+    recipient_has_account = await _recipient_can_sign_in(db, link)
     # A PUBLIC-held grant on an un-claimed anonymous/claim link is
     # attachable to a real account. We no longer require ``recipient_email``
     # on the link: a bare anonymous link is still claimable because the

@@ -297,7 +297,9 @@ async def resend_user_verification_email(
     be attesting to control of a mailbox they do not hold.
     """
     user = await _resolve_user_or_404(db, subject_id)
-    pending = await start_email_verification(db, user=user, settings=settings)
+    # Not throttled per recipient: an operator, acting on one account by
+    # id, is not the anonymous caller the bound exists for.
+    pending = await start_email_verification(db, user=user, settings=settings, throttled=False)
     if pending is None:
         raise problem(
             409,

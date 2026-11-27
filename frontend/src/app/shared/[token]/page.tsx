@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
+import { ShareClaimForm } from "@/components/ShareClaimForm";
 import { API_BASE_URL, ApiError, getStoredToken, setStoredToken } from "@/lib/api";
 
 interface ShareInfo {
@@ -23,7 +24,9 @@ interface ShareInfo {
    *  sign in and attach the grant via /bind instead of creating one. */
   bindable?: boolean;
   recipient_name?: string | null;
-  recipient_email?: string | null;
+  /** Whether the link names its addressee; the address itself is not
+   *  exposed by ``/info``. */
+  recipient_email_known?: boolean;
 }
 
 interface SharedReport {
@@ -126,8 +129,6 @@ export default function SharedLinkPage() {
   // hosts both the claim form (preferred) and the legacy guest-verify
   // form below; the user picks via a small toggle.
   const [claimOpen, setClaimOpen] = useState(false);
-  const [claimPassword, setClaimPassword] = useState("");
-  const [claimDisplayName, setClaimDisplayName] = useState("");
   const [downloadsOpen, setDownloadsOpen] = useState(false);
   // Ref for the password input so the top "Open study" button can
   // bring it into view and focus it on password-protected links — the
@@ -202,44 +203,6 @@ export default function SharedLinkPage() {
       return;
     }
     void runVerify();
-  }
-
-  async function onClaim(e: FormEvent) {
-    e.preventDefault();
-    if (claimPassword.length < 8) {
-      setErr(tStp("claimErrorPasswordTooShort"));
-      return;
-    }
-    setBusy(true);
-    setErr(null);
-    try {
-      const result = await api<{
-        subject_id: string;
-        email: string;
-        access_token: string;
-        expires_in: number;
-      }>(`/api/share-links/${params.token}/claim`, {
-        method: "POST",
-        json: {
-          password: claimPassword,
-          display_name: claimDisplayName || null,
-        },
-      });
-      setStoredToken(result.access_token);
-      // After claim the user is a regular signed-in account holder;
-      // route them to the resource they were given access to.
-      if (info?.resource_kind === "patient") {
-        router.push(`/patients/${info.resource_id}`);
-      } else if (info?.resource_kind === "study") {
-        router.push(`/studies/${info.resource_id}`);
-      } else {
-        router.push("/studies");
-      }
-    } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "claim failed");
-    } finally {
-      setBusy(false);
-    }
   }
 
   async function onBind() {
@@ -447,55 +410,26 @@ export default function SharedLinkPage() {
           >
             <h3 style={{ marginTop: 0 }}>{tStp("claimTitle")}</h3>
             <p className="meta" style={{ fontSize: "0.85rem" }}>
-              {tStp("claimIntro", { email: info.recipient_email ?? "" })}
+              {tStp("claimIntro")}
             </p>
             {!claimOpen ? (
               <button type="button" onClick={() => setClaimOpen(true)} style={{ width: "100%" }}>
                 {tStp("claimOpen")}
               </button>
             ) : (
-              <form onSubmit={onClaim}>
-                <label style={{ display: "block", marginBottom: "0.5rem" }}>
-                  <span className="meta">{tStp("claimDisplayNameLabel")}</span>
-                  <input
-                    value={claimDisplayName}
-                    onChange={(e) => setClaimDisplayName(e.target.value)}
-                    placeholder={info.recipient_name ?? ""}
-                    style={{ width: "100%" }}
-                  />
-                </label>
-                <label style={{ display: "block", marginBottom: "0.5rem" }}>
-                  <span className="meta">{tStp("claimPasswordLabel")}</span>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    value={claimPassword}
-                    onChange={(e) => setClaimPassword(e.target.value)}
-                    style={{ width: "100%" }}
-                  />
-                </label>
-                <div
-                  style={{
-                    display: "flex",
-                    gap: "0.4rem",
-                    justifyContent: "flex-end",
-                    marginTop: "0.5rem",
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => setClaimOpen(false)}
-                    disabled={busy}
-                  >
-                    {tStp("cancel")}
-                  </button>
-                  <button type="submit" disabled={busy}>
-                    {busy ? tStp("submitBusy") : tStp("createAccount")}
-                  </button>
-                </div>
-              </form>
+              // The token route: it proves the link with the token and,
+              // when there is one, the password typed above. No account
+              // password here; the mailed link sets it (ShareClaimForm).
+              <ShareClaimForm
+                emailNeeded={!info.recipient_email_known}
+                defaultName={info.recipient_name ?? undefined}
+                submit={(body) =>
+                  api(`/api/share-links/${params.token}/claim`, {
+                    method: "POST",
+                    json: { ...body, ...(password ? { link_password: password } : {}) },
+                  })
+                }
+              />
             )}
           </div>
         )}

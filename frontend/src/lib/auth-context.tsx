@@ -13,17 +13,10 @@ import {
 import { clearServiceWorkerCaches } from "@/components/ServiceWorkerRegistrar";
 import { ApiError, type Me, authApi, request } from "@/lib/api";
 
-export interface RegisterResult {
-  /** True when the backend requires the user to click the email link
-   * before a session is available. In that case no token was stored. */
-  verificationRequired: boolean;
-}
-
 interface AuthState {
   user: Me | null;
   status: "loading" | "ready";
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, displayName: string) => Promise<RegisterResult>;
   loginMfa: (email: string, password: string, totpCode: string) => Promise<void>;
   logout: () => Promise<void>;
   /** Re-read ``/api/auth/me``: after something outside ``login`` opened
@@ -96,17 +89,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [refresh],
   );
 
-  const register = useCallback(
-    async (email: string, password: string, displayName: string): Promise<RegisterResult> => {
-      const resp = await authApi.register(email, password, displayName);
-      if (resp.access_token) {
-        await refresh();
-      }
-      return { verificationRequired: resp.email_verification_required };
-    },
-    [refresh],
-  );
-
   const logout = useCallback(async () => {
     // Hit the backend so the cookie gets cleared server-side.
     try {
@@ -124,8 +106,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ user, status, login, loginMfa, register, logout, refresh }),
-    [user, status, login, loginMfa, register, logout, refresh],
+    () => ({ user, status, login, loginMfa, logout, refresh }),
+    [user, status, login, loginMfa, logout, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

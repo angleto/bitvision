@@ -399,8 +399,10 @@ async def test_no_account_creation_path_leaves_an_unverifiable_account(
     from bvphoenix.api import sharing as sharing_api
 
     for name, fn in (
-        ("register", auth_api.register),
-        ("resend_verification", auth_api.resend_verification),
+        # The routes answer before looking at the address; the work that
+        # creates or repairs the account runs after the answer.
+        ("register", auth_api._registration_work),
+        ("resend_verification", auth_api._resend_work),
         ("_perform_claim", sharing_api._perform_claim),
     ):
         source = inspect.getsource(fn)

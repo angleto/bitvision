@@ -211,11 +211,35 @@ every guest session it minted earlier stops working on its next request
 
 | Route | Who | Proof of holding the link |
 |---|---|---|
-| `POST /api/share-sessions/claim` | no account yet: creates one | the guest session |
+| `POST /api/share-sessions/claim` | no account yet: asks for one by mail | the guest session |
 | `POST /api/share-links/{token}/claim` | no account yet (API callers) | the token, plus `link_password` when the link has a password |
 | `POST /api/share-sessions/attach` | has an account: signs in (password, `totp_code` when MFA is on) and attaches in one request | the guest session |
 | `POST /api/share-links/{token}/bind` | already signed in | the token, plus `link_password` for an unaddressed link with a password |
 | `POST /api/share-sessions/bind` | already signed in | none: the link id is not a secret, so this attaches only an addressed link |
+
+A claim takes `{email?, display_name?}` and no password, and answers
+`202 {"status": "check_your_mail"}` without a session. It creates the
+account without a password (or finds one nobody has verified), marks the
+link `claim_pending_subject_id` for it, and mails the link that sets the
+password (`docs/security-email-verification.md`). The guest access goes
+on meanwhile. When that mailbox proves itself, by the mailed link or by a
+password reset, `services.invitations` converts the link, re-reading it at
+that moment: a link revoked, expired or converted since is not moved, and
+`claimed_at` is stamped then, so the guest sessions stop at the proof and
+not before. For an address with a verified account the claim creates
+nothing, and that mailbox is told it already has an account: the person
+signs in from the guest session (`attach`).
+
+Until 2026-11-27 the claim took a password and converted the link on the
+spot, which let anybody holding a link register any address with a
+password of their own (see the email verification notes).
+
+One pending claim per link. The first wins while it is younger than a
+verification link (`BVP_EMAIL_VERIFICATION_TTL_SECONDS`); a claim for
+another address meanwhile answers `409 claim_pending`, without saying
+which address is waiting, and a repeat for the same address is
+idempotent. After that the link is free again. Last-wins would let a
+second claimer push out the recipient waiting for the mail.
 
 Which account a link may land on depends on whether the grantor addressed
 it:

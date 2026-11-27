@@ -61,15 +61,19 @@ locked out of a fascicolo that was granted to them.
 Where it is called from
 -----------------------
 
-* ``POST /api/auth/verify-email`` — the moment proof is established, and
-  the reason this is not merely a convenience: it is where a newly
-  verified account collects everything already waiting for it.
+* ``services.mailbox_proof`` — the verification link and the password
+  reset, the moment proof is established, and the reason this is not
+  merely a convenience: it is where a newly proved mailbox collects
+  everything already waiting for it, including the share-link claims
+  made for its account (``share_links.claim_pending_subject_id``,
+  migration 0053), which wait on the same proof.
 * ``POST /api/auth/login`` — after authentication and after the
   verification gate. Covers accounts verified before this module
   shipped, and invitations issued while the recipient was logged out.
-* ``bvphoenix.api.sharing._perform_claim`` / ``_perform_bind`` — those
-  attach the one link being acted on; this sweep picks up any *other*
-  invitation addressed to the same mailbox in the same movement.
+* ``bvphoenix.api.sharing._perform_bind`` — attaches the one link being
+  acted on through :func:`transfer_link_to_account`; this sweep picks up
+  any *other* invitation addressed to the same mailbox in the same
+  movement.
 
 The caller owns the transaction: this module flushes, never commits, so
 the attachment lands or rolls back with whatever the caller was doing.
@@ -84,7 +88,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.db.models import Grant, PatientContact, ShareLink, User
@@ -119,7 +123,8 @@ class AttachedInvitation:
 async def pending_invitations_for_user(
     db: AsyncSession, *, user: User
 ) -> list[tuple[ShareLink, Grant]]:
-    """Return the invitations this user is entitled to but has not got.
+    """Return the invitations and pending claims this user is entitled to
+    but has not got.
 
     Read-only twin of :func:`reconcile_invitations_for_user`, used by the
     surfaces that want to *show* the pending state without changing it.
@@ -134,7 +139,14 @@ async def pending_invitations_for_user(
         select(ShareLink, Grant)
         .join(Grant, Grant.id == ShareLink.grant_id)
         .where(
-            ShareLink.recipient_email == user.email,
+            # Addressed to this mailbox, or claimed for this account and
+            # waiting on its proof (migration 0053). Either way the state
+            # of the link is read now, not when the claim was made: a link
+            # revoked or converted since is not collected.
+            or_(
+                ShareLink.recipient_email == user.email,
+                ShareLink.claim_pending_subject_id == user.subject_id,
+            ),
             ShareLink.claimed_at.is_(None),
             ShareLink.mode.in_(tuple(ATTACHABLE_MODES)),
             Grant.grantee_subject_id == PUBLIC_SUBJECT_ID,
@@ -146,10 +158,85 @@ async def pending_invitations_for_user(
     return [(link, grant) for link, grant in (await db.execute(stmt)).all()]
 
 
+async def transfer_link_to_account(
+    db: AsyncSession, *, link: ShareLink, grant: Grant, user: User, now: datetime
+) -> AttachedInvitation:
+    """Move one link's grant off PUBLIC onto ``user``. No checks: the
+    caller has decided this account may have it.
+
+    The one place a link becomes account access: the sweep below, the
+    bind of a signed-in holder (``api.sharing._perform_bind``), and so a
+    pending claim completed by its mailbox. There used to be three
+    copies, and only the claim materialised the AI sponsorship the
+    grantor attached to the link, so the same link funded the recipient
+    or not depending on which door they came through.
+
+    Stamping ``claimed_at`` is what ends the link as a guest credential
+    (``auth.deps`` refuses the guest token of a claimed link, and
+    ``/verify`` answers 409 ``claimed``), so a guest keeps access up to
+    this moment and loses it here.
+    """
+    grant.grantee_subject_id = user.subject_id
+    if link.claimed_at is None:
+        link.claimed_by_subject_id = user.subject_id
+        link.claimed_at = now
+    link.claim_pending_subject_id = None
+    link.claim_pending_at = None
+
+    # A delegated contact carries a pointer to the subject the
+    # delegation resolves to. It was PUBLIC while the invitation was
+    # open; it has to follow the grant, or the fascicolo UI keeps
+    # showing the contact as un-attached.
+    contact = (
+        await db.execute(
+            select(PatientContact).where(PatientContact.delegation_share_link_id == link.id)
+        )
+    ).scalar_one_or_none()
+    if contact is not None:
+        contact.delegation_subject_id = user.subject_id
+
+    if (
+        link.ai_sponsorship_cap_cents
+        and link.ai_sponsorship_id is None
+        and grant.resource_kind == "patient"
+    ):
+        # Best-effort, inside a savepoint: a sponsorship that cannot be
+        # created must not take the access down with it, and a failed
+        # statement outside a savepoint would poison the transaction the
+        # access is written in.
+        from bvphoenix.services.sponsorship import create_sponsorship
+
+        try:
+            async with db.begin_nested():
+                sp = await create_sponsorship(
+                    db,
+                    sponsor_subject_id=grant.grantor_subject_id,
+                    sponsored_subject_id=user.subject_id,
+                    scope_kind="patient",
+                    scope_id=grant.resource_id,
+                    cap_cents=int(link.ai_sponsorship_cap_cents),
+                    purpose=(
+                        f"share-link claim ({link.label or link.recipient_name or 'unnamed'})"
+                    ),
+                )
+            link.ai_sponsorship_id = sp.id
+        except Exception as exc:
+            logger.warning("share link sponsorship materialisation failed: %s", exc)
+
+    await db.flush()
+    return AttachedInvitation(
+        grant_id=grant.id,
+        share_link_id=link.id,
+        resource_kind=grant.resource_kind,
+        resource_id=grant.resource_id,
+    )
+
+
 async def reconcile_invitations_for_user(
     db: AsyncSession, *, user: User
 ) -> list[AttachedInvitation]:
-    """Attach every pending invitation addressed to ``user.email``.
+    """Attach every pending invitation addressed to ``user.email``, and
+    every pending claim made for this account.
 
     Idempotent: a second call finds nothing, because the first one moved
     the grant off PUBLIC and stamped ``claimed_at``. Safe to call on
@@ -163,32 +250,10 @@ async def reconcile_invitations_for_user(
         return []
 
     now = datetime.now(UTC)
-    attached: list[AttachedInvitation] = []
-    for link, grant in pending:
-        grant.grantee_subject_id = user.subject_id
-        link.claimed_by_subject_id = user.subject_id
-        link.claimed_at = now
-
-        # A delegated contact carries a pointer to the subject the
-        # delegation resolves to. It was PUBLIC while the invitation was
-        # open; it has to follow the grant, or the fascicolo UI keeps
-        # showing the contact as un-attached.
-        contact = (
-            await db.execute(
-                select(PatientContact).where(PatientContact.delegation_share_link_id == link.id)
-            )
-        ).scalar_one_or_none()
-        if contact is not None:
-            contact.delegation_subject_id = user.subject_id
-
-        attached.append(
-            AttachedInvitation(
-                grant_id=grant.id,
-                share_link_id=link.id,
-                resource_kind=grant.resource_kind,
-                resource_id=grant.resource_id,
-            )
-        )
+    attached = [
+        await transfer_link_to_account(db, link=link, grant=grant, user=user, now=now)
+        for link, grant in pending
+    ]
 
     await db.flush()
     logger.info(
@@ -204,4 +269,5 @@ __all__ = [
     "AttachedInvitation",
     "pending_invitations_for_user",
     "reconcile_invitations_for_user",
+    "transfer_link_to_account",
 ]

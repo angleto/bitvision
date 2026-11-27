@@ -3,10 +3,11 @@
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type FormEvent, Suspense, useState } from "react";
+import { type FormEvent, Suspense, useEffect, useState } from "react";
 
-import { ApiError, authApi, errorCode } from "@/lib/api";
+import { authApi, systemApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { loginOutcome, oidcErrorKey } from "@/lib/authErrors";
 import { safeInternalPath } from "@/lib/safe-redirect";
 
 export default function LoginPage() {
@@ -55,6 +56,19 @@ function LoginForm() {
   const tEnrol = useTranslations("mfaEnrol");
   const [resendState, setResendState] = useState<"idle" | "sending" | "sent">("idle");
   const [busy, setBusy] = useState(false);
+  // Offered only when the backend has an issuer configured; the button
+  // used to be absent altogether, so SSO was reachable by URL only.
+  const [ssoOn, setSsoOn] = useState(false);
+  // Where SSO sends the browser back when it could not sign it in
+  // (``/login?oidc_error=...``); it used to land here with nothing said.
+  const oidcKey = oidcErrorKey(search.get("oidc_error"));
+
+  useEffect(() => {
+    systemApi
+      .features()
+      .then((f) => setSsoOn(Boolean(f.oidc_login)))
+      .catch(() => setSsoOn(false));
+  }, []);
 
   async function resendVerification() {
     setResendState("sending");
@@ -96,37 +110,25 @@ function LoginForm() {
         router.push(dest);
       }
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        const detail = (e.detail as { detail?: string })?.detail;
-        if (detail === "mfa_required") {
-          setMfaRequired(true);
-          setErr(null);
-          setBusy(false);
-          return;
-        }
-        if (detail === "invalid_totp") {
-          setErr(t("errorInvalidTotp"));
-          setBusy(false);
-          return;
-        }
-      }
-      if (errorCode(e) === "mfa_enrolment_required") {
+      // Stable codes, said in the reader's language (``lib/authErrors``);
+      // the server's English sentence used to be printed as it came.
+      const outcome = loginOutcome(e);
+      if (outcome.kind === "mfa_required") {
+        setMfaRequired(true);
+        setErr(null);
+      } else if (outcome.kind === "enrolment_mail_sent") {
         // Right password, admin without a second factor: a one-time link
         // to set it up went to the account's address. The password alone
         // opens nothing, so there is nothing more to do on this form.
         setEnrolmentMailSent(true);
         setErr(null);
-        setBusy(false);
-        return;
-      }
-      if (errorCode(e) === "email_not_verified") {
+      } else if (outcome.kind === "verify_required") {
         setNeedsVerification(true);
         setResendState("idle");
         setErr(null);
-        setBusy(false);
-        return;
+      } else {
+        setErr(t(outcome.key));
       }
-      setErr(e instanceof ApiError ? e.message : t("errorGeneric"));
     } finally {
       setBusy(false);
     }
@@ -210,7 +212,16 @@ function LoginForm() {
   return (
     <form className="form" onSubmit={onSubmit}>
       <h1>{t("title")}</h1>
-      {err && <div className="error">{err}</div>}
+      {oidcKey && !err && (
+        <div className="error" role="alert">
+          {t(oidcKey)}
+        </div>
+      )}
+      {err && (
+        <div className="error" role="alert">
+          {err}
+        </div>
+      )}
       {!mfaRequired && (
         <>
           <label>
@@ -278,6 +289,17 @@ function LoginForm() {
           {busy ? t("submitBusy") : mfaRequired ? t("mfaVerify") : t("submit")}
         </button>
       </div>
+      {ssoOn && !mfaRequired && (
+        <a
+          className="meta"
+          style={{ display: "block", marginTop: "0.75rem", textAlign: "center" }}
+          href={`/api/auth/oidc/login?${new URLSearchParams({
+            next: safeInternalPath(search.get("next"), "/studies"),
+          }).toString()}`}
+        >
+          {t("ssoButton")}
+        </a>
+      )}
     </form>
   );
 }

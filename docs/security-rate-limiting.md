@@ -14,6 +14,7 @@ Scope: two concentric layers.
 | `POST /api/auth/login`                              | 5 / minute     | Interactive retry budget for humans.                    |
 | `POST /api/auth/login-mfa`                          | 5 / minute     | Same budget as login: it checks the same password.      |
 | `POST /api/auth/register`                           | 3 / minute     | Throttles signup-flood abuse.                           |
+| `POST /api/auth/verify-email`                       | 5 / minute     | Same budget as login: the second call sets a password.  |
 | `POST /api/shared/{t}/verify`                       | 10 / minute    | Shared-link password guessing.                          |
 | `POST /api/dicom/studies`                           | 10 / minute    | Drag-drop upload. A human retrying a stuck batch still fits. |
 | `POST /api/dicom/stow-rs`                           | 30 / minute    | DICOMweb STOW from clinical workstations (machine).     |
@@ -22,6 +23,13 @@ Scope: two concentric layers.
 | `GET /api/search/semantic`                          | 30 / minute    | Each miss runs a CLIP / MiniLM forward pass.            |
 | `POST /api/series/{id}/llm/describe`, `/api/llm/stream`, `/api/summaries/generate` | 20 / minute | Every call can reach a paid upstream. Defence in depth on top of BYOK / credit gating. |
 | `POST /api/a2a`                                     | 30 / minute    | JSON-RPC to the agent surface, including anonymous card lookups. |
+
+Registration, the share-link claim and the resend of the verification
+mail are also bounded per *recipient*: at most one such mail per address
+every five minutes (`RECIPIENT_MAIL_INTERVAL` in
+`services/account_provisioning.py`). They answer the same for every
+address, so the per-origin limits alone would let many origins fill one
+third party's inbox.
 
 Exceeding the per-IP limit returns HTTP 429 with a JSON body of the form
 `{"detail": "rate limit exceeded: 5 per 1 minute"}`.

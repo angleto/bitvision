@@ -1,82 +1,93 @@
 "use client";
 
+// Asking for an account. No password here: the link mailed to the address
+// sets it, so only whoever reads that mail can choose it. A registration
+// that took a password let anybody register another person's address with
+// a password of their own, which the owner then validated by confirming.
+//
+// The answer is the same whether or not the address already has an
+// account (what differs goes to the mailbox), so the page always says
+// "check your mail", and the copy covers both cases.
+
+import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
 import { ApiError, authApi } from "@/lib/api";
-import { useAuth } from "@/lib/auth-context";
 
 export default function RegisterPage() {
-  const router = useRouter();
-  const { register } = useAuth();
+  const t = useTranslations("register");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [verificationSent, setVerificationSent] = useState(false);
-  const [resendMsg, setResendMsg] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const [resent, setResent] = useState(false);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setErr(null);
     setBusy(true);
     try {
-      const { verificationRequired } = await register(email, password, displayName);
-      if (verificationRequired) {
-        setVerificationSent(true);
-      } else {
-        router.push("/studies");
-      }
+      await authApi.register(email.trim(), displayName.trim());
+      setSent(true);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "register failed");
+      setErr(e instanceof ApiError && e.status === 429 ? t("errRateLimited") : t("errGeneric"));
     } finally {
       setBusy(false);
     }
   }
 
   async function onResend() {
-    setResendMsg(null);
     try {
-      await authApi.resendVerification(email);
-      setResendMsg("Verification email re-sent. Please check your inbox.");
-    } catch (e) {
-      setResendMsg(e instanceof ApiError ? e.message : "failed to resend");
+      await authApi.resendVerification(email.trim().toLowerCase());
+    } catch {
+      // 202 whatever the address; nothing more to report than "we tried".
     }
+    setResent(true);
   }
 
-  if (verificationSent) {
+  if (sent) {
     return (
       <div className="form">
-        <h1>Check your email</h1>
-        <p>
-          We sent a verification link to <strong>{email}</strong>. Click the link to finish creating
-          your account. The link expires in 24 hours.
-        </p>
-        {resendMsg && <div className="meta">{resendMsg}</div>}
+        <h1>{t("sentTitle")}</h1>
+        <p>{t("sentBody", { email: email.trim() })}</p>
+        <p className="meta">{t("sentExisting")}</p>
+        {resent && <output className="meta">{t("resendDone")}</output>}
         <div className="actions">
           <Link href="/login" className="meta">
-            Back to login
+            {t("backToLogin")}
           </Link>
-          <button type="button" onClick={onResend}>
-            Resend email
-          </button>
+          {!resent && (
+            <button type="button" onClick={() => void onResend()}>
+              {t("resendAction")}
+            </button>
+          )}
         </div>
       </div>
     );
   }
 
   return (
-    <form className="form" onSubmit={onSubmit}>
-      <h1>Create account</h1>
-      {err && <div className="error">{err}</div>}
+    <form className="form" onSubmit={(e) => void onSubmit(e)}>
+      <h1>{t("title")}</h1>
+      <p className="meta">{t("intro")}</p>
+      {err && (
+        <div className="error" role="alert">
+          {err}
+        </div>
+      )}
       <label>
-        Display name
-        <input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+        {t("nameLabel")}
+        <input
+          required
+          autoComplete="name"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+        />
       </label>
       <label>
-        Email
+        {t("emailLabel")}
         <input
           type="email"
           autoComplete="email"
@@ -85,23 +96,12 @@ export default function RegisterPage() {
           onChange={(e) => setEmail(e.target.value)}
         />
       </label>
-      <label>
-        Password (min 8 characters)
-        <input
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={8}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </label>
       <div className="actions">
         <Link href="/login" className="meta">
-          Already have an account?
+          {t("haveAccount")}
         </Link>
         <button type="submit" disabled={busy}>
-          {busy ? "…" : "Sign up"}
+          {busy ? t("busy") : t("submit")}
         </button>
       </div>
     </form>

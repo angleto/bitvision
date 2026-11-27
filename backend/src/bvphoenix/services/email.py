@@ -641,15 +641,43 @@ def build_share_invitation_email(
     return EmailMessage(to=to, subject=subject, body_text=body)
 
 
-VERIFICATION_SUBJECT = "Verify your bitvision phoenix email"
+VERIFICATION_SUBJECT = "Choose your bitvision phoenix password"
 
+# The link is how the account gets its password: neither registration
+# nor a share-link claim takes one, so that whoever reads this mail, and
+# nobody else, chooses it (migration 0053). The copy has to say so,
+# because a person who never asked for an account must be able to tell
+# that ignoring it leaves nothing behind that anybody can sign in to.
 VERIFICATION_BODY = (
     "Welcome to bitvision phoenix.\n\n"
-    "Please confirm your email address by visiting the link below. "
-    "The link expires in 24 hours and can only be used once.\n\n"
+    "To confirm this address and choose the password of your account, "
+    "open the link below. It expires in 24 hours and can only be used once.\n\n"
     "{token_url}\n\n"
-    "If you didn't create this account, you can ignore this message."
+    "If you did not ask for an account, ignore this message: nobody can "
+    "sign in to it until a password is chosen from this link."
 )
+
+ACCOUNT_EXISTS_SUBJECT = "Your bitvision phoenix account"
+
+ACCOUNT_EXISTS_BODY = (
+    "Somebody asked to create a bitvision phoenix account for this address,\n"
+    "which already has one. Nothing has been changed.\n\n"
+    "If it was you, sign in here:\n\n"
+    "    {login_url}\n\n"
+    "and if you do not remember the password, choose a new one here:\n\n"
+    "    {reset_url}\n\n"
+    "If it was not you, you can ignore this message."
+)
+
+
+def build_account_exists_email(*, to: str, login_url: str, reset_url: str) -> EmailMessage:
+    """What a registration sends to an address that already has a
+    verified account, in place of telling the caller (migration 0053)."""
+    return EmailMessage(
+        to=to,
+        subject=ACCOUNT_EXISTS_SUBJECT,
+        body_text=ACCOUNT_EXISTS_BODY.format(login_url=login_url, reset_url=reset_url),
+    )
 
 
 def build_verification_email(*, to: str, token_url: str) -> EmailMessage:
@@ -670,20 +698,14 @@ def _build_verification_message(
     to_email: str, token_url: str, settings: Settings
 ) -> StdlibEmailMessage:
     msg = StdlibEmailMessage()
-    msg["Subject"] = "Verify your bitvision phoenix email"
+    msg["Subject"] = VERIFICATION_SUBJECT
     msg["From"] = (
         f"{settings.smtp_from_name} <{settings.smtp_from_address}>"
         if settings.smtp_from_name
         else settings.smtp_from_address
     )
     msg["To"] = to_email
-    msg.set_content(
-        "Welcome to bitvision phoenix.\n\n"
-        "Please confirm your email address by visiting the link below. "
-        "The link expires in 24 hours and can only be used once.\n\n"
-        f"{token_url}\n\n"
-        "If you didn't create this account, you can ignore this message."
-    )
+    msg.set_content(VERIFICATION_BODY.format(token_url=token_url))
     return msg
 
 

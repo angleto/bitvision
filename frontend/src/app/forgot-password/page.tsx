@@ -1,17 +1,18 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 
 import { ApiError, authApi } from "@/lib/api";
 
 export default function ForgotPasswordPage() {
+  const t = useTranslations("forgotPassword");
   const [email, setEmail] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Deliberately optimistic: the backend always returns 204 (existence
-  // is not leaked), so on any non-network success we show the same
-  // "check your inbox" copy regardless of whether the address exists.
+  // The backend answers 204 whether or not the address has an account,
+  // so the "check your inbox" copy is the same either way.
   const [sent, setSent] = useState(false);
 
   async function onSubmit(e: FormEvent) {
@@ -19,10 +20,10 @@ export default function ForgotPasswordPage() {
     setErr(null);
     setBusy(true);
     try {
-      await authApi.forgotPassword(email);
+      await authApi.forgotPassword(email.trim());
       setSent(true);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "request failed");
+      setErr(e instanceof ApiError && e.status === 429 ? t("errRateLimited") : t("errGeneric"));
     } finally {
       setBusy(false);
     }
@@ -31,14 +32,11 @@ export default function ForgotPasswordPage() {
   if (sent) {
     return (
       <div className="form">
-        <h1>Check your email</h1>
-        <p className="meta">
-          If an account exists for {email}, we&apos;ve sent a password reset link. The link expires
-          in 15 minutes.
-        </p>
+        <h1>{t("sentTitle")}</h1>
+        <p className="meta">{t("sentBody", { email: email.trim() })}</p>
         <div className="actions">
           <Link href="/login" className="meta">
-            Back to login
+            {t("backToLogin")}
           </Link>
         </div>
       </div>
@@ -46,12 +44,16 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <form className="form" onSubmit={onSubmit}>
-      <h1>Forgot password</h1>
-      <p className="meta">Enter your account email and we&apos;ll send you a reset link.</p>
-      {err && <div className="error">{err}</div>}
+    <form className="form" onSubmit={(e) => void onSubmit(e)}>
+      <h1>{t("title")}</h1>
+      <p className="meta">{t("intro")}</p>
+      {err && (
+        <div className="error" role="alert">
+          {err}
+        </div>
+      )}
       <label>
-        Email
+        {t("emailLabel")}
         <input
           type="email"
           autoComplete="email"
@@ -62,10 +64,10 @@ export default function ForgotPasswordPage() {
       </label>
       <div className="actions">
         <Link href="/login" className="meta">
-          Back to login
+          {t("backToLogin")}
         </Link>
         <button type="submit" disabled={busy}>
-          {busy ? "…" : "Send reset link"}
+          {busy ? t("busy") : t("submit")}
         </button>
       </div>
     </form>

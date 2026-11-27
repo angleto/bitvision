@@ -7,38 +7,63 @@ now in place and the knobs available to operators.
 
 ## Flow
 
-1. `POST /api/auth/register` creates the `subjects` + `users` rows and
-   mints a one-shot verification token.
-   * Raw token: `secrets.token_urlsafe(32)`.
-   * Persisted value: `sha256(raw)` — stored in
-     `email_verification_tokens.token_hash`. The raw value is only ever
-     in transit (mail body) and in the user's inbox.
+Verifying an address and choosing the password of its account are one act,
+done by whoever reads the mail. Until 2026-11-27 registration (and the claim
+of a share link) took a password from whoever filled in the form, and the
+mail only confirmed the address: somebody could register another person's
+address with a password of their own, and the owner validated it by
+clicking. That is a pre-account hijack, and it is what this flow closes.
+
+1. `POST /api/auth/register` takes `{email, display_name}` and nothing
+   else (an extra field, `password` included, is a 422). It answers
+   `202 {"status": "check_your_mail"}` for every address, opens no
+   session, and does its work after the response, in a session of its
+   own, so neither the body nor the time says whether the address has an
+   account:
+   * a new address: `subjects` + `users` rows, `password_hash` NULL, and
+     the mail below;
+   * an address with a verified account: an `account_exists` mail ("you
+     already have an account: sign in, or reset the password"); the
+     account is not touched;
+   * an address with an unverified account: the mail below again; the
+     account is not touched.
+
+   At most one of these mails per recipient every five minutes
+   (`RECIPIENT_MAIL_INTERVAL` in `services/account_provisioning.py`),
+   counted across registration, the share-link claim and the resend.
+2. The mail carries `<BVP_FRONTEND_BASE_URL>/verify-email?token=<raw>`.
+   * Raw token: `secrets.token_urlsafe(32)`; only `sha256(raw)` is stored
+     in `email_verification_tokens.token_hash`.
    * TTL: `BVP_EMAIL_VERIFICATION_TTL_SECONDS` (default 24 hours).
-2. The backend dispatches `send_verification_email` on a FastAPI
-   `BackgroundTasks` worker. The mail body contains
-   `<BVP_FRONTEND_BASE_URL>/verify-email?token=<raw>`.
-3. The user follows the link; the Next.js page `POST`s the token back
-   to `/api/auth/verify-email`. On success the row's `used_at` is set,
-   `users.email_verified_at` is populated, and the answer is
-   `{"status": "verified", "access_token": ...}` with a session, so the
-   user lands logged in.
-   * **Opening the link again is a success, not an error.** Mail
-     scanners follow links before people do, people click twice, the
-     same mail is read on two devices. A used or expired token whose
-     account is verified answers `200 {"status": "already_verified",
-     "access_token": null}`, opens no session (a link that keeps
-     signing people in would be a password that never expires), and the
-     page sends the person to sign in. Until 2026-11-27 this was a 400
-     "invalid or expired token".
-   * Still a 400, indistinguishable from each other: a token that never
-     existed, an expired one on an address never verified (the login
-     screen offers a new mail), and a used one on an address that has
-     changed since (it proved control of a different mailbox; the 0048
-     trigger clears `email_verified_at` on every address change).
-4. If the link is lost or expires, `POST /api/auth/resend-verification`
-   mints a fresh token. This endpoint always responds `202 Accepted`
-   regardless of whether the address exists — account-enumeration
-   resistance.
+3. The page `POST`s `{token}` to `/api/auth/verify-email`. That spends
+   nothing (a mail scanner opening the link changes nothing) and answers
+   one of:
+   * `already_verified`: the address is proved and the link has done its
+     job, or expired since. A success, and no session: a link that keeps
+     signing people in would be a password that never expires. Answered
+     before any password is asked for, and a verification link never sets
+     the password of an address already proved (that is the reset's job).
+   * `password_required`, with `email`: the page asks for the password.
+   * `400 verification_link_invalid`, indistinguishable from each other: a
+     token that never existed, an expired one on an address never
+     verified, and a used one on an address that has changed since (the
+     0048 trigger clears `email_verified_at` and spends the tokens on every
+     address change).
+4. The page `POST`s `{token, new_password}`. `services/mailbox_proof.py`
+   then, in one transaction: sets the password (whatever the account had
+   before is gone), marks the address verified, revokes every session of
+   the account, spends every other reset and verification link, and
+   collects the invitations and pending share-link claims waiting on the
+   mailbox. The answer is `verified` with a session, unless the account
+   signs in with more than a password (a second factor, an admin who must
+   enrol one) or is suspended: then `verified` without `access_token`, and
+   the page sends the person to sign in.
+5. A password reset (`/api/auth/reset-password`) is the same act through
+   the same function, so it also proves the address. `forgot-password`
+   therefore serves an account with no password yet, except one that only
+   ever signed in through the issuer.
+6. If the link is lost or expires, `POST /api/auth/resend-verification`
+   mails a fresh one, `202` whatever the address, after the response.
 
 ## Login gating
 
@@ -82,14 +107,16 @@ valid so the user can hit "resend".
   entropy, infeasible to brute force.
 * **Stored-hash compromise** — a DB dump does not leak usable tokens;
   the raw value is SHA-256'd before insertion.
-* **Account enumeration** — both `/register` and `/resend-verification`
-  avoid leaking existence of an address (the latter always returns
-  202). `/register` still returns 409 on duplicate addresses because
-  the UX would otherwise silently fail; that is acceptable risk given
-  the account is visible to anyone who tries to sign up anyway.
-* **Token reuse** — `used_at` is set atomically in the same commit as
-  `email_verified_at`. A replay returns `400 invalid or expired
-  token`.
+* **Account enumeration** — `/register`, `/resend-verification` and
+  `/forgot-password` give one answer for every address, and give it
+  before the address is looked up: they take no database session on the
+  request path (pinned by a test), because the work that differs used to
+  show in the timing. `/register` answered 409 on a known address until
+  2026-11-27.
+* **Pre-account hijack** — closed by step 4: no password chosen before the
+  mailbox spoke survives it, and neither does any session.
+* **Token reuse** — `used_at` is set in the same commit as the password
+  and `email_verified_at`; a replay answers `already_verified`.
 * **Link interception** — STARTTLS and a long random token limit the
   attack surface. Operators handling highly sensitive deployments
   should front the mail relay with DKIM/SPF and consider dropping the

@@ -9,11 +9,11 @@
 //
 //   2. POST-OPEN INTERSTITIAL (after /verify sets the bvp_session cookie):
 //      "✓ Accesso effettuato" + a big "Vai all'esame/fascicolo", plus a
-//      "keep this access — create an account" card that reconciles the
-//      share grant onto a real account (claim) or routes an existing
-//      account through login+bind. This is the "register once inside"
-//      moment, gated behind a successful open so a password link has
-//      already proven the recipient holds the password.
+//      "keep this access" card: ask for an account by mail (the mailed
+//      link sets its password, and the guest access goes on until then;
+//      ShareClaimForm), or sign in to an existing one from the guest
+//      session (ShareAttachForm). Gated behind a successful open, so a
+//      password link has already proven the recipient holds the password.
 //
 // Receipt confirmation is fired AUTOMATICALLY on a successful open (the
 // strongest possible "they actually opened it" signal for the grantor),
@@ -24,6 +24,7 @@ import { useParams, useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { ShareAttachForm } from "@/components/ShareAttachForm";
+import { ShareClaimForm } from "@/components/ShareClaimForm";
 import { API_BASE_URL, ApiError, authApi } from "@/lib/api";
 
 interface ShareInfo {
@@ -142,12 +143,6 @@ export default function SharedInfoPage() {
 
   // "Create an account to keep access" (post-open) state.
   const [regOpen, setRegOpen] = useState(false);
-  const [regPassword, setRegPassword] = useState("");
-  const [regName, setRegName] = useState("");
-  const [regEmail, setRegEmail] = useState("");
-  const [regBusy, setRegBusy] = useState(false);
-  const [regErr, setRegErr] = useState<string | null>(null);
-  const [emailExists, setEmailExists] = useState(false);
   // "I already have an account" chosen without going through a 409.
   const [attachOpen, setAttachOpen] = useState(false);
 
@@ -202,38 +197,6 @@ export default function SharedInfoPage() {
     e.preventDefault();
     if (!password) return;
     await runVerify(password);
-  }
-
-  async function handleRegister(e: FormEvent): Promise<void> {
-    e.preventDefault();
-    if (regPassword.length < 8) {
-      setRegErr(t("regErrorPasswordTooShort"));
-      return;
-    }
-    setRegBusy(true);
-    setRegErr(null);
-    try {
-      const body: { password: string; display_name?: string; email?: string } = {
-        password: regPassword,
-      };
-      if (regName.trim()) body.display_name = regName.trim();
-      if (!info?.recipient_email_known) body.email = regEmail.trim();
-      // Session-based claim: this card only shows after ``/verify``, so the
-      // guest session already proves the link (and its password, when it
-      // has one). Creates the account, reconciles the grant, and logs in
-      // via the bvp_session cookie the response sets.
-      await authApi.shareSessionClaim(body);
-      router.push(resourceHref(info));
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        setEmailExists(true);
-        setRegErr(null);
-        return;
-      }
-      setRegErr(e instanceof ApiError && e.status === 429 ? extractErrReason(e, t) : t("regError"));
-    } finally {
-      setRegBusy(false);
-    }
   }
 
   if (err && !info) {
@@ -323,7 +286,7 @@ export default function SharedInfoPage() {
 
           {/* Keep-access card. Hidden once the link is already on an
               account (neither claimable nor bindable). */}
-          {(info.claimable || info.bindable || emailExists) && (
+          {(info.claimable || info.bindable) && (
             <div
               className="card"
               style={{
@@ -338,23 +301,12 @@ export default function SharedInfoPage() {
               </p>
 
               {/* Existing account → sign in here and keep the access. */}
-              {(info.bindable || emailExists || attachOpen) && (
-                <>
-                  {emailExists && (
-                    <p className="meta" style={{ fontSize: "0.85rem" }}>
-                      {t("emailExistsBody")}
-                    </p>
-                  )}
-                  <ShareAttachForm
-                    defaultEmail={regEmail.trim() || undefined}
-                    onAttached={() => router.push(resourceHref(info))}
-                  />
-                </>
+              {(info.bindable || attachOpen) && (
+                <ShareAttachForm onAttached={() => router.push(resourceHref(info))} />
               )}
 
               {/* No account yet → inline create-account form. */}
               {info.claimable &&
-                !emailExists &&
                 !attachOpen &&
                 (!regOpen ? (
                   <>
@@ -384,61 +336,12 @@ export default function SharedInfoPage() {
                     </button>
                   </>
                 ) : (
-                  <form onSubmit={(e) => void handleRegister(e)} style={{ marginTop: "0.5rem" }}>
-                    {!info.recipient_email_known && (
-                      <label style={{ display: "block", marginBottom: "0.5rem" }}>
-                        <span className="meta">{t("regEmailLabel")}</span>
-                        <input
-                          type="email"
-                          required
-                          value={regEmail}
-                          onChange={(e) => setRegEmail(e.target.value)}
-                          placeholder={t("regEmailPlaceholder")}
-                          style={{ width: "100%" }}
-                        />
-                      </label>
-                    )}
-                    <label style={{ display: "block", marginBottom: "0.5rem" }}>
-                      <span className="meta">{t("regNameLabel")}</span>
-                      <input
-                        value={regName}
-                        onChange={(e) => setRegName(e.target.value)}
-                        style={{ width: "100%" }}
-                      />
-                    </label>
-                    <label style={{ display: "block", marginBottom: "0.5rem" }}>
-                      <span className="meta">{t("regPasswordLabel")}</span>
-                      <input
-                        type="password"
-                        required
-                        minLength={8}
-                        value={regPassword}
-                        onChange={(e) => setRegPassword(e.target.value)}
-                        style={{ width: "100%" }}
-                      />
-                    </label>
-                    <button
-                      type="submit"
-                      disabled={regBusy}
-                      style={{
-                        width: "100%",
-                        background: "var(--bv-accent, #2563eb)",
-                        color: "#fff",
-                        border: "none",
-                        borderRadius: 6,
-                        padding: "0.55rem 0.9rem",
-                        fontWeight: 500,
-                        cursor: regBusy ? "wait" : "pointer",
-                      }}
-                    >
-                      {regBusy ? t("regBusy") : t("regSubmit")}
-                    </button>
-                    {regErr && (
-                      <p className="error" style={{ fontSize: "0.85rem", marginTop: "0.4rem" }}>
-                        {regErr}
-                      </p>
-                    )}
-                  </form>
+                  // No password here: the mailed link sets it, and the
+                  // guest access goes on until then (ShareClaimForm).
+                  <ShareClaimForm
+                    emailNeeded={!info.recipient_email_known}
+                    submit={(body) => authApi.shareSessionClaim(body)}
+                  />
                 ))}
             </div>
           )}

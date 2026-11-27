@@ -143,9 +143,15 @@ async def _fetch_jwks(jwks_uri: str, transport) -> Any:
     return jwks
 
 
+def oidc_configured(s: Settings) -> bool:
+    """Whether sign-in through the issuer is on. The login page reads it
+    from ``/api/system/features`` to decide whether to offer the button."""
+    return bool(s.oidc_issuer and s.oidc_client_id and s.oidc_client_secret and s.oidc_redirect_uri)
+
+
 def _require_configured() -> Settings:
     s = get_settings()
-    if not (s.oidc_issuer and s.oidc_client_id and s.oidc_client_secret and s.oidc_redirect_uri):
+    if not oidc_configured(s):
         # 503 not 404 — the endpoint exists by design, it's just disabled.
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

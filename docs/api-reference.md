@@ -40,12 +40,13 @@ Source: `backend/src/bvphoenix/api/auth.py`.
 
 | Method | Path | Auth | Body / params | Response |
 |--------|------|------|---------------|----------|
-| `POST` | `/api/auth/register` | public | `{email, password, display_name}` | `201 {access_token, token_type}` |
+| `POST` | `/api/auth/register` | public | `{email, display_name}` (no password; extra fields are a 422) | `202 {status: "check_your_mail"}` for every address, no session; see `docs/security-email-verification.md` |
+| `POST` | `/api/auth/verify-email` | public | `{token, new_password?}` | `200 {status: "password_required" \| "verified" \| "already_verified", access_token?, email?}`; `400 verification_link_invalid` |
 | `POST` | `/api/auth/login` | public | `{email, password}` | `200 {access_token, token_type}` |
 | `GET` | `/api/auth/me` | required | — | `200 {subject_id, email, display_name, is_admin}` |
 | `GET` | `/api/me/scopes` | required | — | `200 {subject_id, is_admin, scopes: [...], agent_token_id?, is_agent}`. Caller introspection: GUI uses it to gate buttons (e.g. hide "Modifica fase" if `phases:write` missing); MCP agents use it to decide whether to attempt a write. Source: `backend/src/bvphoenix/api/me.py`. |
 
-Errors: `409` on duplicate email, `401` on bad credentials.
+Errors: `401 invalid_credentials` on an unknown address, a wrong password or an account with no password yet (one code for all three).
 
 Password hashing: bcrypt via `backend/src/bvphoenix/auth/passwords.py`.
 Tokens are HS256 JWTs with expiry from `BVP_JWT_EXPIRES_SECONDS`

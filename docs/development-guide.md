@@ -56,13 +56,19 @@ uploads each instance to `bvphoenix-raw`, and inserts rows. The user
 with email `OWNER` is created if missing. See
 `backend/src/bvphoenix/cli/import_dicom.py`.
 
-You also need to register a user for the frontend:
+You also need to register a user for the frontend. Registration takes no
+password: the mailed link sets it. With `BVP_SMTP_HOST` empty the mail is
+appended to `logs/dev_emails.eml`, so:
 
 ```sh
 curl -sXPOST http://localhost:8000/api/auth/register \
   -H 'content-type: application/json' \
-  -d '{"email":"you@example.com","password":"secret123","display_name":"You"}'
+  -d '{"email":"you@example.com","display_name":"You"}'
+python3 -c "import quopri,re;print(re.findall(r'\S*verify-email\?token=\S+',quopri.decodestring(open('backend/logs/dev_emails.eml','rb').read()).decode())[-1])"
 ```
+
+The file is quoted-printable, hence the decoding. Open the printed link to
+choose the password.
 
 ---
 

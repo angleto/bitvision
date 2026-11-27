@@ -63,6 +63,16 @@ class ShareLink(Base):
     claimed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
     )
+    # A claim waiting on its mailbox (migration 0053). Claiming creates
+    # the account and mails the link that sets its password; the link is
+    # converted only once that mailbox is proved, by
+    # ``services.invitations``, and until then the guest access stays.
+    # The first claim wins while it is younger than a verification link.
+    claim_pending_subject_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("subjects.id", ondelete="SET NULL"),
+    )
+    claim_pending_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Set the first time the recipient explicitly confirms receipt of
     # the shared resource (POST /shared/{token}/confirm-receipt).
     # Closes the audit chain for the grantor: created → emailed →

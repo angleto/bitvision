@@ -383,8 +383,15 @@ async def system_features() -> dict[str, bool]:
       ``propose_care_phases`` / ``apply_phase_proposal``: in BYO mode
       (no key) the agent classifies in its own LLM and uses
       ``create_care_phase`` + ``assign_event_to_phase`` directly.
+    * ``oidc_login`` — is sign-in through an external issuer configured?
+      The login page offers the button only then; ``/api/auth/oidc/login``
+      answers 503 otherwise. Read from ``get_settings()``, the source the
+      OIDC routes read, so the flag and the routes cannot disagree.
     """
+    from bvphoenix.auth.oidc import oidc_configured
+
     return {
+        "oidc_login": oidc_configured(get_settings()),
         "llm_classifier": (
             settings.llm_provider in ("anthropic", "auto") and bool(settings.anthropic_api_key)
         ),

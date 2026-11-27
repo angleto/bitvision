@@ -75,7 +75,12 @@ async def authenticate_password(
     user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
     if user is None or not user.password_hash or not verify_password(password, user.password_hash):
         await record_failure(user, email=email, origin=origin, audit=audit)
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid credentials")
+        # One code for an unknown address, a wrong password and an account
+        # with no password yet, so the answer says none of them; a stable
+        # slug so the page can say it in the reader's language.
+        raise problem(
+            status.HTTP_401_UNAUTHORIZED, "invalid_credentials", "invalid email or password"
+        )
 
     # The same rule ``require_user`` applies to every request, applied
     # before a session exists rather than after. Admins are exempt there so

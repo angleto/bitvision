@@ -55,9 +55,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.config import Settings
-from bvphoenix.db.models import EmailVerificationToken, User
+from bvphoenix.db.models import EmailDelivery, EmailVerificationToken, User
 from bvphoenix.db.models.gdpr import REQUIRED_CONSENT_KINDS, Consent
-from bvphoenix.services.email import EmailMessage, build_verification_email
+from bvphoenix.services.email import (
+    EmailMessage,
+    build_account_exists_email,
+    build_verification_email,
+)
 from bvphoenix.services.email_delivery import enqueue
 
 logger = logging.getLogger(__name__)
@@ -110,15 +114,48 @@ class PendingVerification:
     message: EmailMessage
 
 
+# At most one self-service mail per recipient in this window. The routes
+# that send them (registration, a share-link claim, the resend) are
+# unauthenticated and answer the same for every address, so without a
+# bound on the *recipient* they would be a way to fill a third party's
+# inbox from many origins at once. The per-origin limits do not cover
+# that; this does. Five minutes is long against a script and short
+# against a person waiting for the mail.
+RECIPIENT_MAIL_INTERVAL = timedelta(minutes=5)
+_SELF_SERVICE_PURPOSES: tuple[str, ...] = ("email_verification", "account_exists")
+
+
+async def mailed_recently(db: AsyncSession, email: str) -> bool:
+    """Whether a self-service mail went to ``email`` within the window."""
+    since = datetime.now(UTC) - RECIPIENT_MAIL_INTERVAL
+    row = (
+        await db.execute(
+            select(EmailDelivery.id)
+            .where(
+                EmailDelivery.recipient_email == email,
+                EmailDelivery.purpose.in_(_SELF_SERVICE_PURPOSES),
+                EmailDelivery.created_at > since,
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return row is not None
+
+
 async def start_email_verification(
-    db: AsyncSession, *, user: User, settings: Settings
+    db: AsyncSession, *, user: User, settings: Settings, throttled: bool = True
 ) -> PendingVerification | None:
     """Mint a token and queue its email. Returns the job for the caller.
 
-    ``None`` when the address is already verified — re-verifying is not
-    a thing, and mailing a link nobody needs is noise at best.
+    The mail is the link that sets the account's password (see
+    ``services.mailbox_proof``). ``None`` when the address is already
+    verified, since re-verifying is not a thing, or when ``throttled`` and
+    the recipient was mailed within ``RECIPIENT_MAIL_INTERVAL``. Only an
+    operator acting on one account by id passes ``throttled=False``.
     """
     if user.email_verified_at is not None:
+        return None
+    if throttled and await mailed_recently(db, user.email):
         return None
     raw_token = await issue_verification_token(db, user, settings)
     message = build_verification_email(
@@ -127,6 +164,32 @@ async def start_email_verification(
     delivery = await enqueue(
         db,
         purpose="email_verification",
+        recipient_email=user.email,
+        subject_line=message.subject,
+        subject_id=user.subject_id,
+    )
+    await db.flush()
+    return PendingVerification(delivery_id=delivery.id, message=message)
+
+
+def build_account_exists_message(user: User, settings: Settings) -> EmailMessage:
+    base = settings.frontend_base_url.rstrip("/")
+    return build_account_exists_email(
+        to=user.email, login_url=f"{base}/login", reset_url=f"{base}/forgot-password"
+    )
+
+
+async def start_account_exists_mail(
+    db: AsyncSession, *, user: User, settings: Settings
+) -> PendingVerification | None:
+    """Queue "you already have an account" for a verified address that
+    somebody tried to register again. Throttled like the verification."""
+    if await mailed_recently(db, user.email):
+        return None
+    message = build_account_exists_message(user, settings)
+    delivery = await enqueue(
+        db,
+        purpose="account_exists",
         recipient_email=user.email,
         subject_line=message.subject,
         subject_id=user.subject_id,
@@ -170,10 +233,14 @@ async def record_required_consents(db: AsyncSession, *, user: User, source: str)
 
 
 __all__ = [
+    "RECIPIENT_MAIL_INTERVAL",
     "PendingVerification",
+    "build_account_exists_message",
     "build_verification_url",
     "hash_verification_token",
     "issue_verification_token",
+    "mailed_recently",
     "record_required_consents",
+    "start_account_exists_mail",
     "start_email_verification",
 ]

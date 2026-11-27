@@ -246,8 +246,18 @@ async def test_share_info_claimable_then_bindable_for_claim_mode(
             assert info["claimable"] is True
             assert info["bindable"] is False
 
-        # Recipient registers separately → now bindable (log in + /bind), not claimable.
-        await make_user(email=recip_email)
+        # An account exists but its mailbox has not set a password yet (a
+        # registration or a claim creates it that way) → still claimable,
+        # which mails the link again; there is nothing to sign in with.
+        recipient = await make_user(email=recip_email)
+        async with public_client(db_session) as pub:
+            r = await pub.get(f"/api/shared/{token}/info")
+            assert r.json()["claimable"] is True
+            assert r.json()["bindable"] is False
+
+        # The recipient proves the mailbox → bindable (log in + /bind).
+        recipient.email_verified_at = datetime.now(UTC)
+        await db_session.commit()
         async with public_client(db_session) as pub:
             r = await pub.get(f"/api/shared/{token}/info")
             assert r.status_code == 200, r.text

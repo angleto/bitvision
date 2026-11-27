@@ -25,16 +25,29 @@ per-process — see §Rate limiting).
 ## Enumeration resistance
 
 - `forgot-password` returns 204 whether or not the address has an
-  account. No timing-correlated branch creates visible latency skew
-  (both branches stop after an index lookup; email dispatch for the
-  existing-user branch happens inside a suppressed `try` so a slow SMTP
-  relay doesn't become an oracle).
+  account, and returns it before the address is looked up: the route
+  takes no database session, and the lookup, the token and the mail run
+  after the response. Until 2026-11-27 the token was written and committed
+  on the request path for a known address only, which showed in the
+  timing.
 - `reset-password` returns an identical "invalid or expired reset token"
   error for: unknown token, expired token, already-used token, and the
   (practically unreachable) FK-cascade-race case.
-- OIDC-only users (`password_hash IS NULL`) silently receive no email —
-  sending them a local-reset link would be misleading and would also
-  leak that an OIDC account exists.
+- An account that only ever signed in through the issuer
+  (`password_hash IS NULL` and `oidc_subject` set) receives no email:
+  a local-reset link would be misleading. An account with no password
+  yet and no issuer (a registration, or a share-link claim, not yet
+  completed) does receive one.
+
+## A reset proves the mailbox
+
+A reset is the same act as the link registration mails, through the same
+function (`services/mailbox_proof.py`): the password is set, the address
+is marked verified, every session ends, every other reset and verification
+link is spent, and the invitations and pending share-link claims waiting
+on the mailbox are collected. Until 2026-11-27 a reset left the address
+unverified, so an owner who took back an account somebody had registered
+with their address stayed locked out of what was shared with them.
 
 ## Email delivery
 

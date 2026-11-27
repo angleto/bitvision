@@ -24,15 +24,11 @@ from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bvphoenix.auth import (
-    hash_password,
-    issue_access_token,
-    require_user,
-)
+from bvphoenix.auth import require_user
 from bvphoenix.auth.deps import (
     clear_session_cookie,
     open_browser_session,
@@ -56,10 +52,13 @@ from bvphoenix.db.session import get_db
 from bvphoenix.middleware.audit_dependency import AuditDep
 from bvphoenix.middleware.problem_details import problem
 from bvphoenix.services.account_provisioning import (
+    PendingVerification,
+    build_account_exists_message,
     build_verification_url,
     hash_verification_token,
     issue_verification_token,
     record_required_consents,
+    start_account_exists_mail,
     start_email_verification,
 )
 from bvphoenix.services.email import (
@@ -79,6 +78,7 @@ from bvphoenix.services.email_delivery import (
 from bvphoenix.services.email_delivery import (
     run_in_background as run_email_delivery,
 )
+from bvphoenix.services.mailbox_proof import may_sign_in_after_proof, set_password_from_mailbox
 from bvphoenix.services.quota import (
     STORAGE_FREE_TIER_BYTES,
     get_user_storage_usage,
@@ -164,8 +164,16 @@ def _clear_session_cookie(response: Response, request: Request) -> None:
 
 
 class RegisterIn(BaseModel):
+    """No password: the mailed link sets it (``services.mailbox_proof``).
+
+    Unknown fields are refused rather than ignored, so a client still
+    sending ``password`` fails loudly instead of leaving its user
+    believing they chose one.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr
-    password: str = Field(min_length=8, max_length=256)
     display_name: str = Field(min_length=1, max_length=255)
 
 
@@ -194,31 +202,42 @@ class VerifyEmailOut(BaseModel):
     the person did what the mail asked. No session is opened, because
     a link that keeps logging people in is a password sent by mail that
     never expires; the screen sends them to sign in instead.
+
+    ``password_required``: the link is good and nothing has been spent.
+    The page asks for the password to set and sends it back with the
+    token. ``email`` is the address being proved, shown on that form
+    and given to the browser's password manager; whoever holds the link
+    holds the mailbox, so it tells them nothing new.
+
+    ``verified`` without ``access_token``: the address is proved and the
+    password set, but this account signs in with more than a password
+    (a second factor, or an admin's enrolment), so the page sends the
+    person to sign in.
     """
 
-    status: Literal["verified", "already_verified"]
+    status: Literal["verified", "already_verified", "password_required"]
     access_token: str | None = None
     token_type: str = "bearer"
+    email: EmailStr | None = None
 
 
 class RegisterOut(BaseModel):
-    """Registration response.
+    """Registration response: the same for every address, always.
 
-    When email verification is required, ``access_token`` is null until
-    the user completes the flow — the frontend shows the "check your
-    email" state instead of logging the user in. When verification is
-    optional we still ship a token so the current UX doesn't regress.
+    It used to carry the new account's id and a token, and to answer 409
+    for an address already registered, so anybody could ask which
+    addresses have an account here. What differs between a new address
+    and a known one now goes to the mailbox only.
     """
 
-    subject_id: str
-    email: EmailStr
-    email_verification_required: bool
-    access_token: str | None = None
-    token_type: str = "bearer"
+    status: Literal["check_your_mail"] = "check_your_mail"
 
 
 class VerifyEmailIn(BaseModel):
     token: str = Field(min_length=16, max_length=256)
+    # Absent on the first call, which only asks what the link is for and
+    # spends nothing (a mail scanner opening it changes nothing).
+    new_password: str | None = Field(default=None, min_length=8, max_length=256)
 
 
 class ResendVerificationIn(BaseModel):
@@ -320,7 +339,21 @@ async def _rebuild_password_reset_email(db: AsyncSession, row) -> EmailMessage |
     return None
 
 
+async def _rebuild_account_exists_email(db: AsyncSession, row) -> EmailMessage | None:
+    """Ledger builder for ``purpose='account_exists'``: the same message,
+    while the account is still there."""
+    if row.subject_id is None:
+        return None
+    user = (
+        await db.execute(select(User).where(User.subject_id == row.subject_id))
+    ).scalar_one_or_none()
+    if user is None:
+        return None
+    return build_account_exists_message(user, get_settings())
+
+
 register_delivery_builder("email_verification", _rebuild_verification_email)
+register_delivery_builder("account_exists", _rebuild_account_exists_email)
 register_delivery_builder("password_reset", _rebuild_password_reset_email)
 
 
@@ -329,71 +362,126 @@ async def _issue_verification_token(db: AsyncSession, user: User, settings: Sett
     return await issue_verification_token(db, user, settings)
 
 
-@router.post("/register", response_model=RegisterOut, status_code=status.HTTP_201_CREATED)
+# ---------------------------------------------------------------------
+# Answering before looking at the address
+# ---------------------------------------------------------------------
+#
+# Registration, forgot-password and resend-verification are
+# unauthenticated, answer the same whether or not the address has an
+# account, and do different work depending on which. Done before the
+# answer, that work shows in its timing: measured on registration, an
+# address with an account answered in 0.47 to 0.89 of the time of a new
+# one, over five runs. So these routes take no database session at all
+# and answer at once; the work runs after the response, in a session of
+# its own, and its outcome reaches only the mailbox and the audit log.
+# A failure there is logged and the person asks again, as they would
+# for a mail that never came.
+
+
+async def _after_the_answer(work, request: Request, settings: Settings, **kwargs) -> None:
+    """Run ``work(db, settings=..., **kwargs)`` in its own transaction,
+    then dispatch the mail and write the audit rows it returns."""
+    from bvphoenix.db.session import get_session
+    from bvphoenix.services import audit as audit_service
+
+    try:
+        async with get_session() as db:
+            pending, audits = await work(db, settings=settings, **kwargs)
+    except Exception:
+        # A concurrent request for the same address is the usual cause
+        # (the unique address): that one does the work.
+        logger.exception("%s for an address failed after the answer", work.__name__)
+        return
+    if pending is not None:
+        await _run_delivery(pending.delivery_id, pending.message)
+    for row in audits:
+        await audit_service.log_action(request=request, **row)
+
+
+async def _registration_work(
+    db: AsyncSession, *, settings: Settings, email: str, display_name: str
+):
+    existing = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    if existing is None:
+        subject = Subject(kind="user", display_name=display_name)
+        db.add(subject)
+        await db.flush()
+        user = User(subject_id=subject.id, email=email, password_hash=None)
+        db.add(user)
+        await db.flush()
+        # Required consents (ToS, Privacy Policy) are a precondition to
+        # using the platform; record explicit rows so the audit trail
+        # carries a real grant, not a synthesised one.
+        await record_required_consents(db, user=user, source="registration")
+        # Queued in the same transaction as its token: the ledger turns a
+        # relay outage into a delayed mail instead of an account nobody
+        # can ever set a password on.
+        pending = await start_email_verification(db, user=user, settings=settings)
+        return pending, [
+            {
+                "action": "register",
+                "actor_subject_id": user.subject_id,
+                "resource_kind": "user",
+                "resource_id": user.subject_id,
+            }
+        ]
+    if existing.email_verified_at is not None:
+        pending = await start_account_exists_mail(db, user=existing, settings=settings)
+    else:
+        pending = await start_email_verification(db, user=existing, settings=settings)
+    return pending, [
+        {
+            "action": "register_existing_address",
+            "actor_subject_id": None,
+            "resource_kind": "user",
+            "resource_id": existing.subject_id,
+            "metadata": {
+                "mail_sent": pending is not None,
+                "verified": existing.email_verified_at is not None,
+            },
+        }
+    ]
+
+
+@router.post("/register", response_model=RegisterOut, status_code=status.HTTP_202_ACCEPTED)
 @limiter.limit(REGISTER_LIMIT)
 async def register(
     request: Request,
     body: RegisterIn,
     background_tasks: BackgroundTasks,
-    db: Annotated[AsyncSession, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
-    audit: AuditDep,
 ) -> RegisterOut:
-    existing = (
-        await db.execute(select(User).where(User.email == body.email.lower()))
-    ).scalar_one_or_none()
-    if existing is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="email already registered")
+    """Ask for an account; the mailbox does the rest.
 
-    subject = Subject(kind="user", display_name=body.display_name)
-    db.add(subject)
-    await db.flush()
-    user = User(
-        subject_id=subject.id,
+    Takes no password and opens no session, whatever the address and
+    whether or not verification is required: the account gets its
+    password from the mailed link, from whoever reads it
+    (``services.mailbox_proof``). Taking one here let anybody register
+    another person's address with a password of their own and have the
+    owner validate it by clicking "confirm your address".
+
+    One answer for every address, given before the address is looked up
+    (see ``_after_the_answer``); what differs goes to the mailbox:
+
+    * a new address: the account, without a password, and the link;
+    * an address with a verified account: "you already have an account",
+      and the account is not touched;
+    * an address with an account nobody has verified: the link again,
+      and the account is not touched either. Its password, if it has one
+      from before 0053, ends when the link sets a new one.
+
+    At most one such mail per recipient every five minutes
+    (``account_provisioning.RECIPIENT_MAIL_INTERVAL``).
+    """
+    background_tasks.add_task(
+        _after_the_answer,
+        _registration_work,
+        request,
+        settings,
         email=body.email.lower(),
-        password_hash=hash_password(body.password),
+        display_name=body.display_name,
     )
-    db.add(user)
-    await db.flush()
-
-    # Required consents (ToS, Privacy Policy) are a precondition to
-    # using the platform; record explicit rows so the audit trail
-    # carries a real grant, not a synthesised one.
-    await record_required_consents(db, user=user, source="registration")
-
-    # Queue the verification in the same transaction as its token. With
-    # ``require_email_verification`` on, a signup whose email never
-    # arrives is a permanent lockout: ``email_verified_at`` has no other
-    # write path. The ledger turns a relay outage into a delayed
-    # verification instead of a dead account.
-    pending = await start_email_verification(db, user=user, settings=settings)
-    await db.commit()
-
-    # Dispatch in the background so a slow SMTP relay does not delay the
-    # HTTP response. The outcome lands on the ledger row either way.
-    if pending is not None:
-        background_tasks.add_task(_run_delivery, pending.delivery_id, pending.message)
-
-    access_token: str | None = None
-    if not settings.require_email_verification:
-        access_token = issue_access_token(
-            subject_id=user.subject_id,
-            email=user.email,
-            is_admin=user.is_admin,
-        )
-
-    await audit.log(
-        action="register",
-        actor_subject_id=user.subject_id,
-        resource_kind="user",
-        resource_id=user.subject_id,
-    )
-    return RegisterOut(
-        subject_id=str(user.subject_id),
-        email=user.email,
-        email_verification_required=settings.require_email_verification,
-        access_token=access_token,
-    )
+    return RegisterOut()
 
 
 @router.post("/login", response_model=TokenOut)
@@ -533,6 +621,7 @@ async def open_mfa_enrolment(
 
 
 @router.post("/verify-email", response_model=VerifyEmailOut)
+@limiter.limit(LOGIN_LIMIT)
 async def verify_email(
     request: Request,
     response: Response,
@@ -541,6 +630,14 @@ async def verify_email(
     settings: Annotated[Settings, Depends(get_settings)],
     audit: AuditDep,
 ) -> VerifyEmailOut:
+    """Prove the mailbox and choose the password, in one act.
+
+    Called twice by the page: first with the token alone, which spends
+    nothing and answers what the link is for, then with the password.
+    Proving the address used to be all this did, keeping whatever
+    password the account had, and that password was chosen by whoever
+    registered the address; see ``services.mailbox_proof``.
+    """
     token_hash = _hash_token(body.token)
     row = (
         await db.execute(
@@ -553,39 +650,51 @@ async def verify_email(
         user = (
             await db.execute(select(User).where(User.subject_id == row.user_subject_id))
         ).scalar_one_or_none()
-    spent = row is None or row.used_at is not None or row.expires_at < now
-    if spent and row is not None and user is not None and user.email_verified_at is not None:
-        # The second opening of a link that worked: a mail scanner that
-        # followed it first, the person clicking twice, the same mail on
-        # a second device. It used to answer 400 "invalid or expired" to
-        # somebody whose address was verified, which reads as "your
-        # account is broken". The address is what the link was about,
-        # and it is verified, so this is a success; see
-        # ``VerifyEmailOut`` for why it opens no session.
+    if user is not None and user.email_verified_at is not None:
+        # Answered before any password is asked for. The second opening of
+        # a link that worked (a mail scanner that followed it first, the
+        # person clicking twice, the same mail on a second device) is a
+        # success, and it opens no session: see ``VerifyEmailOut``. A
+        # verification link never sets the password of an address already
+        # proved; that is what a reset is for.
         return VerifyEmailOut(status="already_verified")
-    if spent or user is None:
+    if row is None or user is None or row.used_at is not None or row.expires_at < now:
         # Do not tell apart a token that never existed, one that expired
         # and one that was used on an address no longer verified (it was
         # changed since): all of them need a fresh link.
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="invalid or expired token",
+        raise problem(
+            status.HTTP_400_BAD_REQUEST,
+            "verification_link_invalid",
+            "invalid or expired token",
         )
+    if body.new_password is None:
+        return VerifyEmailOut(status="password_required", email=user.email)
 
     row.used_at = now
-    if user.email_verified_at is None:
-        user.email_verified_at = now
-    await db.flush()
-    # Proof of mailbox control has just been established, which is the
-    # precondition every pending invitation addressed to this address was
-    # waiting on. Same transaction as the verification itself: either the
-    # address is verified and the invitations are attached, or neither.
-    await _attach_pending_invitations(db, user=user, audit=audit)
+    # There is no "the account already has a password, keep it" branch,
+    # and there must not be: that password was set by whoever filled in
+    # the registration, and keeping it is the hijack this closes.
+    attached = await set_password_from_mailbox(
+        db, user=user, new_password=body.new_password, reason="mailbox_proof"
+    )
+    for item in attached:
+        await audit.log(
+            action="invitation_attached",
+            actor_subject_id=user.subject_id,
+            resource_kind=item.resource_kind,
+            resource_id=item.resource_id,
+            metadata=item.as_audit_metadata(),
+        )
+    await audit.log(
+        action="email_verified",
+        actor_subject_id=user.subject_id,
+        resource_kind="user",
+        resource_id=user.subject_id,
+    )
     await db.commit()
 
-    # A login is now a row somebody can see and revoke, and its length
-    # is the account holder's choice. ``open_browser_session`` is the
-    # only place that knows how one begins.
+    if not may_sign_in_after_proof(user, settings):
+        return VerifyEmailOut(status="verified")
     token, _ttl = await open_browser_session(
         db, user=user, request=request, response=response, mfa_satisfied=False
     )
@@ -593,33 +702,30 @@ async def verify_email(
     return VerifyEmailOut(status="verified", access_token=token)
 
 
+async def _resend_work(db: AsyncSession, *, settings: Settings, email: str):
+    user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    if user is None:
+        return None, []
+    return await start_email_verification(db, user=user, settings=settings), []
+
+
 @router.post("/resend-verification", status_code=status.HTTP_202_ACCEPTED)
 async def resend_verification(
     body: ResendVerificationIn,
     request: Request,
     background_tasks: BackgroundTasks,
-    db: Annotated[AsyncSession, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, str]:
-    """Mint a fresh verification token and mail it.
+    """Mail the link that sets the password again, if there is an account
+    for the address that has not proved it.
 
-    Always returns 202 regardless of whether the email is registered —
-    account-enumeration avoidance. The concrete outcome is visible only
-    via the email inbox of the address provided.
-
-    This is the recovery path for an account that cannot log in because
-    ``email_verified_at`` is NULL, including the accounts created by the
-    share-link claim flow before it started issuing a token of its own.
+    Always 202, given before the address is looked up (see
+    ``_after_the_answer``): the outcome is visible only in that mailbox.
     """
     _resend_verification_limiter.check(client_ip(request))
-    user = (
-        await db.execute(select(User).where(User.email == body.email.lower()))
-    ).scalar_one_or_none()
-    if user is not None:
-        pending = await start_email_verification(db, user=user, settings=settings)
-        if pending is not None:
-            await db.commit()
-            background_tasks.add_task(_run_delivery, pending.delivery_id, pending.message)
+    background_tasks.add_task(
+        _after_the_answer, _resend_work, request, settings, email=body.email.lower()
+    )
     return {"status": "accepted"}
 
 
@@ -715,71 +821,66 @@ async def my_storage(
     )
 
 
+async def _forgot_work(db: AsyncSession, *, settings: Settings, email: str, ip: str | None):
+    user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    # Sent to every local account, including one with no password yet: a
+    # registration creates the account without one, and a reset is the
+    # same act as the link that registration mailed
+    # (``services.mailbox_proof``). Not to an account that only ever
+    # signed in through the issuer: a local-reset link would be misleading
+    # there.
+    if user is None or (user.password_hash is None and user.oidc_subject is not None):
+        return None, []
+    plaintext = secrets.token_urlsafe(32)
+    db.add(
+        PasswordResetToken(
+            user_subject_id=user.subject_id,
+            token_hash=_hash_reset_token(plaintext),
+            expires_at=datetime.now(UTC) + timedelta(minutes=settings.password_reset_ttl_minutes),
+            requested_ip=ip,
+        )
+    )
+    reset_url = f"{settings.public_frontend_url.rstrip('/')}/reset-password?token={plaintext}"
+    message = build_password_reset_email(
+        to=user.email,
+        reset_url=reset_url,
+        ttl_minutes=settings.password_reset_ttl_minutes,
+    )
+    # max_attempts=1: the token expires in minutes, so a retry hours
+    # later would deliver a dead link. The row exists so a failing
+    # relay is *visible*, not so it is retried.
+    delivery = await enqueue_delivery(
+        db,
+        purpose="password_reset",
+        recipient_email=user.email,
+        subject_line=message.subject,
+        subject_id=user.subject_id,
+        max_attempts=1,
+    )
+    await db.flush()
+    return PendingVerification(delivery_id=delivery.id, message=message), []
+
+
 @router.post("/forgot-password", status_code=status.HTTP_204_NO_CONTENT)
 async def forgot_password(
     body: ForgotPasswordIn,
     request: Request,
     background_tasks: BackgroundTasks,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
     """Issue a reset token for ``body.email`` and email it.
 
-    Always returns 204 regardless of whether the address has an account —
-    leaking existence makes account-discovery trivial. The token itself
-    is only persisted as a SHA-256 hash; the plaintext leaves via email
-    and is never stored, so a DB snapshot can't be replayed.
+    Always 204, given before the address is looked up (see
+    ``_after_the_answer``): leaking existence makes account discovery
+    trivial, by the body or by the time it takes. The token is persisted
+    only as a SHA-256 hash; the plaintext leaves via email and is never
+    stored, so a DB snapshot can't be replayed.
     """
     ip = client_ip(request)
     _forgot_limiter.check(ip)
-
-    settings = get_settings()
-    email_lc = body.email.lower()
-    user = (await db.execute(select(User).where(User.email == email_lc))).scalar_one_or_none()
-
-    # Only provision + send when the account actually exists and uses
-    # local password auth (OIDC users have NULL password_hash; emailing
-    # them a local-reset link would be misleading).
-    if user is not None and user.password_hash is not None:
-        plaintext = secrets.token_urlsafe(32)
-        token_hash = _hash_reset_token(plaintext)
-        expires_at = datetime.now(UTC) + timedelta(minutes=settings.password_reset_ttl_minutes)
-        db.add(
-            PasswordResetToken(
-                user_subject_id=user.subject_id,
-                token_hash=token_hash,
-                expires_at=expires_at,
-                requested_ip=ip,
-            )
-        )
-        await db.commit()
-
-        reset_url = f"{settings.public_frontend_url.rstrip('/')}/reset-password?token={plaintext}"
-        message = build_password_reset_email(
-            to=user.email,
-            reset_url=reset_url,
-            ttl_minutes=settings.password_reset_ttl_minutes,
-        )
-        # max_attempts=1: the token expires in minutes, so a retry hours
-        # later would deliver a dead link. The row exists so a failing
-        # relay is *visible*, not so it is retried.
-        delivery = await enqueue_delivery(
-            db,
-            purpose="password_reset",
-            recipient_email=user.email,
-            subject_line=message.subject,
-            subject_id=user.subject_id,
-            max_attempts=1,
-        )
-        await db.commit()
-        # Deliver AFTER the response, not inside it. The response is a
-        # constant 204 so the body cannot leak whether the address has an
-        # account, but a synchronous send would leak it through timing:
-        # a known address would wait for the SMTP round trip (up to the
-        # full connect timeout against a dead relay) while an unknown one
-        # returned instantly. Handing it to a background task keeps the
-        # observable latency the same on both branches.
-        background_tasks.add_task(_run_delivery, delivery.id, message)
-
+    background_tasks.add_task(
+        _after_the_answer, _forgot_work, request, settings, email=body.email.lower(), ip=ip
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -788,6 +889,7 @@ async def reset_password(
     body: ResetPasswordIn,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
+    audit: AuditDep,
 ) -> Response:
     """Consume a reset token and set a new password hash.
 
@@ -822,37 +924,24 @@ async def reset_password(
             detail="invalid or expired reset token",
         )
 
-    user.password_hash = hash_password(body.new_password)
-    # Every live login of this account ends here. Somebody resetting a
-    # password is telling us they may have lost control of the account;
-    # leaving an attacker's session running through the recovery was
-    # survivable while sessions died within twelve hours, and is not
-    # once a session can be set to outlast that by design.
-    from bvphoenix.services.sessions import revoke_all_sessions
-
-    closed = await revoke_all_sessions(db, user_subject_id=user.subject_id, reason="password_reset")
-    logger.info("password reset closed %d session(s) for %s", closed, user.subject_id)
     row.used_at = now
-
-    # Defence in depth: invalidate every other outstanding reset token
-    # for this user. A successful reset should drop any sibling tokens
-    # an attacker might also be holding.
-    others = (
-        (
-            await db.execute(
-                select(PasswordResetToken).where(
-                    PasswordResetToken.user_subject_id == user.subject_id,
-                    PasswordResetToken.used_at.is_(None),
-                    PasswordResetToken.id != row.id,
-                )
-            )
-        )
-        .scalars()
-        .all()
+    # The same act as the verification link: the mailbox chooses the
+    # password, every session and every other link of the account ends,
+    # and the address counts as proved, which it is (the reset reached
+    # it). A reset used not to mark it, so an account squatted before
+    # 0053 stayed unverified, and its invitations uncollected, after its
+    # owner had taken it back.
+    attached = await set_password_from_mailbox(
+        db, user=user, new_password=body.new_password, reason="password_reset"
     )
-    for sibling in others:
-        sibling.used_at = now
-
+    for item in attached:
+        await audit.log(
+            action="invitation_attached",
+            actor_subject_id=user.subject_id,
+            resource_kind=item.resource_kind,
+            resource_id=item.resource_id,
+            metadata=item.as_audit_metadata(),
+        )
     await db.commit()
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
