@@ -36,7 +36,6 @@ from bvphoenix.db.models import (
     Patient,
     Series,
     Subject,
-    User,
 )
 from bvphoenix.storage import S3Storage, get_s3_storage
 

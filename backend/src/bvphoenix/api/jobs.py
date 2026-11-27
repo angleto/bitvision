@@ -16,7 +16,6 @@ to avoid leaking the existence of someone else's work.
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 from datetime import datetime
 from typing import Annotated, Any
@@ -34,7 +33,6 @@ from bvphoenix.db.models.jobs import JOB_ACTIVE_STATUSES, Job
 from bvphoenix.db.session import get_db
 from bvphoenix.services import jobs as jobs_service
 from bvphoenix.services.download_tokens import resolve_download_user
-from bvphoenix.storage import get_s3_storage
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 

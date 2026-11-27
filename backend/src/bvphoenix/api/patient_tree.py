@@ -24,11 +24,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth import enforce_agent_patient_scope, optional_user, require_user
 from bvphoenix.db.models import (
+    ClinicalEvent,
     Document,
     Folder,
     FolderItem,
     ImagingStudy,
     Patient,
+    ReportContent,
     Series,
     User,
 )
@@ -1684,22 +1686,21 @@ async def _item_belongs_to_patient(
                 )
             )
         ).first() is not None
-    if kind == "report":
-        return (
-            await db.execute(
-                select(Report.id)
-                .join(ImagingStudy, ImagingStudy.id == Report.study_id)
-                .where(Report.id == item_id, ImagingStudy.patient_id == patient.id)
-            )
-        ).first() is not None
-    if kind == "consultation":
-        return (
-            await db.execute(
-                select(Consultation.id).where(
-                    Consultation.id == item_id, Consultation.patient_id == patient.id
-                )
-            )
-        ).first() is not None
+    # ``report`` and ``consultation`` name the v3 Report and Consultation
+    # tables, which are gone: both are report_contents rows on one of the
+    # patient's clinical events now, a consultation being the
+    # ``canonical_synthesis`` authority (see ``api.consultations_compat``).
+    # These branches still named the dropped classes, so filing either
+    # into a folder answered 500 (NameError) instead of checking it.
+    if kind in ("report", "consultation"):
+        stmt = (
+            select(ReportContent.id)
+            .join(ClinicalEvent, ClinicalEvent.id == ReportContent.clinical_event_id)
+            .where(ReportContent.id == item_id, ClinicalEvent.patient_id == patient.id)
+        )
+        if kind == "consultation":
+            stmt = stmt.where(ReportContent.authority_id == "canonical_synthesis")
+        return (await db.execute(stmt)).first() is not None
     return False
 
 

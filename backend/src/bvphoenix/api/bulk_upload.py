@@ -41,7 +41,6 @@ from typing import Annotated
 from arq import create_pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.api._upload_common import (
@@ -54,12 +53,9 @@ from bvphoenix.api._upload_common import (
     resolve_patient as _resolve_patient,
 )
 from bvphoenix.api.jobs import JobOut, _job_to_out, cap_exceeded_to_http
-from bvphoenix.auth import enforce_agent_patient_scope, require_user
+from bvphoenix.auth import require_user
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import (
-    Folder,
-    Patient,
-    Subject,
     User,
 )
 from bvphoenix.db.session import get_db
@@ -74,13 +70,6 @@ from bvphoenix.services.archive_guards import (
 )
 from bvphoenix.services.arq_redis import redis_settings
 from bvphoenix.services.iso_extractor import extract_iso
-from bvphoenix.services.permissions import (
-    DELETE,
-    READ_METADATA,
-    WRITE_REPORT,
-    can_patient,
-    effective_permissions_on_patient,
-)
 from bvphoenix.services.quota import check_quota_or_raise
 from bvphoenix.services.rate_limit import BULK_UPLOAD_LIMIT, limiter
 from bvphoenix.storage import get_s3_storage

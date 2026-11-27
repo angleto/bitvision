@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from bvphoenix.api.studies import _shared
 from bvphoenix.api.studies._shared import *  # noqa: F403
 from bvphoenix.auth import enforce_agent_patient_scope
 from bvphoenix.db.models.dicom import ACQUISITION_PHASES

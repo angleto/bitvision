@@ -4,7 +4,6 @@ Catches typos like "a model file exists but nothing imports it" before
 they turn into a silent autogenerate that drops a table.
 """
 
-from bvphoenix.db import models
 from bvphoenix.db.base import Base
 
 EXPECTED_TABLES = {

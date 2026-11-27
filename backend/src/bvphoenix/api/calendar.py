@@ -255,7 +255,6 @@ async def patient_calendar(
     counts: dict[str, int] = {}
     for e in events:
         counts[e.event_status] = counts.get(e.event_status, 0) + 1
-    from datetime import timezone as _tz
 
     return CalendarFeedOut(
         patient_id=str(patient_id),

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from bvphoenix.api.patients import _shared  # for runtime access
 from bvphoenix.api.patients._shared import *  # noqa: F403
 
 router = APIRouter()

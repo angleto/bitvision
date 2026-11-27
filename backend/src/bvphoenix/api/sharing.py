@@ -8,7 +8,6 @@ viewer can call normal API endpoints with the granted permissions.
 
 from __future__ import annotations
 
-import asyncio
 import enum
 import json
 import logging
@@ -92,7 +91,6 @@ from bvphoenix.services.rate_limit import (
     SHARE_VERIFY_LIMIT,
     limiter,
 )
-from bvphoenix.storage import get_s3_storage
 
 logger = logging.getLogger(__name__)
 

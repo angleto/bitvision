@@ -37,9 +37,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.db.models import (
+    ClinicalEvent,
     Document,
     Folder,
     ImagingStudy,
+    ReportContent,
     Series,
 )
 
@@ -220,24 +222,34 @@ async def _document_belongs_to(db: AsyncSession, doc_id: uuid.UUID) -> uuid.UUID
     return row[0] if row else None
 
 
+# A report and a consultation are both report_contents rows on a clinical
+# event now (the v3 Report and Consultation tables are gone; a
+# consultation is the ``canonical_synthesis`` authority, see
+# ``api.consultations_compat``). These lookups still named the dropped
+# classes, so validating any ``@report:`` or ``@consultation:`` mention
+# answered 500 (NameError).
+async def _report_content_belongs_to(
+    db: AsyncSession, rc_id: uuid.UUID, *, consultation: bool
+) -> uuid.UUID | None:
+    stmt = (
+        select(ClinicalEvent.patient_id)
+        .join(ReportContent, ReportContent.clinical_event_id == ClinicalEvent.id)
+        .where(ReportContent.id == rc_id)
+    )
+    if consultation:
+        stmt = stmt.where(ReportContent.authority_id == "canonical_synthesis")
+    row = (await db.execute(stmt)).first()
+    return row[0] if row else None
+
+
 async def _consultation_belongs_to(
     db: AsyncSession, consultation_id: uuid.UUID
 ) -> uuid.UUID | None:
-    row = (
-        await db.execute(select(Consultation.patient_id).where(Consultation.id == consultation_id))
-    ).first()
-    return row[0] if row else None
+    return await _report_content_belongs_to(db, consultation_id, consultation=True)
 
 
 async def _report_belongs_to(db: AsyncSession, report_id: uuid.UUID) -> uuid.UUID | None:
-    row = (
-        await db.execute(
-            select(ImagingStudy.patient_id)
-            .join(Report, Report.study_id == ImagingStudy.id)
-            .where(Report.id == report_id)
-        )
-    ).first()
-    return row[0] if row else None
+    return await _report_content_belongs_to(db, report_id, consultation=False)
 
 
 _LOOKUP = {

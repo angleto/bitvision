@@ -44,7 +44,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,7 +57,6 @@ from bvphoenix.db.models import (
     NotificationDispatch,
     Patient,
     PatientContact,
-    TelegramLinkCode,
     User,
 )
 from bvphoenix.db.session import get_db

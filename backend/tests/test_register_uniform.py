@@ -42,10 +42,8 @@ from bvphoenix.config import get_settings
 from bvphoenix.db.models import (
     Consent,
     EmailDelivery,
-    EmailVerificationToken,
     Subject,
     User,
-    UserSession,
 )
 from bvphoenix.db.session import get_db
 from bvphoenix.main import app

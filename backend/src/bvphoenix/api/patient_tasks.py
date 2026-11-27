@@ -60,7 +60,7 @@ from bvphoenix.db.models import (
 from bvphoenix.db.session import get_db
 from bvphoenix.middleware.audit_dependency import AuditDep
 from bvphoenix.services import patient_tasks_fsm as fsm
-from bvphoenix.services.etag import format_etag, parse_if_match
+from bvphoenix.services.etag import format_etag
 from bvphoenix.services.notifications.scheduling import (
     cancel_dispatches_for_target,
     materialise_task_dispatches,

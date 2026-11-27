@@ -31,9 +31,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from bvphoenix.db.models import Patient, Subject
 from bvphoenix.services.permissions import get_patient_or_404
 
 

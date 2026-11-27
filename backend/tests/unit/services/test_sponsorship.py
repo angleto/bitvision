@@ -9,7 +9,7 @@ tests live in tests/integration where a Postgres pool is available.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest

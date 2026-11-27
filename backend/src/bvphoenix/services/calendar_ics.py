@@ -89,7 +89,6 @@ def _fmt_utc(dt: datetime) -> str:
     Naive datetimes are treated as UTC by convention. The DB columns
     are ``timestamptz`` so we shouldn't see naive values, but we
     guard against an accidental naive object slipping through."""
-    from datetime import timezone as _tz
 
     if dt.tzinfo is None:
         return dt.strftime("%Y%m%dT%H%M%SZ")

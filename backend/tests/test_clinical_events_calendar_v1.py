@@ -24,7 +24,7 @@ behaviour only exists in a real Postgres with the migration applied.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import select, text

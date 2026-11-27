@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from arq import create_pool
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status

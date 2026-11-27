@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from bvphoenix.api.studies import _shared
 from bvphoenix.api.studies._shared import *  # noqa: F403
 
 router = APIRouter()

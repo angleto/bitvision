@@ -44,6 +44,7 @@ from bvphoenix.db.models import (
     Document,
     ImagingStudy,
     Patient,
+    ReportContent,
     Series,
     Summary,
 )
@@ -93,19 +94,31 @@ def _iso(dt: datetime | None) -> str:
     return dt.astimezone(UTC).isoformat() if dt else "-"
 
 
-async def _hash_series(db: AsyncSession, series: Series) -> str:
-    """series hash = description + latest report updated_at on the
-    parent study. The values are all strings so the digest is stable
-    across Python sessions.
-    """
-    last_report = (
-        await db.execute(
-            select(Report.created_at)
-            .where(Report.study_id == series.study_id)
-            .order_by(Report.created_at.desc())
-            .limit(1)
+def _study_reports(study_id: uuid.UUID):
+    """The reports of a study, newest first: the report_contents on the
+    study's clinical event that still stand (not rejected, not stale, not
+    superseded). The v3 ``Report`` table attached to the study is gone,
+    and this module still read it, so every series summary answered 500
+    (NameError) before reaching the model."""
+    return (
+        select(ReportContent)
+        .join(ImagingStudy, ImagingStudy.clinical_event_id == ReportContent.clinical_event_id)
+        .where(
+            ImagingStudy.id == study_id,
+            ReportContent.status.notin_(("rejected", "stale")),
+            ReportContent.superseded_by_id.is_(None),
         )
-    ).scalar_one_or_none()
+        .order_by(ReportContent.updated_at.desc())
+    )
+
+
+async def _hash_series(db: AsyncSession, series: Series) -> str:
+    """series hash = description + latest report change on the parent
+    study. The values are all strings so the digest is stable across
+    Python sessions.
+    """
+    latest = (await db.execute(_study_reports(series.study_id).limit(1))).scalar_one_or_none()
+    last_report = latest.updated_at if latest is not None else None
     return _digest(
         [
             "series",
@@ -342,18 +355,7 @@ async def summarize_series(
             return cached
 
     # Gather raw material: description + reports.
-    reports = (
-        (
-            await db.execute(
-                select(Report)
-                .where(Report.study_id == series.study_id)
-                .order_by(Report.version.desc())
-                .limit(3)
-            )
-        )
-        .scalars()
-        .all()
-    )
+    reports = (await db.execute(_study_reports(series.study_id).limit(3))).scalars().all()
 
     lines: list[str] = [
         f"Language: {lang}",
@@ -364,7 +366,8 @@ async def summarize_series(
     if reports:
         lines.append("Most recent reports:")
         for r in reports:
-            lines.append(f"- v{r.version}: {r.text[:800]}")
+            body = "\n".join(p for p in (r.title, r.narrative_md, r.findings_md) if p)
+            lines.append(f"- {r.authority_id}, {_iso(r.updated_at)}: {body[:800]}")
 
     provider_impl = get_llm_provider()
     result = await provider_impl.summarize(

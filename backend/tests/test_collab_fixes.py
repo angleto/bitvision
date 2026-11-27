@@ -24,7 +24,6 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,7 +35,6 @@ from bvphoenix.db.models import (
     Patient,
     PatientContact,
     ShareLink,
-    User,
 )
 from bvphoenix.db.models.sharing import PUBLIC_SUBJECT_ID
 from bvphoenix.services import bulk_ingest as bi

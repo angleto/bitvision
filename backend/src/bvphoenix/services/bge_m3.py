@@ -26,7 +26,10 @@ import asyncio
 from typing import Any
 
 from bvphoenix.db.models.text_embeddings_bge_m3 import BGE_M3_SPARSE_DIM
-from bvphoenix.services.text_models import BGE_M3_MODEL_ID
+
+# Re-exported: callers import the model id from here, next to the
+# other BGE-M3 constants.
+from bvphoenix.services.text_models import BGE_M3_MODEL_ID as BGE_M3_MODEL_ID
 
 BGE_M3_MODEL_NAME = "BAAI/bge-m3"
 BGE_M3_DENSE_DIM = 1024

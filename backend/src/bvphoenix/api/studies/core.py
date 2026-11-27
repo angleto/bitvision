@@ -7,7 +7,6 @@ from __future__ import annotations
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from bvphoenix.api.studies import _shared
 from bvphoenix.api.studies._shared import *  # noqa: F403
 from bvphoenix.db.session import SERVICE_SUBJECT, get_session
 from bvphoenix.services.embedding_status import embedded_series_ids

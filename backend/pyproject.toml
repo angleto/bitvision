@@ -205,8 +205,6 @@ src = ["src", "tests"]
 select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "RUF"]
 # E402: lazy module-level imports placed after const blocks (intentional
 #       in v3 to avoid heavy ORM imports on module load).
-# F821: forward refs in TODO blocks documented for Phase 4 cleanup of
-#       the legacy api/patients.py + api/patient_tree.py runtime stubs.
 # RUF002/RUF003: ambiguous unicode in italian comments + docstrings
 #       (em-dash, accented letters that look like ASCII to ruff).
 # RUF012: mutable default values on test class attributes (acceptable
@@ -215,8 +213,6 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "RUF"]
 # v3 refactor; phase 5 will revisit one rule at a time:
 #   E501       — long lines
 #   E402       — lazy module-level imports (intentional in v3)
-#   F401       — unused imports left as forward refs in TODO blocks
-#   F821       — forward refs in TODO runtime-stub blocks
 #   N801/N806  — class/var naming on the SQLAlchemy / Pydantic surface
 #   N814/N818  — import alias naming + Error/Exception suffix
 #   B904       — raise … from … (style)
@@ -224,8 +220,14 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "RUF"]
 #   SIM10x     — control-flow simplification suggestions
 #   RUF001/2/3 — ambiguous unicode in italian text
 #   RUF012     — mutable defaults on pytest class fixtures
+# F401 and F821 are NOT ignored. They were, for "forward refs in TODO
+# blocks", and the cost was three handlers naming the dropped v3
+# Report and Consultation classes: each answered 500 (NameError) and
+# nothing flagged it, and an import moved out of a module went
+# unnoticed the same way. A re-export is written ``import X as X`` or
+# listed in ``__all__``.
 ignore = [
-  "E501", "E402", "F401", "F821",
+  "E501", "E402",
   "N801", "N806", "N814", "N818",
   "B904", "B017",
   "SIM102", "SIM105", "SIM108", "SIM117",

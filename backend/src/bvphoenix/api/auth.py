@@ -21,7 +21,6 @@ import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
-from urllib.parse import urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -40,14 +39,12 @@ from bvphoenix.auth.password_login import sign_in
 from bvphoenix.auth.tokens import decode_token
 from bvphoenix.config import Settings, get_settings
 from bvphoenix.db.models import (
-    Consent,
     EmailVerificationToken,
     PasswordResetToken,
     RevokedToken,
     Subject,
     User,
 )
-from bvphoenix.db.models.gdpr import REQUIRED_CONSENT_KINDS
 from bvphoenix.db.session import get_db
 from bvphoenix.middleware.audit_dependency import AuditDep
 from bvphoenix.middleware.problem_details import problem
@@ -64,9 +61,6 @@ from bvphoenix.services.email import (
     EmailMessage,
     build_password_reset_email,
     build_verification_email,
-)
-from bvphoenix.services.email_delivery import (
-    attempt as attempt_delivery,
 )
 from bvphoenix.services.email_delivery import (
     enqueue as enqueue_delivery,

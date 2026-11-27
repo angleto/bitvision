@@ -40,7 +40,7 @@ from typing import Any
 from sqlalchemy import text as sql_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bvphoenix.services.agent_loop import AgentLoopResult, ToolCallTrace, agent_loop
+from bvphoenix.services.agent_loop import ToolCallTrace, agent_loop
 from bvphoenix.services.ai_tiers import (
     AiTier,
     config_for_tier,
