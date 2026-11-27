@@ -32,6 +32,11 @@ const SETTINGS_LINKS: { href: string; labelKey: string; descriptionKey: string }
     descriptionKey: "sponsorshipsDescription",
   },
   {
+    href: "/settings/sessions",
+    labelKey: "sessionsLabel",
+    descriptionKey: "sessionsDescription",
+  },
+  {
     href: "/settings/mfa",
     labelKey: "mfaLabel",
     descriptionKey: "mfaDescription",

@@ -181,6 +181,7 @@ from bvphoenix.db.models.training_licenses import (
 )
 from bvphoenix.db.models.upload_sessions import UploadSession, UploadSessionFile
 from bvphoenix.db.models.user_api_keys import UserAPIKey
+from bvphoenix.db.models.user_sessions import UserSession
 from bvphoenix.db.models.verification import EmailVerificationToken
 from bvphoenix.db.models.versioning import (
     BinaryBlob,
@@ -354,6 +355,7 @@ __all__ = [
     "UploadSessionFile",
     "User",
     "UserAPIKey",
+    "UserSession",
     "ViewportState",
     "WalletSponsorship",
     "WalletSponsorshipAudit",

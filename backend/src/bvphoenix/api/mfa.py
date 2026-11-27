@@ -305,17 +305,17 @@ async def login_mfa(
         resource_id=user.subject_id,
         metadata={"second_factor": True},
     )
-    await db.commit()  # persist backup-code consumption, if any
-    token = issue_access_token(subject_id=user.subject_id, email=user.email, is_admin=user.is_admin)
-    # Mirror the /login flow: emit the HttpOnly session cookie so the
-    # SPA never has to touch the raw token.
-    from bvphoenix.api.auth import _set_session_cookie
-    from bvphoenix.config import get_settings as _get_settings
+    # ``mfa_satisfied=True`` is stamped only here, and it is the whole
+    # reason this path is distinct from ``/auth/login``. An admin
+    # session may be as long as the account holder chose *because* the
+    # second factor was exercised for that device; a session that never
+    # showed a code is refused per request while
+    # ``require_mfa_for_admin`` is on, including one that belonged to a
+    # plain user who was promoted afterwards.
+    from bvphoenix.auth.deps import open_browser_session
 
-    _set_session_cookie(
-        response,
-        request,
-        token,
-        max_age=_get_settings().jwt_expires_seconds,
+    token, _ttl = await open_browser_session(
+        db, user=user, request=request, response=response, mfa_satisfied=True
     )
+    await db.commit()  # session row + backup-code consumption, if any
     return TokenOut(access_token=token)

@@ -105,6 +105,19 @@ class AdminUserUpdateIn(BaseModel):
             "the override and fall back to the platform default."
         ),
     )
+    session_policy: str | None = Field(
+        default=None,
+        description=(
+            "How long this user's logins last: 'standard' (12h), "
+            "'extended' (30 days, sliding) or 'persistent' (does not "
+            "lapse from disuse). Applies to logins opened from now on; "
+            "sessions already open keep the deadlines they were given, "
+            "so tightening this does not strand somebody mid-session. "
+            "The account holder is notified, because a third party "
+            "changing how long access to their record lasts is "
+            "something they get told."
+        ),
+    )
     max_concurrent_jobs: int | None = Field(
         default=None,
         ge=1,
@@ -349,6 +362,27 @@ async def update_user(
         user.blocked_reason = body.blocked_reason
         changed["blocked_reason"] = body.blocked_reason
 
+    if "session_policy" in payload and body.session_policy is not None:
+        from bvphoenix.services.sessions import (
+            UnknownSessionPolicyError,
+            normalise_policy,
+        )
+
+        try:
+            requested = normalise_policy(body.session_policy)
+        except UnknownSessionPolicyError as exc:
+            raise problem(
+                422,
+                "unknown_session_policy",
+                "session_policy must be one of standard, extended, persistent",
+            ) from exc
+        if requested != user.session_policy:
+            changed["session_policy"] = {"from": user.session_policy, "to": requested}
+            user.session_policy = requested
+            # Recorded so the account holder can see, on their own
+            # settings page, that this was not their choice.
+            user.session_policy_set_by_admin_subject_id = admin.subject_id
+
     if "is_admin" in payload and body.is_admin is not None:
         # Guardrail: an admin cannot demote themselves. They can be
         # demoted by another admin.
@@ -360,6 +394,19 @@ async def update_user(
         if body.is_admin != user.is_admin:
             user.is_admin = body.is_admin
             changed["is_admin"] = body.is_admin
+            if body.is_admin:
+                # Promotion changes what the account can reach, and the
+                # sessions it already has never passed the admin gate.
+                # ``require_mfa_for_admin`` is checked per request
+                # against ``user_sessions.mfa_satisfied``, so a promoted
+                # user's existing logins would be refused anyway; ending
+                # them here makes that an explicit act with an audit
+                # trail rather than a puzzling 401 on their next click.
+                from bvphoenix.services.sessions import revoke_all_sessions
+
+                changed["sessions_closed"] = await revoke_all_sessions(
+                    db, user_subject_id=user.subject_id, reason="promoted_to_admin"
+                )
 
     if not changed:
         # No-op: return the current state without touching the audit log.

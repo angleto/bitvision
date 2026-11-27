@@ -460,6 +460,18 @@
             "description": "Per-user queued/running job cap. Set to ``null`` to fall back to ``BVP_JOB_MAX_PER_OWNER``.",
             "title": "Max Concurrent Jobs"
           },
+          "session_policy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How long this user's logins last: 'standard' (12h), 'extended' (30 days, sliding) or 'persistent' (does not lapse from disuse). Applies to logins opened from now on; sessions already open keep the deadlines they were given, so tightening this does not strand somebody mid-session. The account holder is notified, because a third party changing how long access to their record lasts is something they get told.",
+            "title": "Session Policy"
+          },
           "storage_quota_bytes": {
             "anyOf": [
               {
@@ -20384,6 +20396,19 @@
         "title": "RevokeAddressIn",
         "type": "object"
       },
+      "RevokeAllOut": {
+        "properties": {
+          "revoked": {
+            "title": "Revoked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revoked"
+        ],
+        "title": "RevokeAllOut",
+        "type": "object"
+      },
       "RevokeConsentIn": {
         "properties": {
           "channel": {
@@ -21224,28 +21249,9 @@
         "title": "SeriesPhaseOverrideIn",
         "type": "object"
       },
-      "SessionOut": {
+      "SessionListOut": {
         "properties": {
-          "chunk_size": {
-            "title": "Chunk Size",
-            "type": "integer"
-          },
-          "declared_total_bytes": {
-            "title": "Declared Total Bytes",
-            "type": "integer"
-          },
-          "files": {
-            "items": {
-              "$ref": "#/components/schemas/FileStateOut"
-            },
-            "title": "Files",
-            "type": "array"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "job_id": {
+          "clamped_reason": {
             "anyOf": [
               {
                 "type": "string"
@@ -21254,27 +21260,56 @@
                 "type": "null"
               }
             ],
-            "title": "Job Id"
+            "title": "Clamped Reason"
           },
-          "received_total_bytes": {
-            "title": "Received Total Bytes",
-            "type": "integer"
+          "effective_policy": {
+            "title": "Effective Policy",
+            "type": "string"
           },
-          "status": {
-            "title": "Status",
+          "policy": {
+            "title": "Policy",
+            "type": "string"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/bvphoenix__api__me_sessions__SessionOut"
+            },
+            "title": "Sessions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions",
+          "policy",
+          "effective_policy"
+        ],
+        "title": "SessionListOut",
+        "type": "object"
+      },
+      "SessionPolicyIn": {
+        "properties": {
+          "current_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required when the change makes sessions last longer. Shortening is free.",
+            "title": "Current Password"
+          },
+          "policy": {
+            "description": "One of standard, extended, persistent.",
+            "title": "Policy",
             "type": "string"
           }
         },
         "required": [
-          "id",
-          "status",
-          "chunk_size",
-          "declared_total_bytes",
-          "received_total_bytes",
-          "job_id",
-          "files"
+          "policy"
         ],
-        "title": "SessionOut",
+        "title": "SessionPolicyIn",
         "type": "object"
       },
       "SetLabelIn": {
@@ -26131,6 +26166,78 @@
         "title": "DecisionOut",
         "type": "object"
       },
+      "bvphoenix__api__me_sessions__SessionOut": {
+        "description": "One signed-in device.\n\nCarries no IP address and no token: the list exists so somebody can\nrecognise their own devices well enough to revoke the right one, and\n``current`` is what actually does that work.",
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "current": {
+            "default": false,
+            "title": "Current",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When this login lapses from disuse. ``null`` for a persistent session, which does not.",
+            "title": "Expires At"
+          },
+          "hard_expires_at": {
+            "title": "Hard Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "mfa_satisfied": {
+            "title": "Mfa Satisfied",
+            "type": "boolean"
+          },
+          "policy": {
+            "title": "Policy",
+            "type": "string"
+          },
+          "policy_set_by_admin": {
+            "default": false,
+            "title": "Policy Set By Admin",
+            "type": "boolean"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent"
+          }
+        },
+        "required": [
+          "id",
+          "policy",
+          "created_at",
+          "last_seen_at",
+          "hard_expires_at",
+          "mfa_satisfied"
+        ],
+        "title": "SessionOut",
+        "type": "object"
+      },
       "bvphoenix__api__patient_tasks__CompleteIn": {
         "description": "``POST /patient-tasks/{id}/complete``. Records the finish\ntimestamp (defaults to server-now) and an optional note that goes\ninto ``status_change_reason``.",
         "properties": {
@@ -27188,6 +27295,59 @@
           "created_at"
         ],
         "title": "SegmentationOut",
+        "type": "object"
+      },
+      "bvphoenix__api__upload_sessions__SessionOut": {
+        "properties": {
+          "chunk_size": {
+            "title": "Chunk Size",
+            "type": "integer"
+          },
+          "declared_total_bytes": {
+            "title": "Declared Total Bytes",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileStateOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "received_total_bytes": {
+            "title": "Received Total Bytes",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "chunk_size",
+          "declared_total_bytes",
+          "received_total_bytes",
+          "job_id",
+          "files"
+        ],
+        "title": "SessionOut",
         "type": "object"
       }
     },
@@ -29266,7 +29426,7 @@
     },
     "/api/auth/logout": {
       "post": {
-        "description": "Server-side cookie clear + audit. JWTs are stateless in this\nfallback path, so the token itself remains cryptographically valid\nuntil it expires; logout drops the HttpOnly cookie so the browser\ncannot replay it on the next request.\n\nNon-browser callers that authenticated via the legacy ``Authorization:\nBearer`` header should additionally discard their copy of the token —\nwe cannot reach across the wire to invalidate it.",
+        "description": "End the login, then drop the cookie.\n\nDropping the cookie used to be all logout did, which meant the token\nstayed cryptographically valid until it expired and anyone holding a\ncopy could keep using it. That was survivable while every token died\nwithin twelve hours. It is not survivable for a session the account\nholder chose to keep, so logout now revokes the session row: every\ntoken minted for this login stops working on the next request,\nwherever it is held.\n\nA caller whose token predates sessions carries no ``sid``; there is\nnothing to revoke and the cookie clear is still the whole of what\nlogout can do for them. That grace ends with those tokens.",
         "operationId": "logout_api_auth_logout_post",
         "responses": {
           "204": {
@@ -37293,6 +37453,135 @@
         "tags": [
           "me"
         ]
+      }
+    },
+    "/api/me/session-policy": {
+      "put": {
+        "description": "Choose how long a login lasts on this account.\n\nThe new value applies to logins opened from now on. Sessions already\nopen keep the deadlines they were given, which is what makes the\nsetting safe to change: lengthening it cannot retroactively extend a\nsession somebody else is holding, and shortening it does not silently\nstrand the device you are reading this on. To apply a shorter policy\neverywhere, revoke the other sessions — the UI offers that next to\nthis control for exactly that reason.",
+        "operationId": "set_my_session_policy_api_me_session_policy_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionPolicyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set My Session Policy"
+      }
+    },
+    "/api/me/sessions": {
+      "delete": {
+        "description": "Sign out everywhere except here.\n\nDeliberately spares the caller's own session: the button exists for\n\"I lost a device\", and answering it by also signing the person out\nof the screen they are standing in front of would make them log in\nagain to confirm that they are safe.",
+        "operationId": "revoke_my_other_sessions_api_me_sessions_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeAllOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke My Other Sessions"
+      },
+      "get": {
+        "description": "Every device currently signed in as this account.\n\n``effective_policy`` may differ from ``policy``: an unverified\naddress is held at ``standard`` whatever the setting says, and the\nUI should say so rather than showing a choice that is not in force.",
+        "operationId": "list_my_sessions_api_me_sessions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List My Sessions"
+      }
+    },
+    "/api/me/sessions/{session_id}": {
+      "delete": {
+        "description": "Sign one device out. Idempotent.\n\nAnswers 404 for a session that is not this account's, so the\nendpoint says nothing about sessions belonging to anyone else.",
+        "operationId": "revoke_my_session_api_me_sessions__session_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke My Session"
       }
     },
     "/api/me/sponsorships": {
@@ -55979,7 +56268,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionOut"
+                  "$ref": "#/components/schemas/bvphoenix__api__upload_sessions__SessionOut"
                 }
               }
             },
@@ -56068,7 +56357,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionOut"
+                  "$ref": "#/components/schemas/bvphoenix__api__upload_sessions__SessionOut"
                 }
               }
             },

@@ -15,6 +15,7 @@ from bvphoenix.config import get_settings
 from bvphoenix.logging import install_phi_redaction
 from bvphoenix.middleware.client_origin import ClientOriginMiddleware
 from bvphoenix.middleware.problem_details import install_problem_details
+from bvphoenix.middleware.session_renewal import SessionRenewalMiddleware
 from bvphoenix.services.rate_limit import limiter
 from bvphoenix.startup_checks import run_startup_checks
 
@@ -344,6 +345,11 @@ app.add_middleware(
     production=_is_production,
     hsts_max_age=settings.hsts_max_age,
 )
+
+# Writes the cookie a slid session re-issued (ADR 0022). Outside every
+# middleware that builds a response, so the renewal lands on whatever
+# response the request ended with. See ``middleware/session_renewal.py``.
+app.add_middleware(SessionRenewalMiddleware)
 
 # Added last, so it runs first: every middleware and route after it reads
 # the client's origin, and the rate limiter above is one of them. See

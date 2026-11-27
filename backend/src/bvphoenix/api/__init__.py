@@ -48,6 +48,7 @@ from bvphoenix.api import llm_stream as llm_stream_routes
 from bvphoenix.api import markers as markers_routes
 from bvphoenix.api import me as me_routes
 from bvphoenix.api import me_ai_models as me_ai_models_routes
+from bvphoenix.api import me_sessions as me_sessions_routes
 from bvphoenix.api import measurements as measurements_routes
 from bvphoenix.api import mfa as mfa_routes
 from bvphoenix.api import notifications as notifications_routes
@@ -106,6 +107,7 @@ api_router.include_router(notifications_routes.router)
 api_router.include_router(care_phases_routes.router)
 api_router.include_router(calendar_routes.router)
 api_router.include_router(me_routes.router)
+api_router.include_router(me_sessions_routes.router)
 api_router.include_router(me_ai_models_routes.router)
 api_router.include_router(consultations_compat_routes.router)
 api_router.include_router(report_contents_routes.router)

@@ -497,7 +497,9 @@
     "sponsorshipsLabel": "Sponsorizzazioni AI",
     "sponsorshipsDescription": "Autorizzi un altro utente (es. medico per consulto) a consumare i tuoi crediti, con un massimale che decidi tu. Revocabile.",
     "calendarLabel": "Calendario",
-    "calendarDescription": "Sottoscrizioni iCal dei calendari pazienti e integrazione (futuro) con Google Calendar. Da qui copi gli URL ICS pubblici e gestisci i provider esterni."
+    "calendarDescription": "Sottoscrizioni iCal dei calendari pazienti e integrazione (futuro) con Google Calendar. Da qui copi gli URL ICS pubblici e gestisci i provider esterni.",
+    "sessionsLabel": "Restare connessi",
+    "sessionsDescription": "Scegli quanto dura l’accesso e disconnetti un dispositivo che non hai più."
   },
   "common": {
     "loading": "Caricamento…",
@@ -3711,6 +3713,47 @@
     "body": "Il fascicolo non è stato caricato perché il dispositivo è offline. È tutto lì, serve solo una connessione per raggiungerlo.",
     "why": "Sul dispositivo non viene tenuto nulla di clinico, di proposito: un telefono perso o condiviso non deve portarsi dietro una copia del fascicolo di qualcuno.",
     "retry": "Riprova"
+  },
+  "sessionsSettings": {
+    "title": "Restare connessi",
+    "intro": "Quanto a lungo questo account resta connesso, e su quali dispositivi. Le due cose vanno insieme: un accesso che dura è sicuro perché da qui puoi chiuderlo.",
+    "loading": "Carico…",
+    "policyHeading": "Quanto dura un accesso",
+    "policyLegend": "Vale per gli accessi da adesso in poi",
+    "policy": {
+      "standard": {
+        "label": "Richiedi la password dopo 12 ore",
+        "hint": "L’opzione più corta. Adatta a un computer condiviso o in prestito."
+      },
+      "extended": {
+        "label": "Resta connesso per un mese",
+        "hint": "Il mese riparte ogni volta che usi l’app, quindi in pratica resti connesso. Consigliata sul tuo telefono."
+      },
+      "persistent": {
+        "label": "Resta connesso",
+        "hint": "Non scade da solo. Se perdi il dispositivo niente lo disconnette finché non vieni qui a farlo: usala su un telefono solo tuo, e tienilo bloccato."
+      }
+    },
+    "clampedEmailNotVerified": "Il tuo indirizzo non è ancora confermato, quindi gli accessi restano di 12 ore qualunque cosa scegli qui. Conferma l’indirizzo e la scelta diventa effettiva da sola.",
+    "setByAdmin": "Questa impostazione è stata scelta da un amministratore, non da te. Puoi cambiarla qui.",
+    "devicesHeading": "Dispositivi connessi",
+    "unknownDevice": "Dispositivo non riconosciuto",
+    "currentBadge": "questo",
+    "lastSeen": "Usato {when}",
+    "lapses": "si disconnette da solo {when}",
+    "doesNotLapse": "non si disconnette da solo",
+    "signOutDevice": "Disconnetti",
+    "signOutHere": "Disconnetti qui",
+    "signOutOthers": "Disconnetti {count, plural, one {l’altro dispositivo} other {gli altri # dispositivi}}",
+    "signOutOthersHint": "Lascia connesso questo dispositivo. Usalo se hai perso un telefono, o dopo aver accorciato l’impostazione qui sopra.",
+    "errorLoad": "Non è stato possibile caricare l’elenco dei dispositivi.",
+    "errorSave": "Non è stato possibile salvare l’impostazione.",
+    "errorRevoke": "Non è stato possibile disconnettere quel dispositivo.",
+    "passwordPrompt": "Per far durare di più gli accessi conferma la tua password. Chi avesse rubato questa sessione non la conosce.",
+    "passwordConfirm": "Conferma",
+    "passwordCancel": "Annulla",
+    "errorWrongPassword": "La password non è corretta.",
+    "errorLocked": "Troppi tentativi con la password sbagliata. Riprova tra 15 minuti."
   },
   "verifyEmail": {
     "loading": "Caricamento…",

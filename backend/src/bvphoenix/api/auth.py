@@ -33,7 +33,7 @@ from bvphoenix.auth import (
     issue_access_token,
     require_user,
 )
-from bvphoenix.auth.deps import clear_session_cookie, set_session_cookie
+from bvphoenix.auth.deps import clear_session_cookie, open_browser_session, set_session_cookie
 from bvphoenix.auth.password_login import authenticate_password, complete_login
 from bvphoenix.auth.tokens import decode_token
 from bvphoenix.config import Settings, get_settings
@@ -447,8 +447,13 @@ async def login(
             "invitation reconciliation failed for subject %s; login proceeds",
             user.subject_id,
         )
-    token = issue_access_token(subject_id=user.subject_id, email=user.email, is_admin=user.is_admin)
-    _set_session_cookie(response, request, token, max_age=settings.jwt_expires_seconds)
+    # A login is now a row somebody can see and revoke, and its length
+    # is the account holder's choice. ``open_browser_session`` is the
+    # only place that knows how one begins.
+    token, _ttl = await open_browser_session(
+        db, user=user, request=request, response=response, mfa_satisfied=False
+    )
+    await db.commit()
     return TokenOut(access_token=token)
 
 
@@ -503,8 +508,13 @@ async def verify_email(
     await _attach_pending_invitations(db, user=user, audit=audit)
     await db.commit()
 
-    token = issue_access_token(subject_id=user.subject_id, email=user.email, is_admin=user.is_admin)
-    _set_session_cookie(response, request, token, max_age=settings.jwt_expires_seconds)
+    # A login is now a row somebody can see and revoke, and its length
+    # is the account holder's choice. ``open_browser_session`` is the
+    # only place that knows how one begins.
+    token, _ttl = await open_browser_session(
+        db, user=user, request=request, response=response, mfa_satisfied=False
+    )
+    await db.commit()
     return VerifyEmailOut(status="verified", access_token=token)
 
 
@@ -542,24 +552,37 @@ async def resend_verification(
 async def logout(
     request: Request,
     response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(require_user)],
     audit: AuditDep,
 ) -> None:
-    """Server-side cookie clear + audit. JWTs are stateless in this
-    fallback path, so the token itself remains cryptographically valid
-    until it expires; logout drops the HttpOnly cookie so the browser
-    cannot replay it on the next request.
+    """End the login, then drop the cookie.
 
-    Non-browser callers that authenticated via the legacy ``Authorization:
-    Bearer`` header should additionally discard their copy of the token —
-    we cannot reach across the wire to invalidate it.
+    Dropping the cookie used to be all logout did, which meant the token
+    stayed cryptographically valid until it expired and anyone holding a
+    copy could keep using it. That was survivable while every token died
+    within twelve hours. It is not survivable for a session the account
+    holder chose to keep, so logout now revokes the session row: every
+    token minted for this login stops working on the next request,
+    wherever it is held.
+
+    A caller whose token predates sessions carries no ``sid``; there is
+    nothing to revoke and the cookie clear is still the whole of what
+    logout can do for them. That grace ends with those tokens.
     """
+    sid = getattr(request.state, "session_id", None)
+    if sid is not None:
+        from bvphoenix.services.sessions import revoke_session
+
+        await revoke_session(db, session_id=sid, user_subject_id=user.subject_id, reason="logout")
+        await db.commit()
     _clear_session_cookie(response, request)
     await audit.log(
         action="logout",
         actor_subject_id=user.subject_id,
         resource_kind="user",
         resource_id=user.subject_id,
+        metadata={"session_revoked": sid is not None},
     )
 
 
@@ -715,6 +738,15 @@ async def reset_password(
         )
 
     user.password_hash = hash_password(body.new_password)
+    # Every live login of this account ends here. Somebody resetting a
+    # password is telling us they may have lost control of the account;
+    # leaving an attacker's session running through the recovery was
+    # survivable while sessions died within twelve hours, and is not
+    # once a session can be set to outlast that by design.
+    from bvphoenix.services.sessions import revoke_all_sessions
+
+    closed = await revoke_all_sessions(db, user_subject_id=user.subject_id, reason="password_reset")
+    logger.info("password reset closed %d session(s) for %s", closed, user.subject_id)
     row.used_at = now
 
     # Defence in depth: invalidate every other outstanding reset token

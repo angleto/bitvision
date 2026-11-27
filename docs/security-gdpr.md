@@ -223,17 +223,19 @@ Before every release, verify:
       passes — exhaustive proof that erasure strips clinical content
       from `entity_objects` while preserving cross-patient dedup.
 
-## 9. Device-side storage in the installed app
+## 9. Stores outside the clinical tables
 
 The frontend is installable as a Progressive Web App
 (`frontend/src/app/manifest.ts`), which means it registers a service
 worker (`frontend/public/sw.js`), and a service-worker cache is a store
-of whatever passes through it. It is enumerated here because a store of
-personal data has to be named even when the answer is "it holds none".
+of whatever passes through it. Signing in now also leaves a row per
+device. Both are enumerated here because a store of personal data has to
+be named even when the answer is "it holds almost none".
 
 | What | Where | Contents | Retention bound | Erasure path |
 |---|---|---|---|---|
 | Application-shell cache | The viewer's browser, origin-scoped | The content-hashed JS/CSS bundle, the installed-app icons, and the static `/offline` page. **No personal data by construction.** | Until sign-out, or until the browser evicts it | Signing out (`clearServiceWorkerCaches`, called from `lib/auth-context`), clearing site data, or uninstalling the app |
+| Signed-in devices (`user_sessions`) | The platform database | One row per login: timestamps, the policy chosen, whether the second factor was shown, and a truncated user-agent string. **No IP address** — an IP is a location trail with its own retention question, and it is not needed to answer "which of these is the device I lost". | The row's own `hard_expires_at`, at most 400 days from the login, and shorter for every policy but `persistent`. Chosen with the feature (ADR 0022) | Signing out that device from `/settings/sessions`, signing out everywhere, a password reset, or account erasure — `services/erasure` revokes every session explicitly, because anonymising the user row does not cascade |
 
 The exclusions are enforced in the worker rather than assumed:
 `/api/**`, `/shared/**`, `/viewer/**` and `/_next/image` are passed

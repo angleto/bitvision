@@ -257,6 +257,17 @@ async def execute_erasure(
         # Keep is_admin=False to be safe even though it should already be.
         user.is_admin = False
 
+        # Clearing the password closes the two paths that *begin* a
+        # session; it does nothing to the ones already open, because
+        # ``auth.deps`` never reads ``password_hash``. The row is
+        # anonymised rather than deleted, so no FK cascade reaches
+        # ``user_sessions`` either. Somebody erased while signed in
+        # would have kept full access — for twelve hours before this
+        # release, and for as long as their chosen policy after it.
+        from bvphoenix.services.sessions import revoke_all_sessions
+
+        await revoke_all_sessions(db, user_subject_id=subject_id, reason="erasure")
+
         # Redact the subject display_name.
         await db.execute(
             update(Subject).where(Subject.id == subject_id).values(display_name="Erased User")

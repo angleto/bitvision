@@ -107,6 +107,38 @@ async def authenticate_password(
     return user
 
 
+async def confirm_password(user: User, *, request: Request, password: str | None, audit) -> bool:
+    """Re-check the password of somebody already signed in.
+
+    For the actions a stolen cookie must not be able to take on its own,
+    such as making the session last longer. Whoever holds the cookie can
+    call such a route as often as they like, so a bare
+    ``verify_password`` there is an unlimited password oracle for exactly
+    the attacker the check exists to stop. This applies the login's
+    lockout and failure record instead: the same secret, the same
+    counter, so guessing it here and guessing it at ``/auth/login`` add
+    up.
+
+    Returns whether the password was right. Raises 423 while the origin
+    (or the account) is locked out, whatever the password, so the
+    lockout cannot be used to test a guess either.
+    """
+    email = user.email.strip().lower()
+    origin = client_ip(request)
+    if await is_locked_out(email, origin):
+        raise problem(
+            status.HTTP_423_LOCKED,
+            "login_locked",
+            "too many failed sign-in attempts; try again later",
+            headers={"Retry-After": str(LOGIN_LOCKOUT_SECONDS)},
+        )
+    if not password or not user.password_hash or not verify_password(password, user.password_hash):
+        await record_failure(user, email=email, origin=origin, audit=audit)
+        return False
+    await clear_login_failures(email, origin)
+    return True
+
+
 async def record_failure(user: User | None, *, email: str, origin: str, audit) -> None:
     """Count and audit one failed attempt: a wrong password, or a wrong
     second factor after a right one."""

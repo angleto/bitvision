@@ -39,11 +39,12 @@ from bvphoenix.auth import (
     require_user,
     verify_password,
 )
-from bvphoenix.auth.deps import set_session_cookie
+from bvphoenix.auth.deps import open_browser_session, set_session_cookie
 from bvphoenix.auth.tokens import decode_token, issue_access_token
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import Document, Grant, ImagingStudy, Patient, ShareLink, User
 from bvphoenix.db.models.email_delivery import EmailDelivery
+from bvphoenix.db.models.revoked_tokens import RevokedToken
 from bvphoenix.db.models.sharing import PUBLIC_SUBJECT_ID, SHARE_LINK_MODES
 from bvphoenix.db.session import get_db
 from bvphoenix.middleware.audit_dependency import AuditDep
@@ -1833,12 +1834,14 @@ async def claim_share_link(
             outcome.pending_verification.message,
         )
 
-    settings = get_settings()
-    access_token = issue_access_token(
-        subject_id=user.subject_id,
-        email=user.email,
-        is_admin=False,
+    # The claim creates a real account, so it opens a real session. Its
+    # policy is clamped to ``standard`` for as long as the address is
+    # unverified — the claim path does not check verification the way
+    # login does, and that bypass must not become permanent.
+    access_token, claim_ttl = await open_browser_session(
+        db, user=user, request=request, response=response, mfa_satisfied=False
     )
+    await db.commit()
 
     await audit.log(
         action="share_link_claimed",
@@ -1852,17 +1855,14 @@ async def claim_share_link(
         },
     )
 
-    # Same browser-session handoff as password login: the freshly
-    # created account is logged in via the HttpOnly cookie so the
-    # destination page authenticates without the (now no-op) localStorage
-    # bearer token.
-    set_session_cookie(response, request, access_token, max_age=settings.jwt_expires_seconds)
-
+    # The cookie was already set by ``open_browser_session`` above; what
+    # is reported here is the life of the token in this response, which
+    # is the session's, not a fixed constant.
     return ClaimShareLinkOut(
         subject_id=str(user.subject_id),
         email=user.email,
         access_token=access_token,
-        expires_in=settings.jwt_expires_seconds,
+        expires_in=claim_ttl,
     )
 
 
@@ -2039,16 +2039,15 @@ async def claim_current_share_session(
         resource_id=link.id,
         metadata={"grant_id": str(grant.id), "share_token": link.token, "via": "session"},
     )
-    settings = get_settings()
-    access_token = issue_access_token(
-        subject_id=new_user.subject_id, email=new_user.email, is_admin=False
+    access_token, claim_ttl = await open_browser_session(
+        db, user=new_user, request=request, response=response, mfa_satisfied=False
     )
-    set_session_cookie(response, request, access_token, max_age=settings.jwt_expires_seconds)
+    await db.commit()
     return ClaimShareLinkOut(
         subject_id=str(new_user.subject_id),
         email=new_user.email,
         access_token=access_token,
-        expires_in=settings.jwt_expires_seconds,
+        expires_in=claim_ttl,
     )
 
 
@@ -3090,25 +3089,65 @@ async def _load_valid_link(db: AsyncSession, token: str) -> tuple[ShareLink, Gra
     return link, grant
 
 
-def _require_session_token(link: ShareLink, authorization: str | None) -> None:
-    """If the link is password-protected, require a verified session JWT.
+async def _require_session_token(
+    db: AsyncSession, link: ShareLink, authorization: str | None
+) -> None:
+    """If the link is password-protected, require a session that passed
+    the password gate **on this link**.
 
-    Passwordless links are downloadable without any extra session — anyone
-    who holds the URL already has what the link gates. For protected
-    links we insist on a valid JWT in the ``Authorization`` header; it
-    is either the short-lived token returned by ``POST .../verify``
-    (whose ``sub`` is the public subject) or a normal user JWT from a
-    separately authenticated session. Either one proves the caller has
-    passed a server-side credential check, so the password gate is
-    honored across the session.
+    Passwordless links are downloadable without any extra session: anyone
+    who holds the URL already has what the link gates.
+
+    For a protected link this used to accept any signature-valid JWT,
+    which meant the password protected nothing on this route. Any account
+    on the platform could satisfy it with its own ordinary session token,
+    and so could a token that had already been revoked, because the check
+    was ``decode_token(token) is None`` and nothing else. The password
+    exists precisely so that holding the URL is not enough; the check has
+    to say something about *this* link.
+
+    A caller now passes in one of two ways, and both are proofs about
+    this link rather than about being logged in somewhere:
+
+    * the token minted by ``POST /api/shared/{token}/verify``, which
+      carries ``share_link_id`` equal to this link — that endpoint is
+      where the password was actually checked;
+    * a real user session whose account already holds the grant behind
+      the link, i.e. somebody who does not need the password because the
+      record was shared with their account.
+
+    Revoked tokens are refused on both paths (ADR 0016), which the old
+    check skipped entirely.
     """
     if link.password_hash is None:
         return
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="session required")
     token = authorization.split(" ", 1)[1].strip()
-    if decode_token(token) is None:
+    payload = decode_token(token)
+    if payload is None:
         raise HTTPException(status_code=401, detail="invalid session")
+
+    if payload.jti is not None:
+        revoked = (
+            await db.execute(select(RevokedToken.jti).where(RevokedToken.jti == payload.jti))
+        ).first()
+        if revoked is not None:
+            raise HTTPException(status_code=401, detail="invalid session")
+
+    if payload.share_link_id == link.id:
+        return
+
+    grant = (await db.execute(select(Grant).where(Grant.id == link.grant_id))).scalar_one_or_none()
+    if (
+        grant is not None
+        and grant.revoked_at is None
+        and payload.subject_id != PUBLIC_SUBJECT_ID
+        and grant.grantee_subject_id == payload.subject_id
+    ):
+        return
+
+    raise HTTPException(status_code=401, detail="invalid session")
 
 
 def _safe_filename(name: str, fallback: str) -> str:
@@ -3166,7 +3205,7 @@ async def download_shared_document(
       cannot pin our outbound S3 bandwidth.
     """
     link, grant = await _load_valid_link(db, token)
-    _require_session_token(link, authorization)
+    await _require_session_token(db, link, authorization)
     if SHARED_DOWNLOAD not in grant.permissions:
         raise HTTPException(status_code=403, detail="download not permitted")
 

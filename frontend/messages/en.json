@@ -497,7 +497,9 @@
     "sponsorshipsLabel": "AI sponsorships",
     "sponsorshipsDescription": "Authorise another user (e.g. a clinician for a consult) to spend your credits, up to a cap you set. Revocable.",
     "calendarLabel": "Calendar",
-    "calendarDescription": "iCal subscriptions for patient calendars and (upcoming) Google Calendar integration. Copy public ICS URLs and manage external providers from here."
+    "calendarDescription": "iCal subscriptions for patient calendars and (upcoming) Google Calendar integration. Copy public ICS URLs and manage external providers from here.",
+    "sessionsLabel": "Stay signed in",
+    "sessionsDescription": "Choose how long a login lasts, and sign out a device you no longer have."
   },
   "common": {
     "loading": "Loading…",
@@ -3711,6 +3713,47 @@
     "body": "The health record could not be loaded because the device is offline. Everything is still there; it just needs a connection to reach it.",
     "why": "Nothing clinical is kept on the device on purpose: a phone that is lost or shared should not carry a copy of anyone’s record.",
     "retry": "Try again"
+  },
+  "sessionsSettings": {
+    "title": "Stay signed in",
+    "intro": "How long this account stays signed in, and on which devices. The two go together: a login that lasts is safe because you can end it here.",
+    "loading": "Loading…",
+    "policyHeading": "How long a login lasts",
+    "policyLegend": "Applies to logins from now on",
+    "policy": {
+      "standard": {
+        "label": "Ask again after 12 hours",
+        "hint": "The shortest option. Suited to a shared or borrowed computer."
+      },
+      "extended": {
+        "label": "Stay signed in for a month",
+        "hint": "The month restarts every time you use the app, so in practice you stay signed in. Recommended for your own phone."
+      },
+      "persistent": {
+        "label": "Stay signed in",
+        "hint": "Does not expire on its own. If you lose the device, nothing signs it out until you come here and do it — so use this on a phone that is yours alone, and keep it locked."
+      }
+    },
+    "clampedEmailNotVerified": "Your address has not been confirmed yet, so logins are kept to 12 hours whatever you choose here. Confirm the address and your choice takes effect on its own.",
+    "setByAdmin": "This setting was chosen by an administrator, not by you. You can change it here.",
+    "devicesHeading": "Signed-in devices",
+    "unknownDevice": "Unrecognised device",
+    "currentBadge": "this one",
+    "lastSeen": "Last used {when}",
+    "lapses": "signs out on its own {when}",
+    "doesNotLapse": "does not sign out on its own",
+    "signOutDevice": "Sign out",
+    "signOutHere": "Sign out here",
+    "signOutOthers": "Sign out the other {count, plural, one {device} other {# devices}}",
+    "signOutOthersHint": "Leaves this device signed in. Use it if you have lost a phone, or after shortening the setting above.",
+    "errorLoad": "The list of devices could not be loaded.",
+    "errorSave": "The setting could not be saved.",
+    "errorRevoke": "That device could not be signed out.",
+    "passwordPrompt": "To make logins last longer, confirm your password. Somebody who stole this session does not know it.",
+    "passwordConfirm": "Confirm",
+    "passwordCancel": "Cancel",
+    "errorWrongPassword": "That password is not correct.",
+    "errorLocked": "Too many attempts with a wrong password. Try again in 15 minutes."
   },
   "verifyEmail": {
     "loading": "Loading…",

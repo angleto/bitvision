@@ -1304,6 +1304,53 @@ export interface NotifyShareLinkResult {
   error_code?: string | null;
 }
 
+/** One signed-in device, as shown on /settings/sessions. */
+export interface UserSession {
+  id: string;
+  policy: SessionPolicy;
+  created_at: string;
+  last_seen_at: string;
+  /** When this login lapses from disuse. `null` for a persistent
+   *  session, which does not. */
+  expires_at: string | null;
+  hard_expires_at: string;
+  user_agent: string | null;
+  mfa_satisfied: boolean;
+  /** The device making the current request. Never offered for revoke as
+   *  the primary action, so nobody signs themselves out by accident. */
+  current: boolean;
+  /** An administrator, not the account holder, chose the policy. */
+  policy_set_by_admin: boolean;
+}
+
+/** How long a login lasts. `persistent` does not lapse from disuse; it
+ *  still carries a hard ceiling, because a session with no deadline at
+ *  all is not something the platform will store. */
+export type SessionPolicy = "standard" | "extended" | "persistent";
+
+export interface SessionListResult {
+  sessions: UserSession[];
+  policy: SessionPolicy;
+  /** What is actually in force. Differs from `policy` when the platform
+   *  clamps it — an unverified address is held at `standard`. */
+  effective_policy: SessionPolicy;
+  clamped_reason: string | null;
+}
+
+export const sessionsApi = {
+  list: () => request<SessionListResult>("/api/me/sessions"),
+  /** Lengthening the policy costs the password (the backend answers
+   * ``password_required`` without it); shortening does not. */
+  setPolicy: (policy: SessionPolicy, currentPassword?: string) =>
+    request<SessionListResult>("/api/me/session-policy", {
+      method: "PUT",
+      json: currentPassword ? { policy, current_password: currentPassword } : { policy },
+    }),
+  revoke: (sessionId: string) =>
+    request<void>(`/api/me/sessions/${sessionId}`, { method: "DELETE" }),
+  revokeOthers: () => request<{ revoked: number }>("/api/me/sessions", { method: "DELETE" }),
+};
+
 export interface Patient {
   id: string;
   display_name: string;

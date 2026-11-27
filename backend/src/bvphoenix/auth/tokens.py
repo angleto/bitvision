@@ -103,6 +103,14 @@ class TokenPayload:
     # claim — those still verify cryptographically but cannot be
     # revoked individually.
     jti: uuid.UUID | None = None
+    # ``user_sessions.id``: the login this token belongs to, stable
+    # across every token minted for it, which is what makes a device
+    # revocable from the settings UI. Distinct from ``jti`` on purpose —
+    # ``jti`` names one token and rotates, ``sid`` names the session and
+    # does not. ``None`` for a token minted before sessions existed, for
+    # a share recipient, and for an agent token; the session gate treats
+    # those separately rather than failing them.
+    sid: uuid.UUID | None = None
 
 
 @lru_cache(maxsize=4)
@@ -165,17 +173,56 @@ def issue_access_token(
     is_admin: bool,
     grant_id: uuid.UUID | None = None,
     share_link_id: uuid.UUID | None = None,
+    ttl_seconds: int | None = None,
+    session_id: uuid.UUID | None = None,
 ) -> str:
+    """Mint a browser-session JWT.
+
+    ``ttl_seconds`` defaults to ``jwt_expires_seconds``. It exists
+    because the caller, not this function, knows how long the session it
+    is minting should live: a share recipient gets an hour, a signed-in
+    person gets whatever their session policy says. Before it existed,
+    ``POST /api/shared/{token}/verify`` advertised ``expires_in = 3600``
+    and set a one-hour cookie while the token in the same response body
+    was valid for twelve hours — the recipient was told one thing and
+    handed another.
+
+    ``session_id`` becomes the ``sid`` claim, naming the row in
+    ``user_sessions`` that can revoke this token and every successor
+    minted for the same session. It is deliberately not the ``jti``:
+    ``jti`` identifies one token and is what ``revoked_tokens`` keys on
+    (ADR 0016), so re-minting within a session must change it, while the
+    thing the user sees in their device list must not.
+
+    A token that carries a grant, a share link, or the public subject is
+    a bearer credential for somebody else's record rather than a login,
+    and is clamped to the default lifetime whatever the caller asks for.
+    The guard lives here rather than in the five call sites because
+    getting it wrong at any one of them is silent.
+    """
+    from bvphoenix.db.models.sharing import PUBLIC_SUBJECT_ID
+
     s = get_settings()
+    ttl = s.jwt_expires_seconds if ttl_seconds is None else int(ttl_seconds)
+    is_bearer_for_shared_record = (
+        grant_id is not None or share_link_id is not None or subject_id == PUBLIC_SUBJECT_ID
+    )
+    if is_bearer_for_shared_record:
+        ttl = min(ttl, s.jwt_expires_seconds)
+    if ttl <= 0:
+        raise ValueError("ttl_seconds must be positive")
+
     now = datetime.now(UTC)
     payload: dict = {
-        **_base_claims(now, s.jwt_expires_seconds),
+        **_base_claims(now, ttl),
         "sub": str(subject_id),
         "email": email,
         "is_admin": is_admin,
         "typ": "user",
         "jti": str(uuid.uuid4()),
     }
+    if session_id is not None:
+        payload["sid"] = str(session_id)
     if grant_id is not None:
         payload["grant_id"] = str(grant_id)
     if share_link_id is not None:
@@ -268,6 +315,8 @@ def decode_token(token: str) -> TokenPayload | None:
         grant_id = uuid.UUID(grant_raw) if grant_raw else None
         share_link_raw = data.get("share_link_id")
         share_link_id = uuid.UUID(share_link_raw) if share_link_raw else None
+        sid_raw = data.get("sid")
+        sid = uuid.UUID(sid_raw) if sid_raw else None
         return TokenPayload(
             subject_id=uuid.UUID(data["sub"]),
             email=data["email"],
@@ -277,6 +326,7 @@ def decode_token(token: str) -> TokenPayload | None:
             share_link_id=share_link_id,
             typ="user",
             jti=jti,
+            sid=sid,
         )
     except (KeyError, ValueError):
         return None

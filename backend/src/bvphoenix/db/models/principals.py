@@ -69,6 +69,17 @@ class User(TimestampMixin, Base):
     # external OIDC.
     password_hash: Mapped[str | None] = mapped_column(Text)
     is_admin: Mapped[bool] = mapped_column(nullable=False, server_default="false")
+
+    # How long this account's logins last. See
+    # ``db.models.user_sessions.SESSION_POLICIES`` for the values and
+    # ``services.sessions`` for the clamps applied on top of the choice.
+    session_policy: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default="extended"
+    )
+    # NULL means the account holder chose it themselves.
+    session_policy_set_by_admin_subject_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("subjects.id", ondelete="SET NULL")
+    )
     # Timestamp of the most recent successful email verification. NULL
     # means the user has never confirmed ownership of ``email``; login
     # can be gated on this via BVP_REQUIRE_EMAIL_VERIFICATION.

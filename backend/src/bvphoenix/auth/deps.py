@@ -22,6 +22,7 @@ to ``optional_user`` and only require auth where it's strictly needed.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated
@@ -31,7 +32,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bvphoenix.auth.tokens import decode_token, hash_agent_token
+from bvphoenix.auth.tokens import decode_token, hash_agent_token, issue_access_token
+from bvphoenix.config import get_settings
 from bvphoenix.db.models import (
     AgentAssistant,
     AgentAssistantPatient,
@@ -43,6 +45,8 @@ from bvphoenix.db.models import (
 from bvphoenix.db.session import get_db, set_current_subject
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+logger = logging.getLogger(__name__)
 
 # Mirror of ``bvphoenix.api.auth.SESSION_COOKIE_NAME``. Duplicated as a
 # string literal to avoid a circular import (auth.py imports
@@ -70,6 +74,10 @@ def _creds_from_request(
         return creds
     cookie_token = request.cookies.get(_SESSION_COOKIE_NAME)
     if cookie_token:
+        # Remembered so a slid session renews the cookie, and only the
+        # cookie: a caller that sent its own bearer keeps its own copy
+        # and is never handed a credential it did not ask for.
+        request.state.credential_from_cookie = True
         return HTTPAuthorizationCredentials(scheme="Bearer", credentials=cookie_token)
     return None
 
@@ -90,27 +98,96 @@ def set_session_cookie(
     never drift. ``SameSite=Lax`` keeps OIDC's top-level redirect
     working while blocking cross-site POST attacks (the API rejects
     form-data on state-changing endpoints, closing the residual
-    top-level-POST window at the content-type layer). ``Secure`` is set
-    iff the request arrived over HTTPS, so ``http://localhost`` dev
-    stays usable while prod behind Traefik is always secure.
+    top-level-POST window at the content-type layer).
+
+    ``Secure`` is decided by the environment, not by the scheme of the
+    request. It used to be ``request.url.scheme == "https"``, and behind
+    the production proxy that is not a fact about the connection to the
+    user: uvicorn only rewrites the scheme from ``X-Forwarded-Proto``
+    when the socket peer is inside ``forwarded_allow_ips``, which
+    defaults to ``127.0.0.1``. Traefik reaches the pod from a pod
+    address, the backend is started with no ``--forwarded-allow-ips``
+    and no ``FORWARDED_ALLOW_IPS``, so the app sees ``http`` and the
+    session cookie of a TLS-only deployment shipped without ``Secure``.
+    Nothing in the code was wrong locally, which is exactly why it
+    survived: the flag was derived from a header the proxy was never
+    told to send.
+
+    So it is stated instead of inferred: secure everywhere except a
+    development environment, where ``http://localhost`` has to keep
+    working. A security attribute should not depend on whether a hop
+    happened to be trusted.
     """
+    settings = get_settings()
     response.set_cookie(
         key=_SESSION_COOKIE_NAME,
         value=token,
         max_age=max_age,
         httponly=True,
-        secure=request.url.scheme == "https",
+        secure=settings.env != "development",
         samesite="lax",
         path="/",
     )
 
 
+async def open_browser_session(
+    db,
+    *,
+    user,
+    request: Request,
+    response: Response,
+    mfa_satisfied: bool,
+) -> tuple[str, int]:
+    """Open a login and hand back its cookie. Returns ``(token, ttl)``.
+
+    The one place that knows how a browser session begins, so the five
+    flows that begin one — password login, MFA login, email
+    verification, and the two share-link claims — cannot drift on how
+    long it lasts or on whether the second factor was shown. Before
+    this existed each of them passed ``jwt_expires_seconds`` by hand and
+    ``issue_access_token`` ignored what they passed anyway.
+
+    The token's life is the shorter of the session's remaining time and
+    a fixed ceiling, so the credential is always briefer than the login
+    it belongs to: a stolen cookie dies on its own even when the session
+    is set never to expire, while its owner's is renewed as they use the
+    app.
+
+    Flushes; the caller commits.
+    """
+    from bvphoenix.services import sessions as sessions_svc
+
+    session = await sessions_svc.start_session(
+        db,
+        user=user,
+        settings=get_settings(),
+        user_agent=request.headers.get("user-agent"),
+        mfa_satisfied=mfa_satisfied,
+    )
+    ttl = sessions_svc.token_ttl_seconds(session)
+    token = issue_access_token(
+        subject_id=user.subject_id,
+        email=user.email,
+        is_admin=user.is_admin,
+        ttl_seconds=ttl,
+        session_id=session.id,
+    )
+    set_session_cookie(response, request, token, max_age=ttl)
+    return token, ttl
+
+
 def clear_session_cookie(response: Response, request: Request) -> None:
-    """Mirror of :func:`set_session_cookie` for logout."""
+    """Mirror of :func:`set_session_cookie` for logout.
+
+    The attributes have to match the ones the cookie was set with or the
+    browser keeps the original, so ``secure`` is decided the same way
+    here — see :func:`set_session_cookie` for why it is stated rather
+    than read off the request.
+    """
     response.delete_cookie(
         key=_SESSION_COOKIE_NAME,
         path="/",
-        secure=request.url.scheme == "https",
+        secure=get_settings().env != "development",
         samesite="lax",
     )
 
@@ -314,6 +391,58 @@ async def _resolve_credential(
         await db.execute(select(User).where(User.subject_id == payload.subject_id))
     ).scalar_one_or_none()
     if user is not None:
+        # The login this token belongs to has to still be usable. The
+        # check runs against the user row just read, not against
+        # anything stamped at login: an address verified since, an
+        # account promoted since, a device revoked from the settings
+        # page five seconds ago. That is what lets a session outlive a
+        # day without becoming ambient authority.
+        #
+        # A token with no ``sid`` predates sessions. It is allowed to
+        # live out its own ``exp`` rather than logging everyone out at
+        # deploy time; the grace ends when those tokens do. Making
+        # ``sid`` mandatory is a later, separate change (ADR 0022).
+        if payload.sid is not None:
+            from bvphoenix.config import get_settings as _settings_for_session
+            from bvphoenix.services import sessions as sessions_svc
+
+            outcome = await sessions_svc.check_session(
+                db, session_id=payload.sid, user=user, settings=_settings_for_session()
+            )
+            if not outcome.ok:
+                logger.info(
+                    "session %s refused for subject %s: %s",
+                    payload.sid,
+                    user.subject_id,
+                    outcome.reason,
+                )
+                return None
+            if outcome.session is not None:
+                # Published so a handler can act on *this* login —
+                # logout revokes it, and the settings page marks it as
+                # the current device so somebody cannot lock themselves
+                # out by revoking the session they are looking at.
+                request.state.session_id = outcome.session.id
+                slid = await sessions_svc.touch_session(outcome.session)
+                if slid and getattr(request.state, "credential_from_cookie", False):
+                    # The deadline moved, so the cookie has to move with
+                    # it (ADR 0022 §4): same ``sid``, new ``jti``, a life
+                    # bounded by the slid deadline and the token ceiling.
+                    # Written onto the response by
+                    # ``middleware.session_renewal``, because a
+                    # dependency has no response of its own to set it on.
+                    ttl = sessions_svc.renewed_token_ttl_seconds(outcome.session)
+                    request.state.renewed_session_cookie = (
+                        issue_access_token(
+                            subject_id=user.subject_id,
+                            email=user.email,
+                            is_admin=user.is_admin,
+                            ttl_seconds=ttl,
+                            session_id=outcome.session.id,
+                        ),
+                        ttl,
+                    )
+
         # Bind the RLS principal so migration 0009's policies see the caller.
         await set_current_subject(db, str(user.subject_id))
         return user
