@@ -16,9 +16,10 @@ Pinned here:
 * the account's invitations are collected in the same act;
 * no credential issued before the proof survives it: sessions, AI
   assistants and their tokens, calendar feeds;
-* a first proof removes a second factor enrolled before it and records
-  the ToS and privacy acceptance again, attributed to itself; a reset of
-  a proved address keeps both;
+* a first proof records the ToS and privacy acceptance again,
+  attributed to itself; a reset of a proved address leaves it alone;
+* no proof removes a second factor, and a second factor is not skipped
+  by the link;
 * a link for an address changed since is still refused;
 * a claim of a share link takes no password, keeps the guest access
   until the mailbox is proved, and is completed by the proof, from the
@@ -358,15 +359,13 @@ async def test_no_credential_of_the_earlier_holder_survives_the_proof(
 
 
 @pytest.mark.asyncio
-async def test_the_first_proof_undoes_what_only_the_earlier_holder_set_up(
+async def test_the_first_proof_records_the_consent_as_its_own(
     db_session, world, verification_required
 ):
-    """A second factor enrolled before the address was ever proved is the
-    earlier holder's, and kept would lock the owner out with somebody
-    else's authenticator; the acceptance of ToS and privacy recorded at
-    the form was given by whoever filled it in. The first proof removes
-    the one and records the other again, attributed to itself."""
-    squat = await world.account(password=SQUATTER, mfa=True)
+    """The ToS and privacy acceptance recorded at the form was given by
+    whoever filled it in. The first proof closes those episodes and
+    records new ones, attributed to itself."""
+    squat = await world.account(password=SQUATTER)
     db_session.add_all(
         Consent(user_subject_id=squat.subject_id, kind=k, metadata_={"source": "registration"})
         for k in REQUIRED_CONSENT_KINDS
@@ -375,11 +374,7 @@ async def test_the_first_proof_undoes_what_only_the_earlier_holder_set_up(
     raw = await _link_for(db_session, squat)
     async with _browser(db_session) as c:
         r = await c.post("/api/auth/verify-email", json={"token": raw, "new_password": OWNER})
-        me = await c.get("/api/auth/me")
-    assert r.json()["status"] == "verified" and r.json()["access_token"], r.text
-    assert me.status_code == 200
-    after = await _fresh(db_session, User, User.subject_id == squat.subject_id)
-    assert after.mfa_enabled_at is None and after.mfa_secret is None
+    assert r.json()["status"] == "verified", r.text
     rows = (
         (
             await db_session.execute(
@@ -399,12 +394,59 @@ async def test_the_first_proof_undoes_what_only_the_earlier_holder_set_up(
 
 
 @pytest.mark.asyncio
-async def test_a_reset_keeps_the_second_factor_of_a_proved_address(
+@pytest.mark.parametrize("verified", [False, True], ids=["never_verified", "verified"])
+async def test_the_mailbox_alone_never_removes_a_second_factor(
+    db_session, world, verification_required, verified
+):
+    """An admin created by ``cli/admin.py create-user`` has no
+    ``email_verified_at``, and ``mfa-bootstrap`` enrols it like that. If
+    the first proof removed the factor, a reset from the mailbox, then a
+    login, would mail the enrolment link to that same mailbox: the whole
+    admin account for whoever holds the mailbox alone. So neither a
+    first proof nor a later one touches it, and the login still asks for
+    the code."""
+    user = await world.account(password=SQUATTER, verified=verified, mfa=True)
+    user.is_admin = True
+    raw = "reset-" + uuid.uuid4().hex
+    db_session.add(
+        PasswordResetToken(
+            user_subject_id=user.subject_id,
+            token_hash=hashlib.sha256(raw.encode()).hexdigest(),
+            expires_at=datetime.now(UTC) + timedelta(minutes=15),
+        )
+    )
+    await db_session.commit()
+    async with _browser(db_session) as c:
+        r = await c.post("/api/auth/reset-password", json={"token": raw, "new_password": OWNER})
+        login = await _login(c, user.email, OWNER)
+    assert r.status_code == 204, r.text
+    assert login.status_code == 401 and login.json()["detail"] == "mfa_required", login.text
+    after = await _fresh(db_session, User, User.subject_id == user.subject_id)
+    assert after.mfa_enabled_at is not None and after.mfa_secret is not None
+
+
+@pytest.mark.asyncio
+async def test_a_second_factor_is_not_skipped_by_the_verification_link(
     db_session, world, verification_required
 ):
-    """The mailbox alone must not remove a second factor the owner set
-    up, or a stolen mailbox would; nor withdraw their consents."""
-    user = await world.account(password=SQUATTER, verified=True, mfa=True)
+    user = await world.account(password=None, mfa=True)
+    raw = await _link_for(db_session, user)
+    async with _browser(db_session) as c:
+        r = await c.post("/api/auth/verify-email", json={"token": raw, "new_password": OWNER})
+        me = await c.get("/api/auth/me")
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "verified" and r.json()["access_token"] is None
+    assert "set-cookie" not in r.headers
+    assert me.status_code == 401
+    after = await _fresh(db_session, User, User.subject_id == user.subject_id)
+    assert after.mfa_enabled_at is not None
+
+
+@pytest.mark.asyncio
+async def test_a_reset_of_a_proved_address_leaves_the_consents_alone(
+    db_session, world, verification_required
+):
+    user = await world.account(password=SQUATTER, verified=True)
     raw = "reset-" + uuid.uuid4().hex
     db_session.add(
         PasswordResetToken(
@@ -417,8 +459,6 @@ async def test_a_reset_keeps_the_second_factor_of_a_proved_address(
     async with _browser(db_session) as c:
         r = await c.post("/api/auth/reset-password", json={"token": raw, "new_password": OWNER})
     assert r.status_code == 204, r.text
-    after = await _fresh(db_session, User, User.subject_id == user.subject_id)
-    assert after.mfa_enabled_at is not None and after.mfa_secret is not None
     assert (
         await db_session.execute(
             select(Consent.id).where(Consent.user_subject_id == user.subject_id)

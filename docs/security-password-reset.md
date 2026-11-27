@@ -47,10 +47,12 @@ is marked verified, every credential that acts as the account ends
 (sessions, AI assistants and their tokens, the calendar feeds it created;
 the owner reconnects their assistants after a reset), every other reset,
 verification and MFA-enrolment link is spent, and the invitations and
-pending share-link claims waiting on the mailbox are collected. A reset
-of an address already proved keeps the second factor and the consents:
-the mailbox alone must not remove a second factor, or a stolen mailbox
-would. Until 2026-11-27 a reset left the address
+pending share-link claims waiting on the mailbox are collected. No reset
+removes the second factor, on an address proved or not (an admin made by
+`cli/admin.py create-user` is unverified with MFA enrolled): the mailbox
+alone must not remove one, or a stolen mailbox would. A reset of an
+address already proved leaves the consents alone; the first proof of an
+address records them again, attributed to itself. Until 2026-11-27 a reset left the address
 unverified, so an owner who took back an account somebody had registered
 with their address stayed locked out of what was shared with them.
 

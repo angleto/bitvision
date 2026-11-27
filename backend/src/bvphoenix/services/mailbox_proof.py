@@ -29,17 +29,24 @@ Every proof:
   collected (``services.invitations``), in the same transaction.
 
 The first proof of an address (the account was never verified) also
-undoes what only the account's earlier holder could have set up, since
-nothing set up before the mailbox spoke can be the owner's:
+withdraws the ToS and privacy acceptance recorded before it and records
+it again, attributed to this proof: the consent ledger must not credit
+the owner with an acceptance given by whoever filled in the form. A reset
+of an address already proved leaves the consents alone, so a withdrawal
+is never re-granted by it.
 
-* a second factor enrolled then is removed, or it would lock the owner
-  out with somebody else's authenticator;
-* the ToS and privacy acceptance recorded at the form is withdrawn and
-  recorded again, attributed to this proof: the consent ledger must not
-  credit the owner with an acceptance given by somebody else.
-
-A reset of an address already proved keeps the second factor (a mailbox
-alone must not remove it, or a stolen mailbox would) and the consents.
+No proof touches the second factor, the first one included. A mailbox
+alone must not remove one, or a stolen mailbox would. "Never verified"
+does not mean "set up by a squatter": ``cli/admin.py create-user`` makes
+admins without ``email_verified_at`` and ``mfa-bootstrap`` enrols them in
+that state, and with verification off (the default) every ordinary
+account is unverified too. Removing the factor on a first proof was
+tried in b75d184 and handed such an admin to whoever held the mailbox:
+reset, log in, receive the enrolment link at the same mailbox, enrol an
+authenticator of one's own. The case it was for (somebody squatted an
+address before 0053, with verification off, and enrolled a factor on
+it) is recovered by a person who checks the owner's identity and
+removes the factor, not by the mailbox.
 
 Not covered, and bounded: a JWT with no ``sid`` predates sessions and
 cannot be revoked by row; it lives out its own ``exp`` (the ADR 0022 grace
@@ -151,9 +158,6 @@ async def set_password_from_mailbox(
     await end_every_credential(db, user=user, reason=reason)
     if first_proof:
         user.email_verified_at = datetime.now(UTC)
-        user.mfa_secret = None
-        user.mfa_enabled_at = None
-        user.backup_codes_hash = None
         await _reattribute_required_consents(db, user=user, source=reason)
     await db.flush()
     return await reconcile_invitations_for_user(db, user=user)

@@ -56,11 +56,15 @@ clicking. That is a pre-account hijack, and it is what this flow closes.
    and agent tokens, the calendar feeds it created), spends every other
    reset, verification and MFA-enrolment link, and collects the
    invitations and pending share-link claims waiting on the mailbox.
-   Because this is the first proof of the address, it also removes a
-   second factor enrolled before it and records the ToS and privacy
-   acceptance, withdrawing any recorded at the form: nothing set up
-   before the mailbox spoke is the owner's. Registration and the claim
-   record no consent themselves. A JWT without `sid` (ADR 0022 grace)
+   Because this is the first proof of the address, it also records the
+   ToS and privacy acceptance, withdrawing any recorded at the form,
+   which was given by whoever filled it in. Registration and the claim
+   record no consent themselves. No proof, first or later, touches the
+   second factor: the mailbox alone must not remove one. An admin made
+   by `cli/admin.py create-user` is unverified with MFA enrolled, so
+   removing it on a first proof would hand that admin to whoever holds
+   the mailbox. Removing somebody else's factor is a recovery a person
+   does after checking their identity. A JWT without `sid` (ADR 0022 grace)
    cannot be revoked by row and lives out its `exp`. The answer is `verified` with a session, unless the account
    signs in with more than a password (a second factor, an admin who must
    enrol one) or is suspended: then `verified` without `access_token`, and
