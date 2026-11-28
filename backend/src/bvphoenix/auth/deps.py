@@ -315,27 +315,51 @@ async def public_user(
     return await _resolve_user_from_creds(request, creds, db)
 
 
-def _refuse_unconfirmed_assistant(row: AgentAssistant) -> None:
+ASSISTANT_CONFIRMATION_REQUIRED = "assistant_confirmation_required"
+ASSISTANT_CONFIRMATION_DETAIL = (
+    "the owner of this assistant must confirm, in the AI assistant "
+    "settings, that it receives identifying patient data"
+)
+
+
+async def refuse_unconfirmed_assistant(
+    row: AgentAssistant, *, via: str, request: Request | None = None
+) -> None:
     """Refuse an assistant whose owner never confirmed what it receives.
 
     An assistant is served the data of the patients granted to it as it
     is, identifying data included; nothing is de-identified on the way.
     Assistants created under the old ``deidentify_on_use`` switch were
     told the opposite, so until their owner confirms in the settings
-    they get a 403 that names the reason, rather than the data. One
-    check for both ways an assistant authenticates (its secret, and the
-    legacy agent JWT).
-    """
-    if row.identifiable_data_acknowledged_at is None:
-        from bvphoenix.middleware.problem_details import problem
+    they get a 403 that names the reason, rather than the data.
 
-        raise problem(
-            status.HTTP_403_FORBIDDEN,
-            "assistant_confirmation_required",
-            "the owner of this assistant must confirm, in the AI assistant "
-            "settings, that it receives identifying patient data",
-            extra={"assistant_id": str(row.id)},
-        )
+    The one check for every way an assistant gets in: its secret and the
+    legacy agent JWT here (``via`` ``secret`` / ``agent_jwt``), and the
+    in-cluster resolve mcp-http uses at connect time and on every MCP
+    request (``via`` ``mcp_resolve``). Each refusal is an audit row,
+    written here because the refused request writes nothing else: the
+    MCP transport's own audit call carries the same bearer and is
+    refused too.
+    """
+    if row.identifiable_data_acknowledged_at is not None:
+        return
+    from bvphoenix.middleware.problem_details import problem
+    from bvphoenix.services.audit import log_action
+
+    await log_action(
+        actor_subject_id=row.owner_subject_id,
+        action="ai_assistant.refused_unconfirmed",
+        resource_kind="ai_assistant",
+        resource_id=row.id,
+        request=request,
+        metadata={"via": via},
+    )
+    raise problem(
+        status.HTTP_403_FORBIDDEN,
+        ASSISTANT_CONFIRMATION_REQUIRED,
+        ASSISTANT_CONFIRMATION_DETAIL,
+        extra={"assistant_id": str(row.id)},
+    )
 
 
 async def _resolve_assistant_secret(
@@ -374,7 +398,7 @@ async def _resolve_assistant_secret(
     ).scalar_one_or_none()
     if row is None:
         return None
-    _refuse_unconfirmed_assistant(row)
+    await refuse_unconfirmed_assistant(row, via="secret", request=request)
 
     owner = (
         await db.execute(select(User).where(User.subject_id == row.owner_subject_id))
@@ -470,7 +494,7 @@ async def _resolve_credential(
         ).scalar_one_or_none()
         if assistant is None or not assistant.is_active or assistant.revoked_at is not None:
             return None
-        _refuse_unconfirmed_assistant(assistant)
+        await refuse_unconfirmed_assistant(assistant, via="agent_jwt", request=request)
         request.state.agent_token = local_row
 
         allowed_patient_rows = (

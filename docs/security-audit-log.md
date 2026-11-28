@@ -92,6 +92,7 @@ Actions are free-form strings, stored in `audit_log.action`
 | Action                                      | Actor | Resource kind  | Notes |
 |---------------------------------------------|-------|----------------|-------|
 | `ai_assistant.identifiable_data_acknowledged` | owner | `ai_assistant` | The owner confirmed the assistant receives identifying patient data. Metadata `at`: `create` or `confirm` |
+| `ai_assistant.refused_unconfirmed` | owner (on whose behalf the assistant acted) | `ai_assistant` | An unconfirmed assistant was refused. Metadata `via`: `secret`, `agent_jwt` or `mcp_resolve` (mcp-http at OAuth `/token` and on each MCP request). The refused request writes nothing else |
 
 ### Studies (`api/studies.py`)
 

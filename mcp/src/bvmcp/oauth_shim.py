@@ -465,6 +465,13 @@ async def token_endpoint(request: Request) -> Response:
     try:
         payload = await _resolve_via_backend(secret_hash)
     except AuthError as exc:
+        if exc.slug:
+            # A known assistant refused for a stated reason (its owner
+            # has not confirmed it receives identifying data): say so at
+            # connect time, where the person connecting can read it.
+            return _oauth_error(
+                status_code=400, error="unauthorized_client", description=exc.detail
+            )
         _log.warning("token endpoint upstream error: %s", exc.detail)
         return _oauth_error(status_code=503, error="server_error", description=exc.detail)
     if payload is None:

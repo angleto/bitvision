@@ -428,3 +428,101 @@ def test_list_tools_no_principal_falls_back_to_all() -> None:
     (call_tool still enforces scope, so this is safe)."""
     tools = server_http._tools_for_principal(server_http.ALL_TOOLS, None)
     assert len(tools) == len(server_http.ALL_TOOLS)
+
+
+# --- an assistant refused for a stated reason -------------------------------
+#
+# The backend refuses an assistant whose owner never confirmed that it
+# receives identifying patient data with ``403
+# assistant_confirmation_required``, at the in-cluster resolve too. That
+# refusal has to reach whoever is connecting, with its reason, at OAuth
+# ``/token`` and on an MCP request, instead of a generic 401/503 (which
+# makes a client re-run OAuth forever) or a connection that then fails on
+# every tool.
+
+_CONFIRMATION_PROBLEM = {
+    "type": "https://bitvision.example/errors/assistant_confirmation_required",
+    "title": "Forbidden",
+    "status": 403,
+    "detail": "the owner of this assistant must confirm, in the AI assistant settings, "
+    "that it receives identifying patient data",
+}
+
+
+def _backend_answers(monkeypatch: pytest.MonkeyPatch, status: int, body: dict[str, Any]) -> None:
+    """Point the real ``_resolve_via_backend`` at a fake backend."""
+    import httpx
+
+    def _handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, json=body)
+
+    real_client = httpx.AsyncClient
+
+    def _client(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        return real_client(*args, transport=httpx.MockTransport(_handler), **kwargs)
+
+    monkeypatch.setattr(auth_module.httpx, "AsyncClient", _client)
+    monkeypatch.setattr(auth_module, "_cached_settings", None)
+    monkeypatch.setenv("BVP_MCP_BACKEND_INTERNAL_KEY", "test-internal-key")
+    monkeypatch.setattr(auth_module, "_cache", auth_module._BearerCache())
+
+
+def test_a_refused_assistant_is_told_why_on_an_mcp_request(
+    app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _backend_answers(monkeypatch, 403, _CONFIRMATION_PROBLEM)
+    client = TestClient(app)
+    resp = client.post(
+        "/mcp/", headers={"Authorization": "Bearer an-unconfirmed-secret-123"}, json={}
+    )
+    assert resp.status_code == 403
+    body = resp.json()
+    assert body["type"].endswith("/assistant_confirmation_required")
+    assert "confirm" in body["detail"]
+    assert "www-authenticate" not in resp.headers, (
+        "the token is valid; re-running OAuth cannot help"
+    )
+
+
+def test_a_refused_assistant_is_told_why_at_token_exchange(
+    app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stub_backend_code_store(monkeypatch)
+    _backend_answers(monkeypatch, 403, _CONFIRMATION_PROBLEM)
+    client = TestClient(app)
+    verifier, challenge = _pkce_pair()
+    location = client.get(
+        "/mcp/authorize",
+        params={
+            "response_type": "code",
+            "client_id": "bvp_agt_abc",
+            "redirect_uri": "https://claude.ai/api/mcp/auth_callback",
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        },
+        follow_redirects=False,
+    ).headers["location"]
+    code = location.split("code=")[1].split("&")[0]
+    resp = client.post(
+        "/mcp/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": "https://claude.ai/api/mcp/auth_callback",
+            "code_verifier": verifier,
+            "client_id": "bvp_agt_abc",
+            "client_secret": "an-unconfirmed-secret-123",
+        },
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error"] == "unauthorized_client"
+    assert "confirm" in resp.json()["error_description"]
+
+
+def test_an_upstream_slug_is_not_echoed_raw(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    _backend_answers(monkeypatch, 403, {"type": 'x/"},"injected', "detail": "refused"})
+    with pytest.raises(AuthError) as err:
+        asyncio.run(auth_module._resolve_via_backend("0" * 64))
+    assert err.value.slug == "forbidden"

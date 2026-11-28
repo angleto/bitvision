@@ -315,7 +315,7 @@ async def _mcp_endpoint(scope: Scope, receive: Receive, send: Send) -> None:
     try:
         principal = await validate_token(token)
     except AuthError as exc:
-        await _send_auth_error(send, exc.status_code, exc.detail)
+        await _send_auth_error(send, exc.status_code, exc.detail, slug=exc.slug)
         return
 
     set_token = _principal_ctx.set(principal)
@@ -410,28 +410,32 @@ async def _send_rate_limit_error(send: Send, *, scope_kind: str) -> None:
     await send({"type": "http.response.body", "body": payload})
 
 
-async def _send_auth_error(send: Send, status_code: int, detail: str) -> None:
-    """Emit a small Problem Details JSON body for an auth failure."""
+async def _send_auth_error(
+    send: Send, status_code: int, detail: str, *, slug: str | None = None
+) -> None:
+    """Emit a small Problem Details JSON body for an auth failure.
+
+    With a ``slug`` the backend refused a known assistant for a stated
+    reason: the body carries that slug, and there is no
+    ``WWW-Authenticate: invalid_token``, because the token is valid and
+    a client told so would only re-run the OAuth flow and land here
+    again.
+    """
+    kind = slug or "unauthorized"
+    title = "Forbidden" if slug else "Authentication required"
     payload = (
-        b'{"type":"https://bitvision.example/errors/unauthorized",'
-        b'"title":"Authentication required",'
+        b'{"type":"https://bitvision.example/errors/' + kind.encode() + b'",'
+        b'"title":' + _quote_json_str(title).encode() + b","
         b'"status":' + str(status_code).encode() + b","
         b'"detail":' + _quote_json_str(detail).encode() + b"}"
     )
-    await send(
-        {
-            "type": "http.response.start",
-            "status": status_code,
-            "headers": [
-                (b"content-type", b"application/problem+json"),
-                (b"content-length", str(len(payload)).encode()),
-                (
-                    b"www-authenticate",
-                    b'Bearer realm="mcp", error="invalid_token"',
-                ),
-            ],
-        }
-    )
+    headers = [
+        (b"content-type", b"application/problem+json"),
+        (b"content-length", str(len(payload)).encode()),
+    ]
+    if not slug:
+        headers.append((b"www-authenticate", b'Bearer realm="mcp", error="invalid_token"'))
+    await send({"type": "http.response.start", "status": status_code, "headers": headers})
     await send({"type": "http.response.body", "body": payload})
 
 

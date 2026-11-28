@@ -412,7 +412,12 @@ Mounted under `/api/ai-assistants` (see
   owner, and only the owner, confirms the same for an assistant
   created before the acknowledgement existed. Until then that
   assistant is refused with `403 assistant_confirmation_required`,
-  through its secret and through a legacy agent JWT alike.
+  through its secret and through a legacy agent JWT alike, and by
+  mcp-http when it connects: OAuth `/token` answers
+  `400 unauthorized_client` with the reason, and an MCP request answers
+  the same 403 problem, without `WWW-Authenticate`, so a client does
+  not loop on re-authentication. Every refusal is an audit row
+  (`ai_assistant.refused_unconfirmed`).
 - `GET /api/ai-assistants` — list the user's assistants with the
   active-token summary (token mask, expiry) + patient count.
 - `PATCH /api/ai-assistants/{id}` — edit metadata + permissions.

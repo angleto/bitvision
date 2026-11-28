@@ -175,3 +175,52 @@ def test_nothing_reads_the_old_switch():
     src = Path(__file__).resolve().parents[1] / "src" / "bvphoenix"
     hits = [str(p.relative_to(src)) for p in src.rglob("*.py") if use.search(p.read_text("utf-8"))]
     assert hits == []
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_mcp_is_refused_at_connect_time_and_every_refusal_is_audited(
+    db_session, make_user, monkeypatch
+):
+    """mcp-http resolves the bearer through the in-cluster RPC at OAuth
+    ``/token`` and on every MCP request. The same door answers there, so
+    an unconfirmed assistant is refused when it connects; and since its
+    requests write nothing else (the transport's own audit call is
+    refused too), each refusal is an audit row naming the way in."""
+    from bvphoenix.config import get_settings
+    from bvphoenix.db.models import AuditLog
+
+    monkeypatch.setenv("BVP_INTERNAL_API_KEY", "internal-key-for-the-test")
+    get_settings.cache_clear()
+    try:
+        owner = await make_user()
+        aid, secret = await _unconfirmed(db_session, owner)
+        async with client_as_bearer(db_session, "unused") as c:
+            resolved = await c.post(
+                "/api/internal/agent-bearer/resolve",
+                json={"secret_hash": hashlib.sha256(secret.encode()).hexdigest()},
+                headers={"X-Internal-Key": "internal-key-for-the-test"},
+            )
+        async with client_as_bearer(db_session, secret) as agent:
+            direct = await agent.get("/api/me/scopes")
+    finally:
+        get_settings.cache_clear()
+
+    assert _is_confirmation_refusal(resolved), resolved.text
+    assert _is_confirmation_refusal(direct), direct.text
+    rows = (
+        (
+            await db_session.execute(
+                select(AuditLog)
+                .where(
+                    AuditLog.action == "ai_assistant.refused_unconfirmed",
+                    AuditLog.resource_id == aid,
+                )
+                .execution_options(populate_existing=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert sorted(r.metadata_["via"] for r in rows) == ["mcp_resolve", "secret"]
+    assert all(r.actor_subject_id == owner.subject_id for r in rows)

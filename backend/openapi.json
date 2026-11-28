@@ -36214,7 +36214,7 @@
     },
     "/api/internal/agent-bearer/resolve": {
       "post": {
-        "description": "Map a bearer-secret sha256 to its assistant + principal context.\n\nReturns 404 when no active assistant matches; 401 when the calling\nservice didn't present a valid ``X-Internal-Key``. Active means\n``is_active = true`` AND ``client_secret_hash`` is set (defend\nagainst rows that were created before a secret was minted).",
+        "description": "Map a bearer-secret sha256 to its assistant + principal context.\n\nReturns 404 when no active assistant matches; 403\n``assistant_confirmation_required`` when it matches but its owner\nnever confirmed that it receives identifying data; 401 when the\ncalling service didn't present a valid ``X-Internal-Key``. Active means\n``is_active = true`` AND ``client_secret_hash`` is set (defend\nagainst rows that were created before a secret was minted).",
         "operationId": "resolve_agent_bearer_api_internal_agent_bearer_resolve_post",
         "parameters": [
           {

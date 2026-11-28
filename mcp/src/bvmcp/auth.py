@@ -24,6 +24,7 @@ TTL after the change — acceptable for clinical agent flows.
 from __future__ import annotations
 
 import hashlib
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -52,10 +53,14 @@ class AuthError(Exception):
     the backend. ``status_code`` is the HTTP code the gate should
     surface to the client (always 401 / 403 in practice)."""
 
-    def __init__(self, status_code: int, detail: str) -> None:
+    def __init__(self, status_code: int, detail: str, *, slug: str | None = None) -> None:
         super().__init__(detail)
         self.status_code = status_code
         self.detail = detail
+        # The backend's problem slug when it refused for a stated
+        # reason (``assistant_confirmation_required``), so the client
+        # is told that reason rather than a generic "unauthorized".
+        self.slug = slug
 
 
 class AuthSettings(BaseSettings):
@@ -158,6 +163,21 @@ async def _resolve_via_backend(secret_hash: str) -> dict[str, Any] | None:
         return None
     if resp.status_code == 401:
         raise AuthError(503, "MCP auth misconfigured (internal key rejected)")
+    if resp.status_code == 403:
+        # The assistant exists and is refused for a reason the backend
+        # names (its owner has not confirmed that it receives
+        # identifying data). Not cached: confirming takes effect on the
+        # next request.
+        try:
+            body = resp.json()
+        except ValueError:
+            body = {}
+        slug = str(body.get("type", "")).rsplit("/", 1)[-1]
+        # Echoed into the problem body mcp-http writes by hand: keep it
+        # to the slug alphabet, whatever the upstream sent.
+        if not re.fullmatch(r"[a-z0-9_]{1,64}", slug):
+            slug = "forbidden"
+        raise AuthError(403, str(body.get("detail") or "assistant refused"), slug=slug)
     raise AuthError(502, f"upstream resolve unexpected status {resp.status_code}")
 
 

@@ -27,6 +27,7 @@ from fastapi import APIRouter, Header, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 
+from bvphoenix.auth.deps import refuse_unconfirmed_assistant
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import AgentAssistant, AgentAssistantPatient, OAuthCode
 from bvphoenix.db.session import get_session
@@ -78,8 +79,10 @@ async def resolve_agent_bearer(
 ) -> ResolveBearerOut:
     """Map a bearer-secret sha256 to its assistant + principal context.
 
-    Returns 404 when no active assistant matches; 401 when the calling
-    service didn't present a valid ``X-Internal-Key``. Active means
+    Returns 404 when no active assistant matches; 403
+    ``assistant_confirmation_required`` when it matches but its owner
+    never confirmed that it receives identifying data; 401 when the
+    calling service didn't present a valid ``X-Internal-Key``. Active means
     ``is_active = true`` AND ``client_secret_hash`` is set (defend
     against rows that were created before a secret was minted).
     """
@@ -99,6 +102,11 @@ async def resolve_agent_bearer(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="no active assistant matches the bearer",
             )
+        # Same door as a direct API call (``auth.deps``): mcp-http asks
+        # here at OAuth ``/token`` and on every MCP request, so an
+        # unconfirmed assistant is refused when it connects, with the
+        # reason, instead of connecting and failing on every tool.
+        await refuse_unconfirmed_assistant(row, via="mcp_resolve")
 
         from bvphoenix.db.models import User as _User
 

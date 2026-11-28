@@ -5,6 +5,10 @@ the rollout: the code before it maps the column and selects it on
 every assistant lookup, so dropping it while an old pod still serves
 would fail every request that authenticates an assistant.
 
+Rolling the code back past 0054 after this has run needs this
+migration downgraded first, for the same reason: the older code selects
+the column on every assistant lookup.
+
 The downgrade restores the column with its old default. It does not
 restore the values, which never decided anything.
 
