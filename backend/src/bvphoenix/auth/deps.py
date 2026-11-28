@@ -322,6 +322,15 @@ ASSISTANT_CONFIRMATION_DETAIL = (
 )
 
 
+_REFUSAL_AUDIT_WINDOW_SECONDS = 300
+
+
+def _is_power_of_ten(n: int) -> bool:
+    while n >= 10 and n % 10 == 0:
+        n //= 10
+    return n == 1
+
+
 async def refuse_unconfirmed_assistant(
     row: AgentAssistant, *, via: str, request: Request | None = None
 ) -> None:
@@ -345,15 +354,29 @@ async def refuse_unconfirmed_assistant(
         return
     from bvphoenix.middleware.problem_details import problem
     from bvphoenix.services.audit import log_action
+    from bvphoenix.services.rate_limit import count_in_window
 
-    await log_action(
-        actor_subject_id=row.owner_subject_id,
-        action="ai_assistant.refused_unconfirmed",
-        resource_kind="ai_assistant",
-        resource_id=row.id,
-        request=request,
-        metadata={"via": via},
+    # A client retrying in a loop is refused up to 50 times a second per
+    # token (mcp-http's limit), which as one row each is millions a day.
+    # One row opens each window per (assistant, way in), and one more at
+    # the 10th, 100th, 1000th... refusal in it, carrying that count: the
+    # signal and its order of magnitude, in a handful of rows.
+    n = await count_in_window(
+        f"assistant_refused_unconfirmed:{row.id}:{via}", _REFUSAL_AUDIT_WINDOW_SECONDS
     )
+    if n == 1 or _is_power_of_ten(n):
+        await log_action(
+            actor_subject_id=row.owner_subject_id,
+            action="ai_assistant.refused_unconfirmed",
+            resource_kind="ai_assistant",
+            resource_id=row.id,
+            request=request,
+            metadata={
+                "via": via,
+                "refusals_in_window": n,
+                "window_seconds": _REFUSAL_AUDIT_WINDOW_SECONDS,
+            },
+        )
     raise problem(
         status.HTTP_403_FORBIDDEN,
         ASSISTANT_CONFIRMATION_REQUIRED,

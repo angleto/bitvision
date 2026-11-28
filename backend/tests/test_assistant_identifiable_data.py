@@ -179,7 +179,7 @@ def test_nothing_reads_the_old_switch():
 
 @pytest.mark.asyncio
 @skip_if_no_db
-async def test_mcp_is_refused_at_connect_time_and_every_refusal_is_audited(
+async def test_mcp_is_refused_at_connect_time_and_the_refusal_is_audited(
     db_session, make_user, monkeypatch
 ):
     """mcp-http resolves the bearer through the in-cluster RPC at OAuth
@@ -224,3 +224,35 @@ async def test_mcp_is_refused_at_connect_time_and_every_refusal_is_audited(
     )
     assert sorted(r.metadata_["via"] for r in rows) == ["mcp_resolve", "secret"]
     assert all(r.actor_subject_id == owner.subject_id for r in rows)
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_a_refusal_loop_writes_a_handful_of_rows(db_session, make_user):
+    """mcp-http lets a token through 50 times a second; one audit row per
+    refusal would be millions a day for one looping client. Within a
+    window: a row at the 1st refusal and at the 10th, 100th..., each
+    with its count."""
+    from bvphoenix.db.models import AuditLog
+
+    owner = await make_user()
+    aid, secret = await _unconfirmed(db_session, owner)
+    async with client_as_bearer(db_session, secret) as agent:
+        for _ in range(25):
+            r = await agent.get("/api/me/scopes")
+            assert _is_confirmation_refusal(r), r.text
+    rows = (
+        (
+            await db_session.execute(
+                select(AuditLog)
+                .where(
+                    AuditLog.action == "ai_assistant.refused_unconfirmed",
+                    AuditLog.resource_id == aid,
+                )
+                .execution_options(populate_existing=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert sorted(r.metadata_["refusals_in_window"] for r in rows) == [1, 10]

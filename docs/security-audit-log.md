@@ -92,7 +92,7 @@ Actions are free-form strings, stored in `audit_log.action`
 | Action                                      | Actor | Resource kind  | Notes |
 |---------------------------------------------|-------|----------------|-------|
 | `ai_assistant.identifiable_data_acknowledged` | owner | `ai_assistant` | The owner confirmed the assistant receives identifying patient data. Metadata `at`: `create` or `confirm` |
-| `ai_assistant.refused_unconfirmed` | owner (on whose behalf the assistant acted) | `ai_assistant` | An unconfirmed assistant was refused. Metadata `via`: `secret`, `agent_jwt` or `mcp_resolve` (mcp-http at OAuth `/token` and on each MCP request). The refused request writes nothing else |
+| `ai_assistant.refused_unconfirmed` | owner (on whose behalf the assistant acted) | `ai_assistant` | An unconfirmed assistant was refused. Metadata `via`: `secret`, `agent_jwt` or `mcp_resolve` (mcp-http at OAuth `/token` and on each MCP request), `refusals_in_window`, `window_seconds` (300). Not one row per refusal: one opens each 5-minute window per assistant and way in, and one more at the 10th, 100th, 1000th... refusal in it, so a client retrying in a loop leaves its count, not millions of rows |
 
 ### Studies (`api/studies.py`)
 

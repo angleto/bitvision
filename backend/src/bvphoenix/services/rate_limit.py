@@ -279,6 +279,14 @@ class LockoutBackend:
 _backend = LockoutBackend(redis_url=get_settings().redis_url)
 
 
+async def count_in_window(key: str, window_seconds: int) -> int:
+    """How many times ``key`` has been counted in the current window,
+    this time included. The window starts at the first count and lasts
+    ``window_seconds``; shared across pods through Redis, per process
+    when Redis does not answer."""
+    return await _backend.incr(f"window:{key}", window_seconds)
+
+
 async def is_locked_out(email: str, origin: str) -> bool:
     """True if attempts at ``email`` from ``origin`` are currently refused,
     either because this origin failed too often or because the account
@@ -386,6 +394,7 @@ __all__ = [
     "build_limiter",
     "clear_login_failures",
     "client_ip",
+    "count_in_window",
     "is_locked_out",
     "limiter",
     "record_login_failure",
