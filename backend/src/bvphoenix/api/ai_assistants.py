@@ -19,11 +19,19 @@ Endpoints
 ``PATCH  /api/ai-assistants/{id}``             edit metadata / permissions / is_active
 ``DELETE /api/ai-assistants/{id}``             cascade-delete
 ``POST   /api/ai-assistants/{id}/rotate``      generate new client_secret, invalidate old
+``POST   /api/ai-assistants/{id}/confirm-identifiable-data``  the owner confirms what it receives
 ``GET    /api/ai-assistants/{id}/patients``    list shared patients
 ``POST   /api/ai-assistants/{id}/patients``    share a patient
 ``DELETE /api/ai-assistants/{id}/patients/{patient_id}``  un-share
 ``GET    /api/ai-assistants/scope-catalog``    OAuth scope catalog
 ``GET    /api/ai-assistants/connector-info``   MCP base URL + onboarding hint
+
+An assistant receives the data of the patients granted to it as it is,
+identifying data included: nothing is de-identified on the way. Its
+owner confirms that once, at creation or (for assistants created before
+this was said) with ``confirm-identifiable-data``; until then the
+assistant is refused with ``403 assistant_confirmation_required``
+(``auth.deps``).
 
 Authorization vocabulary is kept narrow and enforced server-side
 (see ``backend/src/bvphoenix/auth/deps.py:enforce_agent_scope``).
@@ -35,10 +43,10 @@ import hashlib
 import secrets
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from bvmcp.scopes import SCOPE_CATALOG, ScopeDef
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,6 +59,7 @@ from bvphoenix.db.models import (
     User,
 )
 from bvphoenix.db.session import get_db
+from bvphoenix.services.audit import log_action
 from bvphoenix.services.permissions import READ_METADATA, can_patient
 
 router = APIRouter(prefix="/ai-assistants", tags=["ai-assistants"])
@@ -212,7 +221,10 @@ class AssistantOut(BaseModel):
     model_id: str | None
     notes: str | None
     permissions: list[str]
-    deidentify_on_use: bool
+    # When the owner confirmed that this assistant receives identifying
+    # patient data. ``None``: never confirmed, and the assistant is
+    # refused until it is.
+    identifiable_data_acknowledged_at: str | None
     patient_count: int
     # The stable, public identifier of the assistant's OAuth client.
     # Format: ``bvp_agt_<32hex>``. Safe to share — by itself it is not
@@ -259,7 +271,13 @@ class AssistantCreateIn(BaseModel):
     # remains the real authority: an unknown key is rejected regardless
     # of length.
     permissions: list[str] = Field(min_length=1, max_length=64)
-    deidentify_on_use: bool = Field(default=True)
+    # Required, and only ``true``: the assistant receives the granted
+    # patients' data as it is, names and dates of birth included.
+    acknowledges_identifiable_data: Literal[True]
+
+
+class ConfirmIdentifiableDataIn(BaseModel):
+    acknowledges_identifiable_data: Literal[True]
 
 
 class AssistantUpdateIn(BaseModel):
@@ -268,7 +286,6 @@ class AssistantUpdateIn(BaseModel):
     model_id: str | None = Field(default=None, max_length=128)
     notes: str | None = Field(default=None, max_length=2000)
     permissions: list[str] | None = Field(default=None, min_length=1, max_length=64)
-    deidentify_on_use: bool | None = None
     # Soft revocation toggle. False = bearer-hash matches still come
     # in but the gate refuses to promote the call to typ=agent.
     is_active: bool | None = None
@@ -330,7 +347,11 @@ async def _to_out(db: AsyncSession, row: AgentAssistant) -> AssistantOut:
         model_id=row.model_id,
         notes=row.notes,
         permissions=list(row.permissions),
-        deidentify_on_use=row.deidentify_on_use,
+        identifiable_data_acknowledged_at=(
+            row.identifiable_data_acknowledged_at.isoformat()
+            if row.identifiable_data_acknowledged_at
+            else None
+        ),
         patient_count=await _patient_count(db, row.id),
         client_id=row.client_id,
         client_secret_prefix=row.client_secret_prefix,
@@ -419,6 +440,7 @@ async def get_scope_catalog() -> list[ScopeCatalogEntry]:
 
 @router.post("", response_model=AssistantCreatedOut, status_code=status.HTTP_201_CREATED)
 async def create_assistant(
+    request: Request,
     body: AssistantCreateIn,
     user: Annotated[User, Depends(require_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -441,7 +463,7 @@ async def create_assistant(
         model_id=body.model_id,
         notes=body.notes,
         permissions=list(body.permissions),
-        deidentify_on_use=body.deidentify_on_use,
+        identifiable_data_acknowledged_at=datetime.now(UTC),
         client_id=_generate_client_id(),
         client_secret_hash=_hash_client_secret(plaintext_secret),
         client_secret_prefix=_client_secret_prefix(plaintext_secret),
@@ -450,6 +472,14 @@ async def create_assistant(
     db.add(assistant)
     await db.commit()
     await db.refresh(assistant)
+    await log_action(
+        actor_subject_id=user.subject_id,
+        action="ai_assistant.identifiable_data_acknowledged",
+        resource_kind="ai_assistant",
+        resource_id=assistant.id,
+        request=request,
+        metadata={"at": "create"},
+    )
     return await _to_created_out(db, assistant, plaintext_secret)
 
 
@@ -501,13 +531,47 @@ async def update_assistant(
         row.model_id = body.model_id or None
     if body.notes is not None:
         row.notes = body.notes or None
-    if body.deidentify_on_use is not None:
-        row.deidentify_on_use = body.deidentify_on_use
     if body.is_active is not None:
         row.is_active = body.is_active
     row.updated_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(row)
+    return await _to_out(db, row)
+
+
+@router.post("/{assistant_id}/confirm-identifiable-data", response_model=AssistantOut)
+async def confirm_identifiable_data(
+    request: Request,
+    assistant_id: uuid.UUID,
+    body: ConfirmIdentifiableDataIn,
+    user: Annotated[User, Depends(require_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> AssistantOut:
+    """The owner confirms that this assistant receives identifying data.
+
+    Only the owner: an administrator can manage somebody else's
+    assistant, but cannot accept on their behalf what that person's
+    patients' data is exposed to. Confirming again keeps the first date.
+    """
+    row = await _owned_assistant(db, assistant_id, user)
+    if row.owner_subject_id != user.subject_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="only the owner of the assistant can confirm this",
+        )
+    if row.identifiable_data_acknowledged_at is None:
+        row.identifiable_data_acknowledged_at = datetime.now(UTC)
+        row.updated_at = datetime.now(UTC)
+        await db.commit()
+        await db.refresh(row)
+        await log_action(
+            actor_subject_id=user.subject_id,
+            action="ai_assistant.identifiable_data_acknowledged",
+            resource_kind="ai_assistant",
+            resource_id=row.id,
+            request=request,
+            metadata={"at": "confirm"},
+        )
     return await _to_out(db, row)
 
 

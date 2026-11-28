@@ -87,6 +87,12 @@ Actions are free-form strings, stored in `audit_log.action`
 | `share_revoke`  | grantor            | `study` / `patient`   | Logs grant id + link id                             |
 | `link_download` | anonymous visitor  | `instance`            | Use `instance_download` when the download lands     |
 
+### AI assistants (`api/ai_assistants.py`)
+
+| Action                                      | Actor | Resource kind  | Notes |
+|---------------------------------------------|-------|----------------|-------|
+| `ai_assistant.identifiable_data_acknowledged` | owner | `ai_assistant` | The owner confirmed the assistant receives identifying patient data. Metadata `at`: `create` or `confirm` |
+
 ### Studies (`api/studies.py`)
 
 | Action              | Actor           | Resource kind | Notes                                    |

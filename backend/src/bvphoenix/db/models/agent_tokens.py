@@ -73,10 +73,15 @@ class AgentAssistant(Base):
         nullable=False,
         server_default=text("'[]'::jsonb"),
     )
-    # PHI scrubbing default; can be overridden per-token if a future
-    # rotation wants different behaviour.
-    deidentify_on_use: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default=text("true")
+    # When the owner confirmed that this assistant receives the data of
+    # the patients granted to it as it is, identifying data included.
+    # Nothing is de-identified on the way to an assistant: an earlier
+    # ``deidentify_on_use`` switch said otherwise and nothing read it.
+    # NULL means never confirmed (every assistant created under that
+    # switch), and such an assistant is not let in until the owner
+    # confirms (``auth.deps``).
+    identifiable_data_acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
     )
     # Per-assistant machine-to-machine credentials (v2.1.11). Each
     # assistant has a stable ``client_id`` and a server-generated

@@ -315,6 +315,29 @@ async def public_user(
     return await _resolve_user_from_creds(request, creds, db)
 
 
+def _refuse_unconfirmed_assistant(row: AgentAssistant) -> None:
+    """Refuse an assistant whose owner never confirmed what it receives.
+
+    An assistant is served the data of the patients granted to it as it
+    is, identifying data included; nothing is de-identified on the way.
+    Assistants created under the old ``deidentify_on_use`` switch were
+    told the opposite, so until their owner confirms in the settings
+    they get a 403 that names the reason, rather than the data. One
+    check for both ways an assistant authenticates (its secret, and the
+    legacy agent JWT).
+    """
+    if row.identifiable_data_acknowledged_at is None:
+        from bvphoenix.middleware.problem_details import problem
+
+        raise problem(
+            status.HTTP_403_FORBIDDEN,
+            "assistant_confirmation_required",
+            "the owner of this assistant must confirm, in the AI assistant "
+            "settings, that it receives identifying patient data",
+            extra={"assistant_id": str(row.id)},
+        )
+
+
 async def _resolve_assistant_secret(
     request: Request,
     db: AsyncSession,
@@ -351,6 +374,7 @@ async def _resolve_assistant_secret(
     ).scalar_one_or_none()
     if row is None:
         return None
+    _refuse_unconfirmed_assistant(row)
 
     owner = (
         await db.execute(select(User).where(User.subject_id == row.owner_subject_id))
@@ -438,6 +462,15 @@ async def _resolve_credential(
         if local_row.revoked_at is not None or local_row.expires_at <= datetime.now(UTC):
             return None
         assistant_id = local_row.assistant_id
+        # The same door as the secret path: an assistant paused, revoked
+        # or never confirmed by its owner is not let in through an old
+        # token either.
+        assistant = (
+            await db.execute(select(AgentAssistant).where(AgentAssistant.id == assistant_id))
+        ).scalar_one_or_none()
+        if assistant is None or not assistant.is_active or assistant.revoked_at is not None:
+            return None
+        _refuse_unconfirmed_assistant(assistant)
         request.state.agent_token = local_row
 
         allowed_patient_rows = (

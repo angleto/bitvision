@@ -333,6 +333,7 @@ async def agent_token(db_session: AsyncSession, make_user):
             owner_subject_id=owner.subject_id,
             label=label,
             permissions=scopes,
+            identifiable_data_acknowledged_at=datetime.now(UTC),
         )
         db_session.add(assistant)
         await db_session.flush()

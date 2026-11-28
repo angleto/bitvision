@@ -970,9 +970,9 @@
       },
       "AssistantCreateIn": {
         "properties": {
-          "deidentify_on_use": {
-            "default": true,
-            "title": "Deidentify On Use",
+          "acknowledges_identifiable_data": {
+            "const": true,
+            "title": "Acknowledges Identifiable Data",
             "type": "boolean"
           },
           "label": {
@@ -1029,7 +1029,8 @@
         },
         "required": [
           "label",
-          "permissions"
+          "permissions",
+          "acknowledges_identifiable_data"
         ],
         "title": "AssistantCreateIn",
         "type": "object"
@@ -1060,10 +1061,6 @@
             "title": "Created At",
             "type": "string"
           },
-          "deidentify_on_use": {
-            "title": "Deidentify On Use",
-            "type": "boolean"
-          },
           "has_secret": {
             "title": "Has Secret",
             "type": "boolean"
@@ -1071,6 +1068,17 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "identifiable_data_acknowledged_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifiable Data Acknowledged At"
           },
           "is_active": {
             "title": "Is Active",
@@ -1147,7 +1155,7 @@
           "model_id",
           "notes",
           "permissions",
-          "deidentify_on_use",
+          "identifiable_data_acknowledged_at",
           "patient_count",
           "client_id",
           "client_secret_prefix",
@@ -1182,10 +1190,6 @@
             "title": "Created At",
             "type": "string"
           },
-          "deidentify_on_use": {
-            "title": "Deidentify On Use",
-            "type": "boolean"
-          },
           "has_secret": {
             "title": "Has Secret",
             "type": "boolean"
@@ -1193,6 +1197,17 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "identifiable_data_acknowledged_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifiable Data Acknowledged At"
           },
           "is_active": {
             "title": "Is Active",
@@ -1269,7 +1284,7 @@
           "model_id",
           "notes",
           "permissions",
-          "deidentify_on_use",
+          "identifiable_data_acknowledged_at",
           "patient_count",
           "client_id",
           "client_secret_prefix",
@@ -1284,17 +1299,6 @@
       },
       "AssistantUpdateIn": {
         "properties": {
-          "deidentify_on_use": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Deidentify On Use"
-          },
           "is_active": {
             "anyOf": [
               {
@@ -5342,6 +5346,20 @@
           }
         },
         "title": "ConfigureChannelIn",
+        "type": "object"
+      },
+      "ConfirmIdentifiableDataIn": {
+        "properties": {
+          "acknowledges_identifiable_data": {
+            "const": true,
+            "title": "Acknowledges Identifiable Data",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "acknowledges_identifiable_data"
+        ],
+        "title": "ConfirmIdentifiableDataIn",
         "type": "object"
       },
       "ConfirmIn": {
@@ -29007,6 +29025,65 @@
           }
         ],
         "summary": "Update Assistant",
+        "tags": [
+          "ai-assistants"
+        ]
+      }
+    },
+    "/api/ai-assistants/{assistant_id}/confirm-identifiable-data": {
+      "post": {
+        "description": "The owner confirms that this assistant receives identifying data.\n\nOnly the owner: an administrator can manage somebody else's\nassistant, but cannot accept on their behalf what that person's\npatients' data is exposed to. Confirming again keeps the first date.",
+        "operationId": "confirm_identifiable_data_api_ai_assistants__assistant_id__confirm_identifiable_data_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assistant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assistant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmIdentifiableDataIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Identifiable Data",
         "tags": [
           "ai-assistants"
         ]

@@ -111,6 +111,18 @@ export default function AiAssistantsPage() {
     [modal, reload, t],
   );
 
+  const handleConfirmIdentifiable = useCallback(
+    async (a: AiAssistant) => {
+      try {
+        await aiAssistantsApi.confirmIdentifiableData(a.id);
+        await reload();
+      } catch (e) {
+        setErr(e instanceof ApiError ? e.message : t("actionFailed"));
+      }
+    },
+    [reload, t],
+  );
+
   const handleEdit = useCallback((a: AiAssistant) => {
     setEditing(a);
     setCreating(false);
@@ -248,6 +260,7 @@ export default function AiAssistantsPage() {
           onRotate={() => handleRotate(a)}
           onSetActive={(next) => handleSetActive(a, next)}
           onDelete={() => handleDelete(a)}
+          onConfirmIdentifiable={() => handleConfirmIdentifiable(a)}
           onPatientsChanged={reload}
         />
       ))}
@@ -270,7 +283,7 @@ function CreateAssistantForm({
   const [notes, setNotes] = useState("");
   const [catalog, setCatalog] = useState<ScopeCatalogEntry[] | null>(null);
   const [perms, setPerms] = useState<Record<string, boolean>>({});
-  const [deidentify, setDeidentify] = useState(true);
+  const [acknowledged, setAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -362,7 +375,7 @@ function CreateAssistantForm({
         model_id: modelId.trim() || null,
         notes: notes.trim() || null,
         permissions: selected,
-        deidentify_on_use: deidentify,
+        acknowledges_identifiable_data: true,
       };
       const created = await aiAssistantsApi.create(payload);
       onCreated(created);
@@ -531,7 +544,7 @@ function CreateAssistantForm({
       <label
         style={{
           display: "flex",
-          alignItems: "center",
+          alignItems: "flex-start",
           gap: "0.4rem",
           marginTop: "0.75rem",
           padding: "0.5rem",
@@ -541,13 +554,14 @@ function CreateAssistantForm({
       >
         <input
           type="checkbox"
-          checked={deidentify}
-          onChange={(e) => setDeidentify(e.target.checked)}
+          required
+          checked={acknowledged}
+          onChange={(e) => setAcknowledged(e.target.checked)}
         />
         <div>
-          <strong>{t("deidentifyLabel")}</strong>
+          <strong>{t("identifiableAckLabel")}</strong>
           <div className="meta" style={{ fontSize: "0.8rem" }}>
-            {t("deidentifyHint")}
+            {t("identifiableAckHint")}
           </div>
         </div>
       </label>
@@ -558,7 +572,7 @@ function CreateAssistantForm({
         <button type="button" className="ghost" onClick={onCancel} disabled={busy}>
           {t("cancel")}
         </button>
-        <button type="submit" disabled={busy}>
+        <button type="submit" disabled={busy || !acknowledged}>
           {busy ? t("creating") : t("create")}
         </button>
       </div>
@@ -585,7 +599,6 @@ function EditAssistantForm({
   const [perms, setPerms] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(assistant.permissions.map((k) => [k, true])),
   );
-  const [deidentify, setDeidentify] = useState(assistant.deidentify_on_use);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -677,7 +690,6 @@ function EditAssistantForm({
         model_id: modelId.trim() || null,
         notes: notes.trim() || null,
         permissions: selected,
-        deidentify_on_use: deidentify,
       });
       onSaved();
     } catch (e) {
@@ -844,30 +856,6 @@ function EditAssistantForm({
           })}
       </fieldset>
 
-      <label
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "0.4rem",
-          marginTop: "0.75rem",
-          padding: "0.5rem",
-          border: "1px solid var(--bv-card-border, #e5e7eb)",
-          borderRadius: 4,
-        }}
-      >
-        <input
-          type="checkbox"
-          checked={deidentify}
-          onChange={(e) => setDeidentify(e.target.checked)}
-        />
-        <div>
-          <strong>{t("deidentifyLabel")}</strong>
-          <div className="meta" style={{ fontSize: "0.8rem" }}>
-            {t("deidentifyHint")}
-          </div>
-        </div>
-      </label>
-
       <div
         style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem", justifyContent: "flex-end" }}
       >
@@ -888,6 +876,7 @@ function AssistantCard({
   onRotate,
   onSetActive,
   onDelete,
+  onConfirmIdentifiable,
   onPatientsChanged,
 }: {
   assistant: AiAssistant;
@@ -895,6 +884,7 @@ function AssistantCard({
   onRotate: () => void;
   onSetActive: (next: boolean) => void;
   onDelete: () => void;
+  onConfirmIdentifiable: () => void;
   onPatientsChanged: () => Promise<void> | void;
 }) {
   const t = useTranslations("aiShare");
@@ -973,6 +963,27 @@ function AssistantCard({
           </button>
         </div>
       </div>
+
+      {assistant.identifiable_data_acknowledged_at === null && (
+        <div
+          role="alert"
+          style={{
+            marginTop: "0.6rem",
+            padding: "0.6rem",
+            border: "1px solid var(--bv-warning-border, #f5c26b)",
+            background: "var(--bv-warning-bg, #fff8eb)",
+            borderRadius: 4,
+          }}
+        >
+          <strong>{t("unconfirmedTitle")}</strong>
+          <div className="meta" style={{ fontSize: "0.85rem", margin: "0.3rem 0 0.5rem" }}>
+            {t("unconfirmedBody")}
+          </div>
+          <button type="button" onClick={onConfirmIdentifiable}>
+            {t("confirmIdentifiable")}
+          </button>
+        </div>
+      )}
 
       {open && (
         <PatientShareList

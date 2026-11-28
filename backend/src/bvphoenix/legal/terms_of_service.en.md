@@ -1,5 +1,5 @@
 ---
-version: 2026-11-27
+version: 2026-11-28
 status: draft
 ---
 # bitvision phoenix terms of service
@@ -36,7 +36,7 @@ You can share your data with other people through links, delegations or invitati
 
 Some features (summaries, questions about a record, classification of care phases) send part of the data to an external artificial intelligence provider, named in the privacy policy. **That data may include identifying details**, such as the patient's name and date of birth. Use these features only if you are comfortable with that.
 
-If you connect an artificial intelligence assistant to your account, it reaches the patients you granted it, with the permissions you gave it. What the assistant does with that data depends on whoever provides it, not on us.
+If you connect an artificial intelligence assistant to your account, it reaches the patients you granted it, with the permissions you gave it, and receives their data as it is, including name, date of birth and the other data that identifies them: it is not de-identified. You confirm this when you create the assistant. What the assistant does with that data depends on whoever provides it, not on us.
 
 ## 7. Availability and retention
 

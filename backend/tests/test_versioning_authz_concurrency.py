@@ -570,6 +570,7 @@ class TestAgentTokenBoundaries:
             owner_subject_id=owner.subject_id,
             label="boundary-test",
             permissions=["patient:read"],
+            identifiable_data_acknowledged_at=datetime.now(UTC),
             client_id=f"test-{uuid.uuid4().hex[:12]}",
         )
         db.add(assistant)

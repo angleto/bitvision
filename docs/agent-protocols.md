@@ -402,8 +402,17 @@ Mounted under `/api/ai-assistants` (see
 
 - `POST /api/ai-assistants` — create assistant + mint first token.
   Body: `{label, provider?, model_id?, notes?, permissions: [...],
-  deidentify_on_use?, ttl_seconds?}`. The raw JWT is in the
-  response **exactly once**.
+  acknowledges_identifiable_data: true, ttl_seconds?}`. The raw JWT
+  is in the response **exactly once**. The acknowledgement is
+  required: an assistant receives the granted patients' data as it
+  is, identifying data included, and nothing is de-identified on the
+  way. (A `deidentify_on_use` switch used to be offered here; nothing
+  read it, and it was removed.)
+- `POST /api/ai-assistants/{id}/confirm-identifiable-data` — the
+  owner, and only the owner, confirms the same for an assistant
+  created before the acknowledgement existed. Until then that
+  assistant is refused with `403 assistant_confirmation_required`,
+  through its secret and through a legacy agent JWT alike.
 - `GET /api/ai-assistants` — list the user's assistants with the
   active-token summary (token mask, expiry) + patient count.
 - `PATCH /api/ai-assistants/{id}` — edit metadata + permissions.

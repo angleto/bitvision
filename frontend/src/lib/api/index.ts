@@ -2612,7 +2612,12 @@ export interface AiAssistant {
   model_id: string | null;
   notes: string | null;
   permissions: string[];
-  deidentify_on_use: boolean;
+  /**
+   * When the owner confirmed that this assistant receives identifying
+   * patient data (nothing is de-identified on the way). ``null``: never
+   * confirmed, and the backend refuses the assistant until it is.
+   */
+  identifiable_data_acknowledged_at: string | null;
   patient_count: number;
   /** Stable public identifier of the assistant ("bvp_agt_<uuid>"). */
   client_id: string;
@@ -2641,7 +2646,7 @@ export interface AiAssistantCreateInput {
   model_id?: string | null;
   notes?: string | null;
   permissions: string[];
-  deidentify_on_use?: boolean;
+  acknowledges_identifiable_data: true;
 }
 
 export interface AiAssistantUpdateInput {
@@ -2650,7 +2655,6 @@ export interface AiAssistantUpdateInput {
   model_id?: string | null;
   notes?: string | null;
   permissions?: string[];
-  deidentify_on_use?: boolean;
   is_active?: boolean;
 }
 
@@ -2700,6 +2704,11 @@ export const aiAssistantsApi = {
   rotate: (id: string) =>
     request<AiAssistantCreated>(`/api/ai-assistants/${id}/rotate`, {
       method: "POST",
+    }),
+  confirmIdentifiableData: (id: string) =>
+    request<AiAssistant>(`/api/ai-assistants/${id}/confirm-identifiable-data`, {
+      method: "POST",
+      json: { acknowledges_identifiable_data: true },
     }),
   listPatients: (id: string) =>
     request<AssistantSharedPatient[]>(`/api/ai-assistants/${id}/patients`),

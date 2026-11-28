@@ -301,6 +301,7 @@ async def _mint_agent(
         owner_subject_id=owner.subject_id,
         label="calsub-agent",
         permissions=scopes,
+        identifiable_data_acknowledged_at=datetime.now(UTC),
         # client_id is NOT NULL + unique with no server default; the
         # legacy agent-JWT path we exercise does not use the
         # per-assistant secret, so a unique placeholder is enough.

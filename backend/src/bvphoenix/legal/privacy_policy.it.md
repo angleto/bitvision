@@ -1,5 +1,5 @@
 ---
-version: 2026-11-27
+version: 2026-11-28
 status: draft
 ---
 # Informativa sulla privacy di bitvision phoenix
@@ -30,7 +30,7 @@ Non usiamo i tuoi dati per pubblicità e non li vendiamo.
 
 - **Scaleway SAS** (Francia, Unione Europea): server, database, archiviazione dei file e invio delle email. I dati sono conservati nella regione di Parigi.
 - **Anthropic PBC** (Stati Uniti): solo quando usi le funzioni di intelligenza artificiale (riepiloghi, domande sul fascicolo, classificazione delle fasi di cura). Riceve la parte dei dati necessaria a quella richiesta, **compresi elementi identificativi come nome e data di nascita del paziente**. Il trasferimento fuori dall'Unione Europea avviene sulla base di [DA COMPLETARE: decisione di adeguatezza, clausole contrattuali tipo o altra base].
-- **Persone e assistenti con cui condividi:** i destinatari dei tuoi link, deleghe e inviti, e gli assistenti di intelligenza artificiale che colleghi al tuo account, per i pazienti che concedi loro.
+- **Persone e assistenti con cui condividi:** i destinatari dei tuoi link, deleghe e inviti, e gli assistenti di intelligenza artificiale che colleghi al tuo account, per i pazienti che concedi loro. Gli assistenti ricevono quei dati così come sono, dati identificativi compresi.
 - **Telegram**, solo se attivi tu le notifiche su quel canale.
 
 Non usiamo servizi di analisi del traffico né di tracciamento.

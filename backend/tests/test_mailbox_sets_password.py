@@ -303,6 +303,7 @@ async def test_no_credential_of_the_earlier_holder_survives_the_proof(
         owner_subject_id=squat.subject_id,
         label="Claude",
         permissions=["patient:read"],
+        identifiable_data_acknowledged_at=datetime.now(UTC),
         client_id="cid-" + uuid.uuid4().hex[:12],
         client_secret_hash=hashlib.sha256(secret.encode()).hexdigest(),
         client_secret_prefix=secret[:8],

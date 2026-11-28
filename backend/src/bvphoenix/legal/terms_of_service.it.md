@@ -1,5 +1,5 @@
 ---
-version: 2026-11-27
+version: 2026-11-28
 status: draft
 ---
 # Termini d'uso di bitvision phoenix
@@ -36,7 +36,7 @@ Puoi condividere i tuoi dati con altre persone tramite link, deleghe o inviti. *
 
 Alcune funzioni (riepiloghi, domande sul fascicolo, classificazione delle fasi di cura) inviano parte dei dati a un fornitore esterno di intelligenza artificiale, indicato nell'informativa sulla privacy. **Questi dati possono includere elementi identificativi**, come nome e data di nascita del paziente. Usa queste funzioni solo se ti va bene.
 
-Se colleghi un assistente di intelligenza artificiale al tuo account, quell'assistente accede ai pazienti che gli hai concesso, con i permessi che gli hai dato. Ciò che l'assistente fa con quei dati dipende da chi lo fornisce, non da noi.
+Se colleghi un assistente di intelligenza artificiale al tuo account, quell'assistente accede ai pazienti che gli hai concesso, con i permessi che gli hai dato, e riceve i loro dati così come sono, compresi nome, data di nascita e gli altri dati che li identificano: non vengono de-identificati. Lo confermi quando crei l'assistente. Ciò che l'assistente fa con quei dati dipende da chi lo fornisce, non da noi.
 
 ## 7. Disponibilità e conservazione
 

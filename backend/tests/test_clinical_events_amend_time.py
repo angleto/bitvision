@@ -918,6 +918,7 @@ async def assistant_secret(db_session: AsyncSession, ctx):
         owner_subject_id=ctx.subject_id,
         label=f"amend-agent-{uuid.uuid4().hex[:8]}",
         permissions=["patient:read", "consultation:write"],
+        identifiable_data_acknowledged_at=datetime.now(UTC),
         client_id=f"cid-{uuid.uuid4().hex[:24]}",
         client_secret_hash=hashlib.sha256(secret.encode("utf-8")).hexdigest(),
         client_secret_prefix=secret[:8],
