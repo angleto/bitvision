@@ -296,6 +296,15 @@ versions and changes nothing. The consent rows then carry
 `{"explicit": true, "version": ...}`. A reset of an address already
 proved does not ask again.
 
+What this does not cover: accounts whose address was proved before the
+texts were in force, or before a new version came out. Their consent rows
+carry no version, or an older one, and nothing asks them again, at login
+or at a later reset. Marking the texts `in_force` for the first time, or
+publishing a new version, therefore needs a re-acceptance flow for those
+accounts first (an authenticated request answering
+`403 terms_acceptance_required` until the current versions are
+accepted), and that flow does not exist yet.
+
 As of 2026-11-27 both texts are drafts written from what the code does,
 with the controller's identity, the basis of the transfer to the AI
 provider and the audit-log retention left to complete. Marking them

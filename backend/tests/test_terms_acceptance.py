@@ -43,6 +43,7 @@ from bvphoenix.db.models import (
     PasswordResetToken,
     Subject,
     User,
+    UserSession,
 )
 from bvphoenix.db.models.gdpr import REQUIRED_CONSENT_KINDS
 from bvphoenix.db.session import get_db
@@ -160,6 +161,22 @@ async def test_a_first_proof_without_the_acceptance_changes_nothing(
 ):
     user = await unproved()
     raw = await issue_verification_token(db_session, user, get_settings())
+    # A login made before the link was opened: a refused proof must not
+    # end it, because a refused proof is no proof.
+    later = datetime.now(UTC) + timedelta(days=30)
+    login = uuid.uuid4()
+    db_session.add(
+        UserSession(
+            id=login,
+            user_subject_id=user.subject_id,
+            policy="standard",
+            created_at=datetime.now(UTC),
+            last_seen_at=datetime.now(UTC),
+            idle_expires_at=later,
+            hard_expires_at=later,
+            mfa_satisfied=False,
+        )
+    )
     await db_session.commit()
     # The refusal rolls the request's session back, which here is the
     # test's too: read nothing off ``user`` after it.
@@ -193,6 +210,8 @@ async def test_a_first_proof_without_the_acceptance_changes_nothing(
     assert (
         await db_session.execute(select(Consent.id).where(Consent.user_subject_id == sid))
     ).first() is None
+    session = await _fresh(db_session, UserSession, UserSession.id == login)
+    assert session.revoked_at is None, "a refused proof must not end a login"
 
 
 @pytest.mark.asyncio
@@ -264,8 +283,12 @@ async def test_a_reset_that_is_a_first_proof_asks_for_it(db_session, unproved, t
 
 @pytest.mark.asyncio
 @skip_if_no_db
-async def test_while_the_texts_are_drafts_nothing_is_asked(db_session, unproved, monkeypatch):
-    monkeypatch.setattr(legal, "acceptance_required", lambda: False)
+async def test_while_the_texts_are_drafts_nothing_is_asked(db_session, unproved):
+    # The shipped files, read for real: this is the state production runs
+    # in until somebody marks the texts in force.
+    legal.documents.cache_clear()
+    if legal.acceptance_required():
+        pytest.skip("the shipped texts are in force; the draft state is no longer shipped")
     user = await unproved()
     raw = await issue_verification_token(db_session, user, get_settings())
     await db_session.commit()
