@@ -1,41 +1,64 @@
-"""``revoked_at`` enforcement on the per-assistant secret auth path.
+"""``revoked_at`` enforcement on every way an assistant authenticates.
 
-A leaked ``client_secret`` must be retirable independently of the
-``is_active`` soft-pause flag. The auth resolver looks at both columns
-so an operator who hits ``POST /api/ai-assistants/{id}/revoke``
-immediately renders the plaintext credential inert, even if a future
-PATCH flips ``is_active`` back to True without rotating.
+A leaked credential must be retirable independently of the
+``is_active`` pause flag: ``POST /api/ai-assistants/{id}/revoke`` makes
+the assistant's secret and its access tokens inert at once, even if a
+later PATCH flips ``is_active`` back on.
 
-These tests are pure / no-DB by design — the integration path lives
-in the e2e suite. We pin two invariants:
-
-  * source-level: the resolver's SELECT references ``revoked_at`` so a
-    refactor cannot silently drop the filter;
-  * model-level: ``AgentAssistant`` carries the ``revoked_at`` column
-    (so the migration / model drift cannot mask the auth gate).
+The invariant is checked by behaviour, through the real auth chain. It
+was checked before by searching the resolver's source for the filter
+text, which broke on a refactor that kept the rule and would have
+passed one that kept the text and lost the rule. Observed failing with
+the ``revoked_at`` check removed from ``auth.deps._enter_as_assistant``.
 """
 
 from __future__ import annotations
 
-import inspect
+import hashlib
+import uuid
+from datetime import UTC, datetime
 
+import pytest
 from sqlalchemy import inspect as sa_inspect
 
-from bvphoenix.auth import deps as deps_module
 from bvphoenix.db.models import AgentAssistant
+from bvphoenix.services import agent_access
+from tests.conftest import client_as_bearer, skip_if_no_db
 
 
-def test_resolver_source_references_revoked_at_filter() -> None:
-    """Pin the invariant at the source level so a refactor that drops
-    the ``revoked_at`` filter from the SELECT fails CI even when no
-    Postgres is reachable to run the integration cases."""
-    src = inspect.getsource(deps_module._resolve_assistant_secret)
-    assert "revoked_at.is_(None)" in src, (
-        "the per-assistant secret resolver must reject revoked rows"
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_a_revoked_assistant_is_refused_through_every_door(db_session, make_user):
+    owner = await make_user()
+    secret = "assistant-secret-" + uuid.uuid4().hex
+    assistant = AgentAssistant(
+        owner_subject_id=owner.subject_id,
+        label="Claude",
+        permissions=["patients:read"],
+        identifiable_data_acknowledged_at=datetime.now(UTC),
+        client_id=f"bvp_agt_{uuid.uuid4().hex}",
+        client_secret_hash=hashlib.sha256(secret.encode()).hexdigest(),
+        client_secret_prefix=secret[:8],
+        is_active=True,
     )
-    # Also check the legacy soft-pause flag is still part of the same
-    # WHERE clause — defence in depth.
-    assert "is_active.is_(True)" in src
+    db_session.add(assistant)
+    await db_session.flush()
+    token, _ = await agent_access.mint_access_token(
+        db_session, assistant_id=assistant.id, ttl_seconds=3600
+    )
+    await db_session.commit()
+
+    for bearer in (secret, token):
+        async with client_as_bearer(db_session, bearer) as agent:
+            assert (await agent.get("/api/me/scopes")).status_code == 200
+
+    assistant.revoked_at = datetime.now(UTC)
+    await db_session.commit()
+    assert assistant.is_active is True, "the pause flag alone would let it in"
+
+    for bearer in (secret, token):
+        async with client_as_bearer(db_session, bearer) as agent:
+            assert (await agent.get("/api/me/scopes")).status_code == 401
 
 
 def test_model_has_revoked_at_column() -> None:

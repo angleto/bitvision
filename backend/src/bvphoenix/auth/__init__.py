@@ -1,10 +1,10 @@
 """Authentication & token issuance.
 
 bitvision phoenix uses local username + bcrypt + JWT signed with
-``BVP_JWT_SECRET``. AI assistants authenticate to the MCP transport
-with per-assistant client_id/client_secret pairs (see
-``api/ai_assistants.py``); the MCP gate resolves the bearer secret
-hash via ``api/internal_auth.py``.
+``BVP_JWT_SECRET``. AI assistants present an OAuth access token issued
+by ``api/oauth.py`` after a person's consent, or their own secret (see
+``api/ai_assistants.py``); ``auth/deps.py`` resolves both, for the REST
+API and for the MCP server, which forwards the caller's bearer.
 """
 
 from bvphoenix.auth.deps import (
@@ -20,7 +20,7 @@ from bvphoenix.auth.deps import (
     require_user,
 )
 from bvphoenix.auth.passwords import hash_password, verify_password
-from bvphoenix.auth.tokens import decode_token, issue_access_token, issue_agent_token
+from bvphoenix.auth.tokens import decode_token, issue_access_token
 
 __all__ = [
     "active_share_grant",
@@ -30,7 +30,6 @@ __all__ = [
     "enforce_agent_scope",
     "hash_password",
     "issue_access_token",
-    "issue_agent_token",
     "optional_user",
     "require_admin",
     "require_admin_or_scoped_agent",

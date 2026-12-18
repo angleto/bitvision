@@ -21,6 +21,7 @@ Tools are organized into families:
 """
 
 import asyncio
+import sys
 
 import httpx
 from mcp.server import Server
@@ -31,7 +32,7 @@ from bvmcp import __version__
 from bvmcp._tool_registry import TOOL_MODULES
 from bvmcp.config import get_settings
 from bvmcp.feature_flags import get_feature_flags, is_tool_available
-from bvmcp.tools.client import format_http_error
+from bvmcp.tools.client import close_backend, format_http_error
 
 settings = get_settings()
 
@@ -100,10 +101,15 @@ async def call_tool(name: str, arguments: dict | None) -> list[TextContent | Ima
 
 
 async def main() -> None:
-    async with stdio_server() as (read_stream, write_stream):
-        await server.run(read_stream, write_stream, server.create_initialization_options())
+    try:
+        async with stdio_server() as (read_stream, write_stream):
+            await server.run(read_stream, write_stream, server.create_initialization_options())
+    finally:
+        await close_backend()
 
 
 if __name__ == "__main__":
-    print(f"bitvision phoenix MCP server {__version__}")
+    # stderr: stdout is the JSON-RPC channel, and a line on it that is
+    # not a message breaks the host's parser.
+    print(f"bitvision phoenix MCP server {__version__}", file=sys.stderr)
     asyncio.run(main())

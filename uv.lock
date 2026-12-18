@@ -611,7 +611,7 @@ requires-dist = [
     { name = "slowapi", specifier = ">=0.1.9" },
     { name = "starlette", specifier = ">=0.41.0" },
     { name = "structlog", specifier = ">=24.4.0" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.32.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.44.0" },
 ]
 provides-extras = ["dev"]
 

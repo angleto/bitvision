@@ -95,23 +95,24 @@ Trasformare il connettore MCP da stdio (Claude Desktop locale) a
 remote HTTP, autenticato con credenziali per-assistant emesse
 direttamente da phoenix. ADR 0018 (OAuth via Authentik) è stato
 sostituito da ADR 0019 dopo che l'integrazione Authentik si è
-rivelata l'astrazione sbagliata per gli AI agent.
+rivelata l'astrazione sbagliata per gli AI agent; ADR 0019 è a sua
+volta sostituito da ADR 0024 (il backend è l'authorization server, con
+il consenso della persona).
 
 Posizionato subito dopo Sprint 1 perché:
 - Sblocca testing UX dei write endpoint Sprint 2+ direttamente da claude.ai web,
   senza che ogni utente debba installare Python + uv + bvmcp.
-- Le dipendenze tecniche (HTTP transport, bearer-resolve RPC, deploy) sono
+- Le dipendenze tecniche (HTTP transport, risoluzione del bearer, deploy) sono
   indipendenti dal foundation cross-cutting di Sprint 1.
 
 ### Tasks
 
 - [x] [P0][S1.5] **MCP HTTP transport entry point**: `mcp/src/bvmcp/server_http.py` (riuso `_TOOL_MODULES`, MCP SDK Streamable HTTP transport, ContextVar per il principal)
-- [x] [P0][S1.5] **Bearer hash gate**: `mcp/src/bvmcp/auth.py` (sha256 + TTL cache 60s positivo / 10s negativo, fail-closed quando `BVP_MCP_BACKEND_INTERNAL_KEY` è vuoto)
-- [x] [P0][S1.5] **Internal resolve RPC**: `backend/src/bvphoenix/api/internal_auth.py` (POST `/api/internal/agent-bearer/resolve`, X-Internal-Key gated)
+- [x] [P0][S1.5] **Bearer gate**: `mcp/src/bvmcp/auth.py`. Superseded by ADR 0024: the bearer is resolved with `GET /api/me/scopes`, and the internal resolve RPC with its shared key was removed.
 - [x] [P0][S1.5] **Per-assistant credentials migration**: Alembic `0068_assistant_credentials.py` (drop `authentik_email`, add `client_id`/`client_secret_hash`/`client_secret_prefix`)
 - [x] [P0][S1.5] **Backend agent-secret resolver**: `_resolve_assistant_secret` in `auth/deps.py` (hash bearer + lookup `AgentAssistant`, popola `request.state.is_agent`/`agent_scope`/`agent_patient_ids`)
 - [x] [P0][S1.5] **Reveal-once UI + rotate**: `frontend/src/app/settings/ai-assistants/page.tsx` (CredentialsRevealCard, Rotate button, copy/save warning)
-- [x] [P0][S1.5] **Deploy K8s**: `deploy/bvphoenix-production-k8s-deploy/mcp-http-{deployment,service,configmap}.yaml` + `ingress/ingress-mcp.yaml` per `mcp.bitvision.example`; secret `bvphoenix-internal` con `BVP_INTERNAL_API_KEY`
+- [x] [P0][S1.5] **Deploy K8s**: `deploy/bvphoenix-production-k8s-deploy/mcp-http-{deployment,service,configmap}.yaml` + `ingress/ingress-mcp.yaml` per `mcp.bitvision.example`
 - [x] [P0][S1.5] **Dockerfile HTTP**: `infra/dockerfiles/mcp-http.Dockerfile`
 - [x] [P1][S1.5] **Rate limit per token + per IP**: sliding-window in-process limiter (default 50 req/s token, 200 req/s IP) via env `BVP_MCP_RATE_LIMIT_*`
 - [x] [P1][S1.5] **Audit log MCP HTTP**: endpoint `POST /api/audit/mcp` + hop fire-and-forget dal MCP HTTP, popola `audit_log` con `action='mcp_http_request'`, `actor_subject_id` = owner del client_secret risolto
@@ -120,11 +121,11 @@ Posizionato subito dopo Sprint 1 perché:
 
 ### Acceptance Sprint 1.5
 
-- Custom connector su claude.ai con URL `https://mcp.bitvision.example/mcp` +
-  client_id/client_secret emessi da Settings → AI assistants accetta tutti i tool.
+- Custom connector su claude.ai con il solo URL MCP, approvato dalla persona
+  sulla pagina di consenso (ADR 0024), accetta i tool che i permessi concedono.
 - Tool `list_patient_documents` chiamato da claude.ai web ritorna risultati
   identici allo stesso tool chiamato da MCP stdio locale.
-- Rotate del secret invalida il vecchio entro `BVP_MCP_BEARER_CACHE_TTL_SECONDS` (default 60s).
+- Rotate del secret invalida il vecchio entro `BVP_MCP_PRINCIPAL_CACHE_TTL_SECONDS` (default 30s).
 - Toggle `is_active=false` rifiuta richieste future entro la stessa finestra.
 - Rate limit 51° req/s da stesso token in 1s ritorna 429 con `Retry-After`.
 - Audit log popolato per ogni tool invocation con `actor_subject_id, tool, ip, status`.

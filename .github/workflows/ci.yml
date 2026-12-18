@@ -54,15 +54,38 @@ jobs:
   mcp-test:
     name: MCP lint + test
     runs-on: ubuntu-latest
+    # tests/test_oauth_e2e.py runs the real backend and the real mcp-http
+    # against this database and connects with the MCP SDK's OAuth client;
+    # BVP_REQUIRE_DB turns its skip-without-a-database into a failure.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: bvphoenix
+          POSTGRES_PASSWORD: bvphoenix
+          POSTGRES_DB: bvphoenix
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bvphoenix"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      BVP_DATABASE_URL: postgresql+asyncpg://bvphoenix:bvphoenix@localhost:5432/bvphoenix
+      BVP_DATABASE_URL_SYNC: postgresql+psycopg://bvphoenix:bvphoenix@localhost:5432/bvphoenix
+      BVP_REQUIRE_DB: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      # The MCP suite imports the backend's scope catalogue
-      # (tests/test_scope_catalogue_agreement.py), so it runs in the
-      # whole workspace's environment: ``uv sync`` inside mcp/ would
-      # install that member alone and drop bvphoenix. The image is
-      # unaffected: it builds mcp/ on its own and never imports it.
+      # The MCP suite imports the backend (the scope catalogue, and the
+      # whole app in the end-to-end test), so it runs in the whole
+      # workspace's environment: ``uv sync`` inside mcp/ would install
+      # that member alone and drop bvphoenix. The image is unaffected:
+      # it builds mcp/ on its own and never imports it.
       - run: uv sync --all-packages --extra dev
+      - working-directory: backend
+        run: uv run --no-sync alembic upgrade head
       - working-directory: mcp
         run: |
           uv run --no-sync ruff check src tests
@@ -123,7 +146,7 @@ jobs:
         run: |
           uv sync --extra dev
           uv run alembic upgrade head
-          uv run pytest tests/test_db_gate.py tests/test_clinical_event_documents.py tests/integration/test_catalog_db.py tests/test_hybrid_text_dense.py tests/test_clinical_events_calendar_v1.py tests/test_clinical_events_patch_api.py tests/test_clinical_events_amend_time.py tests/test_clinical_events_create_api.py tests/test_collab_fixes.py tests/test_contact_identity.py tests/test_invitation_reconciliation.py tests/test_login_throttling.py tests/test_contact_versioning.py tests/test_session_policy.py tests/test_admin_user_session_policy.py tests/test_session_policy_api.py tests/test_session_renewal.py tests/test_session_closing.py tests/test_contact_write_authz.py tests/test_share_link_access.py tests/test_oidc_login.py tests/test_mfa_enrolment.py tests/test_verify_email_link.py tests/test_register_uniform.py tests/test_mailbox_sets_password.py tests/test_report_and_consultation_lookups.py tests/test_terms_acceptance.py tests/test_assistant_identifiable_data.py -q
+          uv run pytest tests/test_db_gate.py tests/test_clinical_event_documents.py tests/integration/test_catalog_db.py tests/test_hybrid_text_dense.py tests/test_clinical_events_calendar_v1.py tests/test_clinical_events_patch_api.py tests/test_clinical_events_amend_time.py tests/test_clinical_events_create_api.py tests/test_collab_fixes.py tests/test_contact_identity.py tests/test_invitation_reconciliation.py tests/test_login_throttling.py tests/test_contact_versioning.py tests/test_session_policy.py tests/test_admin_user_session_policy.py tests/test_session_policy_api.py tests/test_session_renewal.py tests/test_session_closing.py tests/test_contact_write_authz.py tests/test_share_link_access.py tests/test_oidc_login.py tests/test_mfa_enrolment.py tests/test_verify_email_link.py tests/test_register_uniform.py tests/test_mailbox_sets_password.py tests/test_report_and_consultation_lookups.py tests/test_terms_acceptance.py tests/test_assistant_identifiable_data.py tests/test_oauth_server.py tests/test_agent_assistant_revoke.py -q
 
   search-eval:
     name: Search relevance gate

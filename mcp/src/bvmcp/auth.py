@@ -1,250 +1,199 @@
-"""Bearer-token auth for the MCP HTTP transport.
+"""Who is calling: the bearer of an MCP request, resolved by the backend.
 
-Each AI assistant configured in bitvision phoenix carries its own
-``client_secret`` (generated server-side at create / rotate time and
-shown to the operator exactly once). The MCP gate trusts whichever
-bearer matches an active assistant's secret hash:
+This server is an OAuth resource server and nothing more (ADR 0024). It
+issues no token and holds no credential of its own: it asks the backend
+``GET /api/me/scopes`` with the caller's own bearer, exactly as any
+client of the REST API would, and the backend answers with the assistant
+behind it, or refuses it. The same bearer then goes with every tool call
+and the backend enforces the assistant's permissions on each.
 
-1. ``Authorization: Bearer <secret>`` arrives on ``POST /mcp/``.
-2. We sha256-hex the bearer.
-3. We POST it to the phoenix backend's
-   ``/api/internal/agent-bearer/resolve`` endpoint, authenticated
-   with the in-cluster shared key ``BVP_INTERNAL_API_KEY``.
-4. The backend returns ``{owner_subject_id, scope, patient_ids,
-   …}`` on a hit, 404 on miss, 401 on internal-key mismatch.
-5. We build a :class:`Principal` and let the request proceed.
+The answer is cached per bearer for ``principal_cache_ttl_seconds``
+(never past the credential's expiry), and an unknown bearer for
+``principal_cache_negative_ttl_seconds``. The cache is a bound LRU of
+``principal_cache_max_entries``. A refusal with a stated reason (the
+owner has not confirmed what the assistant receives) is not cached, so
+confirming takes effect on the next request.
 
-Caching: the resolve call is cheap but not free (an in-cluster RPC
-per inbound MCP request would burn latency). We keep a tiny TTL
-cache (default 60s) keyed by the secret hash. Revocation
-(``is_active=false``, rotate, delete) takes effect at most one
-TTL after the change — acceptable for clinical agent flows.
+What it does not protect against: within the TTL, a revoked or
+re-permissioned assistant still sees its earlier tool list. Its calls
+are refused by the backend regardless, which checks every one.
 """
 
 from __future__ import annotations
 
+import enum
 import hashlib
 import re
 import time
-from dataclasses import dataclass, field
-from typing import Any
+from collections import OrderedDict
+from dataclasses import dataclass
+from datetime import datetime
 
 import httpx
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from bvmcp.config import get_settings
+from bvmcp.principal import Principal
+from bvmcp.tools.client import backend
 
 
-@dataclass(slots=True)
-class Principal:
-    """Identity + capabilities of the calling AI assistant."""
+class Refusal(enum.Enum):
+    """Why a bearer was not accepted, and so what the transport answers."""
 
-    assistant_id: str
-    owner_subject_id: str
-    owner_email: str
-    scope: frozenset[str]
-    patient_ids: frozenset[str]
-    raw_jwt: str  # backwards-compat alias for the bearer; downstream
-    # auditing keeps calling the field ``raw_jwt`` even
-    # though it's now an opaque secret, not a JWT.
+    # No credential, or one the backend does not know: 401, the client
+    # runs the OAuth flow.
+    MISSING = "missing"
+    INVALID = "invalid"
+    # A known assistant refused for a reason the backend names: 403,
+    # running the OAuth flow again would not change it.
+    FORBIDDEN = "forbidden"
+    # The backend did not answer: 503, retry.
+    UNAVAILABLE = "unavailable"
 
 
 class AuthError(Exception):
-    """Raised when the bearer is missing, malformed, or rejected by
-    the backend. ``status_code`` is the HTTP code the gate should
-    surface to the client (always 401 / 403 in practice)."""
-
-    def __init__(self, status_code: int, detail: str, *, slug: str | None = None) -> None:
+    def __init__(self, refusal: Refusal, detail: str, *, slug: str | None = None) -> None:
         super().__init__(detail)
-        self.status_code = status_code
+        self.refusal = refusal
         self.detail = detail
-        # The backend's problem slug when it refused for a stated
-        # reason (``assistant_confirmation_required``), so the client
-        # is told that reason rather than a generic "unauthorized".
+        # The backend's problem slug for a FORBIDDEN refusal.
         self.slug = slug
 
 
-class AuthSettings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_prefix="BVP_MCP_",
-        env_file=(".env", "../.env"),
-        extra="ignore",
-    )
-
-    # URL of the phoenix backend (in-cluster Service typically). The
-    # bearer-resolve RPC lives at ``<backend_base_url>/api/internal/
-    # agent-bearer/resolve``.
-    backend_base_url: str = Field(default="http://bvphoenix-backend:80")
-    # Shared key sent in ``X-Internal-Key`` for the resolve call.
-    # Empty disables auth entirely (test-only); production deploys
-    # set it via the ``bvphoenix-internal`` Secret.
-    backend_internal_key: str = Field(default="")
-    # Seconds to cache a successful lookup. Trade-off: longer means
-    # less RPC traffic but slower revocation.
-    bearer_cache_ttl_seconds: int = Field(default=60)
-    # Seconds to cache a *negative* lookup (404 / 401). Shorter so
-    # an operator who rotated a secret sees the new one work
-    # quickly, but non-zero so a brute-force attacker doesn't get
-    # one DB query per attempt.
-    bearer_cache_neg_ttl_seconds: int = Field(default=10)
-    bearer_resolve_timeout_seconds: float = Field(default=3.0)
-    # Set ``true`` only in test harnesses. When true the gate
-    # accepts any bearer and synthesises a Principal with no scope
-    # / no patients. NEVER set in production.
-    auth_disabled: bool = Field(default=False)
-
-
-_cached_settings: AuthSettings | None = None
-
-
-def get_auth_settings() -> AuthSettings:
-    global _cached_settings
-    if _cached_settings is None:
-        _cached_settings = AuthSettings()
-    return _cached_settings
-
-
 @dataclass(slots=True)
-class _CacheEntry:
-    principal: Principal | None  # None = negative cache
+class _Entry:
+    principal: Principal | None  # None: the bearer is unknown
     expires_at: float
 
 
-@dataclass(slots=True)
-class _BearerCache:
-    entries: dict[str, _CacheEntry] = field(default_factory=dict)
+class PrincipalCache:
+    """A bound LRU of resolved bearers, keyed by their SHA-256."""
 
-    def get(self, key: str) -> _CacheEntry | None:
-        entry = self.entries.get(key)
+    def __init__(self, max_entries: int) -> None:
+        self._max = max_entries
+        self._entries: OrderedDict[str, _Entry] = OrderedDict()
+
+    def get(self, key: str, now: float) -> _Entry | None:
+        entry = self._entries.get(key)
         if entry is None:
             return None
-        if time.time() >= entry.expires_at:
-            self.entries.pop(key, None)
+        if now >= entry.expires_at:
+            del self._entries[key]
             return None
+        self._entries.move_to_end(key)
         return entry
 
-    def put(self, key: str, principal: Principal | None, ttl: float) -> None:
-        self.entries[key] = _CacheEntry(principal=principal, expires_at=time.time() + ttl)
+    def put(self, key: str, entry: _Entry) -> None:
+        self._entries[key] = entry
+        self._entries.move_to_end(key)
+        while len(self._entries) > self._max:
+            self._entries.popitem(last=False)
 
-    def invalidate(self, key: str) -> None:
-        self.entries.pop(key, None)
-
-
-_cache = _BearerCache()
-
-
-def _hash_bearer(plaintext: str) -> str:
-    return hashlib.sha256(plaintext.encode("utf-8")).hexdigest()
+    def __len__(self) -> int:
+        return len(self._entries)
 
 
-async def _resolve_via_backend(secret_hash: str) -> dict[str, Any] | None:
-    """POST the secret hash to the backend. Returns the principal
-    payload on success; None on 404; raises AuthError on any other
-    failure path."""
-    settings = get_auth_settings()
-    if not settings.backend_internal_key:
-        # Fail closed — never call the backend without a key (an
-        # unconfigured deploy would otherwise run open).
-        raise AuthError(503, "MCP auth misconfigured (BVP_MCP_BACKEND_INTERNAL_KEY unset)")
-    url = f"{settings.backend_base_url.rstrip('/')}/api/internal/agent-bearer/resolve"
-    headers = {
-        "X-Internal-Key": settings.backend_internal_key,
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
-    body = {"secret_hash": secret_hash}
+_cache: PrincipalCache | None = None
+
+
+def _principal_cache() -> PrincipalCache:
+    global _cache
+    if _cache is None:
+        _cache = PrincipalCache(get_settings().principal_cache_max_entries)
+    return _cache
+
+
+def reset_principal_cache() -> None:
+    global _cache
+    _cache = None
+
+
+def _slug_of(response: httpx.Response) -> str:
     try:
-        async with httpx.AsyncClient(timeout=settings.bearer_resolve_timeout_seconds) as c:
-            resp = await c.post(url, headers=headers, json=body)
-    except httpx.HTTPError as exc:
-        raise AuthError(502, f"upstream resolve failed: {exc}") from exc
-    if resp.status_code == 200:
-        return resp.json()
-    if resp.status_code == 404:
+        body = response.json()
+    except ValueError:
+        return "forbidden"
+    slug = str(body.get("type", "")).rsplit("/", 1)[-1] if isinstance(body, dict) else ""
+    # Echoed into the problem body the transport writes: keep it to the
+    # slug alphabet whatever the backend sent.
+    return slug if re.fullmatch(r"[a-z0-9_]{1,64}", slug) else "forbidden"
+
+
+def _principal_from(body: dict, bearer: str) -> Principal | None:
+    if not body.get("is_agent"):
+        # A person's session token: this surface serves assistants,
+        # which a person connects through the OAuth flow.
         return None
-    if resp.status_code == 401:
-        raise AuthError(503, "MCP auth misconfigured (internal key rejected)")
-    if resp.status_code == 403:
-        # The assistant exists and is refused for a reason the backend
-        # names (its owner has not confirmed that it receives
-        # identifying data). Not cached: confirming takes effect on the
-        # next request.
+    expires_raw = body.get("credential_expires_at")
+    return Principal(
+        subject_id=str(body.get("subject_id", "")),
+        assistant_id=str(body.get("assistant_id") or ""),
+        assistant_label=str(body.get("assistant_label") or ""),
+        scope=frozenset(body.get("scopes") or ()),
+        patient_ids=frozenset(str(p) for p in body.get("patient_ids") or ()),
+        bearer=bearer,
+        expires_at=datetime.fromisoformat(expires_raw) if expires_raw else None,
+    )
+
+
+async def _ask_backend(bearer: str) -> Principal | None:
+    settings = get_settings()
+    try:
+        resp = await backend().get(
+            f"{settings.backend_base_url}/api/me/scopes",
+            headers={"Authorization": f"Bearer {bearer}", "Accept": "application/json"},
+            timeout=settings.backend_auth_timeout_seconds,
+        )
+    except httpx.HTTPError as exc:
+        raise AuthError(Refusal.UNAVAILABLE, "the backend did not answer") from exc
+    if resp.status_code == 200:
         try:
             body = resp.json()
-        except ValueError:
-            body = {}
-        slug = str(body.get("type", "")).rsplit("/", 1)[-1]
-        # Echoed into the problem body mcp-http writes by hand: keep it
-        # to the slug alphabet, whatever the upstream sent.
-        if not re.fullmatch(r"[a-z0-9_]{1,64}", slug):
-            slug = "forbidden"
-        raise AuthError(403, str(body.get("detail") or "assistant refused"), slug=slug)
-    raise AuthError(502, f"upstream resolve unexpected status {resp.status_code}")
+        except ValueError as exc:
+            raise AuthError(Refusal.UNAVAILABLE, "the backend answered unreadably") from exc
+        return _principal_from(body, bearer) if isinstance(body, dict) else None
+    if resp.status_code == 401:
+        return None
+    if resp.status_code == 403:
+        try:
+            detail = str(resp.json().get("detail") or "assistant refused")
+        except (ValueError, AttributeError):
+            detail = "assistant refused"
+        raise AuthError(Refusal.FORBIDDEN, detail, slug=_slug_of(resp))
+    raise AuthError(Refusal.UNAVAILABLE, f"the backend answered {resp.status_code}")
 
 
-async def validate_token(token: str) -> Principal:
-    """Validate a bearer secret and return a :class:`Principal`.
+async def resolve_principal(bearer: str | None) -> Principal:
+    """The assistant ``bearer`` belongs to. Raises :class:`AuthError`."""
+    if not bearer:
+        raise AuthError(Refusal.MISSING, "a bearer token is required")
+    settings = get_settings()
+    key = hashlib.sha256(bearer.encode("utf-8")).hexdigest()
+    cache = _principal_cache()
+    now = time.monotonic()
+    entry = cache.get(key, now)
+    if entry is not None:
+        if entry.principal is None:
+            raise AuthError(Refusal.INVALID, "the bearer token is not valid")
+        return entry.principal
 
-    Raises :class:`AuthError` on any validation failure.
-    """
-    settings = get_auth_settings()
-
-    if settings.auth_disabled:
-        return Principal(
-            assistant_id="test",
-            owner_subject_id="00000000-0000-0000-0000-000000000000",
-            owner_email="test@local",
-            scope=frozenset(),
-            patient_ids=frozenset(),
-            raw_jwt=token,
-        )
-
-    candidate = token.strip()
-    if not candidate or len(candidate) < 16:
-        raise AuthError(401, "bearer token missing or malformed")
-
-    secret_hash = _hash_bearer(candidate)
-
-    cached = _cache.get(secret_hash)
-    if cached is not None:
-        if cached.principal is None:
-            raise AuthError(401, "invalid bearer token")
-        return Principal(
-            assistant_id=cached.principal.assistant_id,
-            owner_subject_id=cached.principal.owner_subject_id,
-            owner_email=cached.principal.owner_email,
-            scope=cached.principal.scope,
-            patient_ids=cached.principal.patient_ids,
-            raw_jwt=token,
-        )
-
-    payload = await _resolve_via_backend(secret_hash)
-    if payload is None:
-        _cache.put(secret_hash, None, settings.bearer_cache_neg_ttl_seconds)
-        raise AuthError(401, "invalid bearer token")
-
-    principal = Principal(
-        assistant_id=str(payload.get("assistant_id", "")),
-        owner_subject_id=str(payload.get("owner_subject_id", "")),
-        owner_email=str(payload.get("owner_email", "")),
-        scope=frozenset(payload.get("scope", []) or []),
-        patient_ids=frozenset(payload.get("patient_ids", []) or []),
-        raw_jwt=token,
-    )
-    _cache.put(secret_hash, principal, settings.bearer_cache_ttl_seconds)
+    principal = await _ask_backend(bearer)
+    if principal is None:
+        cache.put(key, _Entry(None, now + settings.principal_cache_negative_ttl_seconds))
+        raise AuthError(Refusal.INVALID, "the bearer token is not valid")
+    ttl = settings.principal_cache_ttl_seconds
+    if principal.expires_at is not None:
+        remaining = (
+            principal.expires_at - datetime.now(principal.expires_at.tzinfo)
+        ).total_seconds()
+        ttl = max(0.0, min(ttl, remaining))
+    cache.put(key, _Entry(principal, now + ttl))
     return principal
-
-
-def has_scope(principal: Principal, scope: str) -> bool:
-    """True when the assistant was granted ``scope``. The catalogue is
-    flat (``bvphoenix.auth.agent_scopes``): no scope implies another."""
-    return scope in principal.scope
 
 
 __all__ = [
     "AuthError",
-    "AuthSettings",
-    "Principal",
-    "get_auth_settings",
-    "has_scope",
-    "validate_token",
+    "PrincipalCache",
+    "Refusal",
+    "reset_principal_cache",
+    "resolve_principal",
 ]

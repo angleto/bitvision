@@ -124,9 +124,9 @@ class Settings(BaseSettings):
     inbound_email_max_raw_bytes: int = Field(default=50 * 1024 * 1024)
     # Shared secret the MTA adapter presents on the internal inbound
     # endpoints (``X-Inbound-Key``). Deliberately distinct from
-    # ``internal_api_key``: the MTA terminates port 25 on the open
-    # Internet — least privilege says its credential must not open the
-    # mcp-resolve RPC too. Empty ⇒ endpoints disabled (503).
+    # any other service's: the MTA terminates port 25 on the open
+    # Internet, so its credential opens these endpoints and nothing
+    # else. Empty ⇒ endpoints disabled (503).
     inbound_internal_secret: str = Field(default="")
     # Per-address ingestion cap (messages/hour) — the anti-enumeration
     # backstop next to the MTA's own connection limits.
@@ -414,20 +414,27 @@ class Settings(BaseSettings):
     # Public URL of the frontend; used to build the link mailed to the
     # user. The frontend route /verify-email?token=<raw> consumes it.
     frontend_base_url: str = Field(default="http://localhost:3000")
-    # Public URL of the remote MCP HTTP transport. Surfaced to the
-    # operator on the AI-assistants page so they know what to paste
-    # into Claude.ai's custom-connector dialog. The value mirrors the
-    # ``mcp_public_url`` setting on the MCP service itself; phoenix
-    # reads its own copy because the MCP HTTP server is reachable from
-    # the public Internet but not from the phoenix backend (which
-    # would have to traverse a separate ingress).
+    # Public URL of the remote MCP HTTP transport. It is the resource an
+    # access token is issued for (RFC 8707: ``/authorize`` and ``/token``
+    # refuse any other ``resource``), and the URL the AI-assistants page
+    # tells a person to paste into an MCP host. mcp-http serves its
+    # protected-resource metadata under the same URL.
     mcp_public_url: str = Field(default="https://mcp.bitvision.example/mcp")
 
-    # Shared secret used by sibling services (mcp-http) to call
-    # ``POST /api/internal/agent-bearer/resolve``. Empty means the
-    # endpoint refuses every request — set in production via the
-    # ``bvphoenix-internal`` Secret created by ``create-secrets.sh``.
-    internal_api_key: str = Field(default="")
+    # OAuth 2.1 authorization server (ADR 0024). The issuer is the public
+    # origin that serves ``/.well-known/oauth-authorization-server``;
+    # its endpoints live under ``<issuer>/api/oauth``. The consent page
+    # is ``<frontend_base_url>/connect/assistant``.
+    oauth_issuer: str = Field(default="http://localhost:8000")
+    # How long a person has to decide on the consent page, and how long
+    # the code handed back to the client then lives.
+    oauth_authorization_ttl_seconds: int = Field(default=600, ge=60, le=3600)
+    # Lifetime of an access token issued through ``/api/oauth/token``.
+    # No refresh tokens: when it expires the host asks the person to
+    # connect again. 90 days, as Kiwiprocess; Mycelium uses 365. The
+    # shorter bound is chosen because the token reaches clinical data;
+    # revoking the assistant cuts it at once whatever its expiry.
+    oauth_access_token_ttl_seconds: int = Field(default=90 * 24 * 3600, ge=3600)
 
     # SMTP / email sender. ``smtp_host`` empty means dev mode: messages
     # are appended to logs/dev_emails.eml and printed to stdout.

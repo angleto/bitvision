@@ -5519,22 +5519,54 @@
         "type": "object"
       },
       "ConnectorInfoOut": {
-        "description": "Surfaced on the UI so the operator knows what to paste into\nClaude.ai's custom-connector form.",
+        "description": "The URL a person pastes into an MCP host's connector form. The\nsteps around it are interface text, in the frontend's catalogues.",
         "properties": {
-          "instructions_md": {
-            "title": "Instructions Md",
-            "type": "string"
-          },
           "mcp_url": {
             "title": "Mcp Url",
             "type": "string"
           }
         },
         "required": [
-          "mcp_url",
-          "instructions_md"
+          "mcp_url"
         ],
         "title": "ConnectorInfoOut",
+        "type": "object"
+      },
+      "ConsentApproveIn": {
+        "properties": {
+          "acknowledges_identifiable_data": {
+            "title": "Acknowledges Identifiable Data",
+            "type": "boolean"
+          },
+          "label": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "patient_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Patient Ids",
+            "type": "array"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "scopes",
+          "acknowledges_identifiable_data"
+        ],
+        "title": "ConsentApproveIn",
         "type": "object"
       },
       "ConsentAsOfStateOut": {
@@ -5558,6 +5590,40 @@
         "title": "ConsentAsOfStateOut",
         "type": "object"
       },
+      "ConsentAssistantOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "patient_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Patient Ids",
+            "type": "array"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "permissions",
+          "patient_ids"
+        ],
+        "title": "ConsentAssistantOut",
+        "type": "object"
+      },
       "ConsentChangeIn": {
         "properties": {
           "granted": {
@@ -5576,6 +5642,19 @@
           "granted"
         ],
         "title": "ConsentChangeIn",
+        "type": "object"
+      },
+      "ConsentDecisionOut": {
+        "properties": {
+          "redirect_to": {
+            "title": "Redirect To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "redirect_to"
+        ],
+        "title": "ConsentDecisionOut",
         "type": "object"
       },
       "ConsentLedgerEventOut": {
@@ -5775,6 +5854,48 @@
           "revoked_at"
         ],
         "title": "ConsentOut",
+        "type": "object"
+      },
+      "ConsentRequestOut": {
+        "properties": {
+          "assistant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConsentAssistantOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "client_name": {
+            "title": "Client Name",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "redirect_host": {
+            "title": "Redirect Host",
+            "type": "string"
+          },
+          "requested_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Requested Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "client_name",
+          "redirect_host",
+          "requested_scopes",
+          "expires_at",
+          "assistant"
+        ],
+        "title": "ConsentRequestOut",
         "type": "object"
       },
       "ConsentRevokeIn": {
@@ -6274,49 +6395,6 @@
           }
         },
         "title": "ConsultationUpdateIn",
-        "type": "object"
-      },
-      "ConsumeOAuthCodeIn": {
-        "properties": {
-          "code": {
-            "maxLength": 64,
-            "minLength": 8,
-            "title": "Code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code"
-        ],
-        "title": "ConsumeOAuthCodeIn",
-        "type": "object"
-      },
-      "ConsumeOAuthCodeOut": {
-        "properties": {
-          "client_id": {
-            "title": "Client Id",
-            "type": "string"
-          },
-          "code_challenge": {
-            "title": "Code Challenge",
-            "type": "string"
-          },
-          "code_challenge_method": {
-            "title": "Code Challenge Method",
-            "type": "string"
-          },
-          "redirect_uri": {
-            "title": "Redirect Uri",
-            "type": "string"
-          }
-        },
-        "required": [
-          "client_id",
-          "redirect_uri",
-          "code_challenge",
-          "code_challenge_method"
-        ],
-        "title": "ConsumeOAuthCodeOut",
         "type": "object"
       },
       "ContactCreateIn": {
@@ -13769,68 +13847,6 @@
         "title": "MfaStatusOut",
         "type": "object"
       },
-      "MintOAuthCodeIn": {
-        "properties": {
-          "client_id": {
-            "maxLength": 64,
-            "minLength": 8,
-            "title": "Client Id",
-            "type": "string"
-          },
-          "code_challenge": {
-            "maxLength": 128,
-            "minLength": 8,
-            "title": "Code Challenge",
-            "type": "string"
-          },
-          "code_challenge_method": {
-            "maxLength": 16,
-            "minLength": 4,
-            "title": "Code Challenge Method",
-            "type": "string"
-          },
-          "redirect_uri": {
-            "maxLength": 2048,
-            "minLength": 4,
-            "title": "Redirect Uri",
-            "type": "string"
-          },
-          "ttl_seconds": {
-            "default": 600,
-            "maximum": 3600.0,
-            "minimum": 30.0,
-            "title": "Ttl Seconds",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "client_id",
-          "redirect_uri",
-          "code_challenge",
-          "code_challenge_method"
-        ],
-        "title": "MintOAuthCodeIn",
-        "type": "object"
-      },
-      "MintOAuthCodeOut": {
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "expires_at": {
-            "format": "date-time",
-            "title": "Expires At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "expires_at"
-        ],
-        "title": "MintOAuthCodeOut",
-        "type": "object"
-      },
       "MipCineOut": {
         "properties": {
           "frame_count": {
@@ -14001,7 +14017,7 @@
         "type": "object"
       },
       "MyScopesOut": {
-        "description": "OAuth scopes the caller currently holds.",
+        "description": "Who the caller is and what it may do.\n\nFor a person, ``scopes`` is empty: a person's reach is decided by\ntheir role and their grants, not by scopes. For an assistant it is\nthe permission list on its row, read on this request (``auth.deps``),\nand the remaining fields say which assistant and which patients.\nThe MCP server reads this, with the caller's own bearer, to learn\nthe principal it serves.",
         "properties": {
           "agent_token_id": {
             "anyOf": [
@@ -14015,6 +14031,41 @@
             ],
             "title": "Agent Token Id"
           },
+          "assistant_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assistant Id"
+          },
+          "assistant_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assistant Label"
+          },
+          "credential_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Expires At"
+          },
           "is_admin": {
             "title": "Is Admin",
             "type": "boolean"
@@ -14023,6 +14074,21 @@
             "default": false,
             "title": "Is Agent",
             "type": "boolean"
+          },
+          "patient_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patient Ids"
           },
           "scopes": {
             "items": {
@@ -19904,65 +19970,6 @@
           "new_password"
         ],
         "title": "ResetPasswordIn",
-        "type": "object"
-      },
-      "ResolveBearerIn": {
-        "properties": {
-          "secret_hash": {
-            "maxLength": 64,
-            "minLength": 64,
-            "title": "Secret Hash",
-            "type": "string"
-          }
-        },
-        "required": [
-          "secret_hash"
-        ],
-        "title": "ResolveBearerIn",
-        "type": "object"
-      },
-      "ResolveBearerOut": {
-        "properties": {
-          "assistant_id": {
-            "title": "Assistant Id",
-            "type": "string"
-          },
-          "is_active": {
-            "title": "Is Active",
-            "type": "boolean"
-          },
-          "owner_email": {
-            "title": "Owner Email",
-            "type": "string"
-          },
-          "owner_subject_id": {
-            "title": "Owner Subject Id",
-            "type": "string"
-          },
-          "patient_ids": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Patient Ids",
-            "type": "array"
-          },
-          "scope": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Scope",
-            "type": "array"
-          }
-        },
-        "required": [
-          "assistant_id",
-          "owner_subject_id",
-          "owner_email",
-          "scope",
-          "patient_ids",
-          "is_active"
-        ],
-        "title": "ResolveBearerOut",
         "type": "object"
       },
       "ResolveConflictIn": {
@@ -27646,6 +27653,26 @@
         ]
       }
     },
+    "/.well-known/oauth-authorization-server": {
+      "get": {
+        "description": "RFC 8414 metadata of the authorization server MCP hosts connect\nthrough (ADR 0024). The issuer is this host's root, so the document\nsits here rather than under ``/api``.",
+        "operationId": "oauth_authorization_server_metadata__well_known_oauth_authorization_server_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Oauth Authorization Server Metadata",
+        "tags": [
+          "oauth"
+        ]
+      }
+    },
     "/api/a2a": {
       "post": {
         "description": "A2A JSON-RPC 2.0 endpoint.\n\nSupports methods:\n- agent/sendMessage: Create or continue a task\n- agent/getTask: Get task state\n- agent/listTasks: List tasks for a context\n- agent/cancelTask: Cancel a task\n- agent/getAgentCard: Get the agent card (authenticated variant)",
@@ -28794,7 +28821,7 @@
         ]
       },
       "post": {
-        "description": "Create an assistant + mint its first machine-to-machine secret.\n\nThe plaintext ``client_secret`` is returned in the response and\nonly persisted as ``sha256(plaintext)``. The operator is expected\nto copy + paste it into the AI client (Claude.ai custom connector,\nCursor, …) immediately. A future call to ``POST /rotate`` issues a\nfresh secret and invalidates the old one.",
+        "description": "Create an assistant + mint its first machine-to-machine secret.\n\nThe plaintext ``client_secret`` is returned in the response and\nonly persisted as ``sha256(plaintext)``. The operator is expected\nto copy it into a client that cannot log in (Claude Code, a script)\nimmediately; a host that speaks OAuth connects without it\n(ADR 0024). A future call to ``POST /rotate`` issues a\nfresh secret and invalidates the old one.",
         "operationId": "create_assistant_api_ai_assistants_post",
         "requestBody": {
           "content": {
@@ -28841,7 +28868,7 @@
     },
     "/api/ai-assistants/connector-info": {
       "get": {
-        "description": "The remote MCP HTTP transport endpoint to register on Claude.ai.\n\nThe frontend pulls this on the assistants page and shows a\none-click-copy box. The instruction string is markdown-light so\nthe UI can render bullet points without ferrying yet another\ntranslation file.",
+        "description": "The remote MCP endpoint to register in a host (ADR 0024): the\nURL is all a host that speaks OAuth needs; it is sent to this site\nto log in and approve.",
         "operationId": "get_connector_info_api_ai_assistants_connector_info_get",
         "responses": {
           "200": {
@@ -36212,66 +36239,6 @@
         "summary": "Download Instance"
       }
     },
-    "/api/internal/agent-bearer/resolve": {
-      "post": {
-        "description": "Map a bearer-secret sha256 to its assistant + principal context.\n\nReturns 404 when no active assistant matches; 403\n``assistant_confirmation_required`` when it matches but its owner\nnever confirmed that it receives identifying data; 401 when the\ncalling service didn't present a valid ``X-Internal-Key``. Active means\n``is_active = true`` AND ``client_secret_hash`` is set (defend\nagainst rows that were created before a secret was minted).",
-        "operationId": "resolve_agent_bearer_api_internal_agent_bearer_resolve_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Internal-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Internal-Key"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResolveBearerIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResolveBearerOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Resolve Agent Bearer",
-        "tags": [
-          "internal"
-        ]
-      }
-    },
     "/api/internal/inbound-email": {
       "post": {
         "description": "End-of-DATA intake: raw RFC 5322 bytes in the body, the envelope\nrecipient (the full address) in ``X-Envelope-Rcpt``. Persists raw +\nrow and enqueues the staging worker; duplicates are 200/no-op so an\nMTA retry after a lost 250 stays idempotent.",
@@ -36393,126 +36360,6 @@
           }
         },
         "summary": "Validate Rcpt",
-        "tags": [
-          "internal"
-        ]
-      }
-    },
-    "/api/internal/oauth-code/consume": {
-      "post": {
-        "description": "Pop and return the metadata for a code, or 404 if missing/expired.\n\nSingle-use semantics: the row is deleted before we return the\npayload, so a replay of the same code lands on 404. PKCE\nverification (challenge ↔ verifier) is the shim's responsibility\n— we just hand back the bound challenge for the shim to compare.",
-        "operationId": "consume_oauth_code_api_internal_oauth_code_consume_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Internal-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Internal-Key"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConsumeOAuthCodeIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConsumeOAuthCodeOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Consume Oauth Code",
-        "tags": [
-          "internal"
-        ]
-      }
-    },
-    "/api/internal/oauth-code/mint": {
-      "post": {
-        "description": "Persist a new authorization code and return it.\n\nThe mcp-http OAuth shim calls this from ``GET /authorize``; the\ncode goes back to the requesting MCP host (Claude.ai &c.) in the\nredirect-URI query string. Codes are single-use — see\n:func:`consume_oauth_code` — and time-bounded.",
-        "operationId": "mint_oauth_code_api_internal_oauth_code_mint_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Internal-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Internal-Key"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MintOAuthCodeIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MintOAuthCodeOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Mint Oauth Code",
         "tags": [
           "internal"
         ]
@@ -37901,7 +37748,6 @@
     },
     "/api/me/scopes": {
       "get": {
-        "description": "Return the OAuth scopes attached to the current request.\n\nAgent tokens carry an explicit scope set on ``request.state``;\nhuman sessions are scope-unrestricted but still carry the admin\nflag for write-gated surfaces.",
         "operationId": "get_my_scopes_api_me_scopes_get",
         "responses": {
           "200": {
@@ -38759,6 +38605,223 @@
         "summary": "Opt Out Post",
         "tags": [
           "notifications"
+        ]
+      }
+    },
+    "/api/oauth/authorize": {
+      "get": {
+        "operationId": "authorize_api_oauth_authorize_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Authorize Api Oauth Authorize Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Authorize",
+        "tags": [
+          "oauth"
+        ]
+      }
+    },
+    "/api/oauth/register": {
+      "post": {
+        "operationId": "register_api_oauth_register_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Register Api Oauth Register Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Register",
+        "tags": [
+          "oauth"
+        ]
+      }
+    },
+    "/api/oauth/requests/{authorization_id}": {
+      "get": {
+        "operationId": "get_request_api_oauth_requests__authorization_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "authorization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Authorization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Request",
+        "tags": [
+          "oauth"
+        ]
+      }
+    },
+    "/api/oauth/requests/{authorization_id}/approve": {
+      "post": {
+        "operationId": "approve_request_api_oauth_requests__authorization_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "authorization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Authorization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentApproveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentDecisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve Request",
+        "tags": [
+          "oauth"
+        ]
+      }
+    },
+    "/api/oauth/requests/{authorization_id}/deny": {
+      "post": {
+        "operationId": "deny_request_api_oauth_requests__authorization_id__deny_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "authorization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Authorization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentDecisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deny Request",
+        "tags": [
+          "oauth"
+        ]
+      }
+    },
+    "/api/oauth/token": {
+      "post": {
+        "operationId": "token_api_oauth_token_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Token Api Oauth Token Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Token",
+        "tags": [
+          "oauth"
         ]
       }
     },

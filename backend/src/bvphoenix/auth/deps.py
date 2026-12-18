@@ -25,14 +25,14 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bvphoenix.auth.tokens import decode_token, hash_agent_token, issue_access_token
+from bvphoenix.auth.tokens import decode_token, issue_access_token
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import (
     AgentAssistant,
@@ -44,6 +44,7 @@ from bvphoenix.db.models import (
     User,
 )
 from bvphoenix.db.session import get_db, set_current_subject
+from bvphoenix.services import agent_access
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -331,8 +332,12 @@ def _is_power_of_ten(n: int) -> bool:
     return n == 1
 
 
+# The ways an assistant authenticates, as recorded on a refusal.
+AssistantDoor = Literal["secret", "access_token"]
+
+
 async def refuse_unconfirmed_assistant(
-    row: AgentAssistant, *, via: str, request: Request | None = None
+    row: AgentAssistant, *, via: AssistantDoor, request: Request | None = None
 ) -> None:
     """Refuse an assistant whose owner never confirmed what it receives.
 
@@ -342,10 +347,8 @@ async def refuse_unconfirmed_assistant(
     told the opposite, so until their owner confirms in the settings
     they get a 403 that names the reason, rather than the data.
 
-    The one check for every way an assistant gets in: its secret and the
-    legacy agent JWT here (``via`` ``secret`` / ``agent_jwt``), and the
-    in-cluster resolve mcp-http uses at connect time and on every MCP
-    request (``via`` ``mcp_resolve``). Each refusal is an audit row,
+    The one check for every way an assistant gets in (``via``: its
+    secret or an OAuth access token). Each refusal is an audit row,
     written here because the refused request writes nothing else: the
     MCP transport's own audit call carries the same bearer and is
     refused too.
@@ -385,64 +388,82 @@ async def refuse_unconfirmed_assistant(
     )
 
 
+async def _enter_as_assistant(
+    request: Request,
+    db: AsyncSession,
+    assistant: AgentAssistant,
+    *,
+    token: AgentToken | None,
+    via: AssistantDoor,
+) -> User | None:
+    """The one door an AI assistant comes in through, by its secret or by
+    an OAuth access token.
+
+    An assistant paused, revoked or never confirmed by its owner is not
+    let in. What it may do is read from its row on every request (its
+    permissions, its patients), never from the credential, so a change
+    in the settings takes effect on the next call.
+    """
+    if not assistant.is_active or assistant.revoked_at is not None:
+        return None
+    await refuse_unconfirmed_assistant(assistant, via=via, request=request)
+    owner = (
+        await db.execute(select(User).where(User.subject_id == assistant.owner_subject_id))
+    ).scalar_one_or_none()
+    if owner is None:
+        return None
+    allowed_patient_rows = (
+        await db.execute(
+            select(AgentAssistantPatient.patient_id).where(
+                AgentAssistantPatient.assistant_id == assistant.id
+            )
+        )
+    ).all()
+    request.state.agent_token = token
+    request.state.agent_assistant_id = assistant.id
+    request.state.agent_patient_ids = {pid for (pid,) in allowed_patient_rows}
+    request.state.agent_scope = list(assistant.permissions or [])
+    request.state.is_agent = True
+    await set_current_subject(db, str(owner.subject_id))
+    return owner
+
+
 async def _resolve_assistant_secret(
     request: Request,
     db: AsyncSession,
     plaintext_bearer: str,
 ) -> User | None:
-    """Try to authenticate a request as an AI assistant using the
-    plaintext per-assistant secret.
-
-    Computes ``sha256(bearer)`` and looks up an active
-    ``AgentAssistant`` whose ``client_secret_hash`` matches. On a
-    hit, sets the agent context (``request.state.is_agent`` etc.)
-    and returns the assistant's owner User; otherwise returns
-    ``None`` so the caller can fall through to the next auth path.
-    """
-    import hashlib as _hashlib
-
+    """Authenticate a request by an assistant's own secret (an assistant
+    created by hand in the settings). ``None`` when no assistant has it."""
     candidate = plaintext_bearer.strip()
     if not candidate or len(candidate) < 16:
         return None
-    secret_hash = _hashlib.sha256(candidate.encode("utf-8")).hexdigest()
-
     row = (
         await db.execute(
             select(AgentAssistant).where(
-                AgentAssistant.client_secret_hash == secret_hash,
-                AgentAssistant.is_active.is_(True),
-                # Explicit revoked_at gate — operator-fired security
-                # event. A row carrying ``revoked_at IS NOT NULL`` is
-                # never honoured even if ``is_active`` was flipped
-                # back to True by mistake.
-                AgentAssistant.revoked_at.is_(None),
+                AgentAssistant.client_secret_hash == agent_access.hash_token(candidate)
             )
         )
     ).scalar_one_or_none()
     if row is None:
         return None
-    await refuse_unconfirmed_assistant(row, via="secret", request=request)
+    return await _enter_as_assistant(request, db, row, token=None, via="secret")
 
-    owner = (
-        await db.execute(select(User).where(User.subject_id == row.owner_subject_id))
-    ).scalar_one_or_none()
-    if owner is None:
+
+async def _resolve_access_token(
+    request: Request,
+    db: AsyncSession,
+    raw: str,
+) -> User | None:
+    """Authenticate a request by an OAuth access token
+    (``services.agent_access``). ``None`` when unknown, expired or revoked."""
+    token = await agent_access.live_token(db, raw)
+    if token is None:
         return None
-
-    allowed_patient_rows = (
-        await db.execute(
-            select(AgentAssistantPatient.patient_id).where(
-                AgentAssistantPatient.assistant_id == row.id
-            )
-        )
-    ).all()
-    request.state.agent_token = None
-    request.state.agent_assistant_id = row.id
-    request.state.agent_patient_ids = {pid for (pid,) in allowed_patient_rows}
-    request.state.agent_scope = list(row.permissions or [])
-    request.state.is_agent = True
-    await set_current_subject(db, str(owner.subject_id))
-    return owner
+    assistant = await db.get(AgentAssistant, token.assistant_id)
+    if assistant is None:
+        return None
+    return await _enter_as_assistant(request, db, assistant, token=token, via="access_token")
 
 
 async def _resolve_credential(
@@ -452,30 +473,30 @@ async def _resolve_credential(
 ) -> User | None:
     """Internal: parse a bearer credential into a User row.
 
-    Three paths share this entry point:
+    Four paths share this entry point:
 
-    1. **Standard phoenix JWT** — ``decode_token`` succeeds against
+    1. **OAuth access token** (``bvp_at_...``, ADR 0024): issued to an
+       MCP host a person approved; resolved to its assistant.
+    2. **Standard phoenix JWT** — ``decode_token`` succeeds against
        the local signing secret; the row is loaded from
        ``users.subject_id``.
-    2. **Per-assistant client_secret** — the bearer is the plaintext
-       secret minted by ``POST /api/ai-assistants``. We sha256 it
-       and look the assistant up by ``client_secret_hash``; on a
-       hit (with ``is_active = true``) the request is promoted to
-       an agent context with the assistant's owner / scope / patient
-       set.
-    3. **Anonymous** — neither path matches; we return ``None`` and
-       let the upstream dep decide whether 401 or "ok, public" is
-       the right answer.
+    3. **Per-assistant secret** — the bearer is the plaintext secret
+       minted by ``POST /api/ai-assistants``, looked up by its hash.
+    4. **Anonymous** — no path matches; we return ``None`` and let the
+       upstream dep decide whether 401 or "ok, public" is the right
+       answer.
+
+    Paths 1 and 3 promote the request to an agent context through
+    :func:`_enter_as_assistant`.
     """
+    if agent_access.is_access_token(creds.credentials):
+        return await _resolve_access_token(request, db, creds.credentials)
+
     payload = decode_token(creds.credentials)
 
-    # If the bearer is not a phoenix JWT, try matching it against the
-    # per-assistant secrets table before giving up. This is the
-    # machine-to-machine path used by Claude.ai and any other MCP
-    # client.
+    # Not a phoenix JWT: try the per-assistant secrets before giving up.
     if payload is None:
-        promoted = await _resolve_assistant_secret(request, db, creds.credentials)
-        return promoted
+        return await _resolve_assistant_secret(request, db, creds.credentials)
 
     # ADR 0016: every JWT minted by the backend carries ``jti``. If the
     # caller presents a token whose ``jti`` is in ``revoked_tokens``,
@@ -487,51 +508,6 @@ async def _resolve_credential(
         ).first()
         if revoked is not None:
             return None
-
-    if payload.typ == "agent":
-        # Legacy local-token agents (pre v2.1.11). Kept around so
-        # already-issued JWTs do not break overnight; new assistants
-        # always go through the bearer-hash path above.
-        if payload.owner_subject_id is None:
-            return None
-        owner = (
-            await db.execute(select(User).where(User.subject_id == payload.owner_subject_id))
-        ).scalar_one_or_none()
-        if owner is None:
-            return None
-
-        token_hash = hash_agent_token(creds.credentials)
-        local_row = (
-            await db.execute(select(AgentToken).where(AgentToken.token_hash == token_hash))
-        ).scalar_one_or_none()
-        if local_row is None:
-            return None
-        if local_row.revoked_at is not None or local_row.expires_at <= datetime.now(UTC):
-            return None
-        assistant_id = local_row.assistant_id
-        # The same door as the secret path: an assistant paused, revoked
-        # or never confirmed by its owner is not let in through an old
-        # token either.
-        assistant = (
-            await db.execute(select(AgentAssistant).where(AgentAssistant.id == assistant_id))
-        ).scalar_one_or_none()
-        if assistant is None or not assistant.is_active or assistant.revoked_at is not None:
-            return None
-        await refuse_unconfirmed_assistant(assistant, via="agent_jwt", request=request)
-        request.state.agent_token = local_row
-
-        allowed_patient_rows = (
-            await db.execute(
-                select(AgentAssistantPatient.patient_id).where(
-                    AgentAssistantPatient.assistant_id == assistant_id
-                )
-            )
-        ).all()
-        request.state.agent_patient_ids = {pid for (pid,) in allowed_patient_rows}
-        request.state.agent_scope = list(payload.scope)
-        request.state.is_agent = True
-        await set_current_subject(db, str(owner.subject_id))
-        return owner
 
     # Standard user branch.
     user = (

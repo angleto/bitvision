@@ -1,46 +1,45 @@
-"""Remote MCP HTTP transport.
+"""Remote MCP over Streamable HTTP: an OAuth resource server (ADR 0024).
 
-Hosts the same tool registry as :mod:`bvmcp.server` (the local stdio
-transport), exposed on an HTTP endpoint guarded by per-assistant
-bearer secrets minted by the phoenix backend. Each AI client (Claude
-custom connector, Cursor, …) uses one secret; revocation is a single
-``is_active = false`` toggle on the phoenix-side ``AgentAssistant``
-row.
+Hosts the tool registry of :mod:`bvmcp.server` (the stdio transport) on
+``POST /mcp``. Every request carries a bearer: an access token issued by
+the backend's authorization server after a person approved the host on
+the consent page, or an assistant's own secret. :mod:`bvmcp.auth`
+resolves it through the backend; the backend enforces permissions again
+on every tool call, so this process decides nothing about data access.
 
 Endpoints
 ---------
-* ``POST/GET/DELETE /mcp`` — the MCP Streamable HTTP transport. Each
-  request is authenticated via :func:`bvmcp.auth.validate_token`,
-  which sha256s the bearer and asks the phoenix backend (in-cluster
-  RPC, ``X-Internal-Key`` shared secret) to resolve it to a
-  Principal. The Principal is stashed on a ContextVar so tool
-  handlers can forward the bearer + assistant_id to the backend.
-* ``GET /health`` — liveness probe used by Kubernetes / Traefik.
-* OAuth 2.1 + PKCE shim (``/.well-known/oauth-authorization-server``,
-  ``/.well-known/oauth-protected-resource``, ``/authorize``,
-  ``/token``) — see :mod:`bvmcp.oauth_shim`. The shim wraps the
-  per-assistant bearer model so MCP clients that follow the official
-  Authorization spec (Claude.ai is the immediate consumer) can
-  complete the standard handshake; the access token that comes out of
-  ``/token`` is the assistant's static ``client_secret``, validated on
-  every MCP call by :mod:`bvmcp.auth`.
+* ``POST /mcp`` (and ``/mcp/``, the same, not a redirect): the MCP
+  transport, stateless, answering JSON. ``GET`` and ``DELETE`` answer
+  405: there is no server-initiated stream and no session to end, and a
+  host that opens an idle GET stream reconnects in a loop when the
+  proxy cuts it (measured on Mycelium: 2578 reconnects in a day).
+* ``/.well-known/oauth-protected-resource[/<path>]``: RFC 9728
+  metadata naming the authorization server. A 401 points at it in
+  ``WWW-Authenticate``, which is how a host discovers where to log in.
+* ``/healthz`` (liveness: the process answers) and ``/readyz``
+  (readiness: the backend answers too).
 
-Run with::
+Why a process of its own rather than a route of the backend: the MCP
+SDK and its transport have their own release cadence and failure
+modes (an SDK major crash-looped this pod on import, v4.4.116), and
+here they take down only the assistants' surface, not the clinical
+application. The cost is a hop per tool call and per uncached bearer,
+over a pooled connection inside the cluster.
 
-    uv run python -m bvmcp.server_http   # binds to 0.0.0.0:8080
-
-Or via the Dockerfile in ``mcp/Dockerfile.http``.
+Run with ``python -m bvmcp.server_http`` (the image's command).
 """
 
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
-import os
+import sys
 import time
 from collections import defaultdict
-from collections.abc import AsyncIterator
-from contextvars import ContextVar
+from collections.abc import AsyncGenerator
+from urllib.parse import urlsplit
 
 import httpx
 import uvicorn
@@ -49,49 +48,27 @@ from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.types import ImageContent, TextContent, Tool
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
-from starlette.routing import Mount, Route
-from starlette.types import Message, Receive, Scope, Send
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+from starlette.types import Receive, Scope, Send
 
-from bvmcp import __version__, oauth_shim
+from bvmcp import __version__
 from bvmcp._tool_registry import TOOL_MODULES
-from bvmcp.auth import AuthError, Principal, has_scope, validate_token
+from bvmcp.auth import AuthError, Refusal, resolve_principal
+from bvmcp.config import configuration_faults, get_settings
 from bvmcp.feature_flags import get_feature_flags, is_tool_available
-from bvmcp.scopes import scope_for_tool
-from bvmcp.tools.client import format_http_error
+from bvmcp.principal import Principal, acting_as, current_principal, has_scope
+from bvmcp.scopes import TOOL_SCOPE, scope_for_tool
+from bvmcp.tools.client import backend, close_backend, format_http_error
 
 _log = logging.getLogger("bvmcp.server_http")
 
-
-# Context variable holding the authenticated JWT for the in-flight
-# request. Tool handlers use :func:`current_principal` to read it.
-# ContextVar (vs. thread-local) is the correct primitive for asyncio
-# concurrency.
-_principal_ctx: ContextVar[Principal | None] = ContextVar("bvmcp_principal", default=None)
-
-
-def current_principal() -> Principal | None:
-    """Return the authenticated principal for the in-flight HTTP MCP
-    call, or ``None`` outside an HTTP context (e.g. stdio transport)."""
-    return _principal_ctx.get()
-
-
 # ---- MCP server (same registry as the stdio variant) -----------------------
-#
-# The canonical tool registry lives in ``bvmcp._tool_registry`` and is
-# shared with the stdio variant. Pre-2026-05-03 each transport kept
-# its own copy of the tuple — ``care_phases`` made it onto stdio but
-# was missed on HTTP, so the Claude.ai connector reported
-# ``Tool 'BitVision:create_care_phase' not found`` even though the
-# stdio process happily exposed it. The single registry rules out
-# that drift by construction.
 
-_TOOL_MODULES = TOOL_MODULES
-
-ALL_TOOLS: list[Tool] = [tool for mod in _TOOL_MODULES for tool in mod.TOOLS]
+ALL_TOOLS: list[Tool] = [tool for mod in TOOL_MODULES for tool in mod.TOOLS]
 
 _HANDLERS: dict[str, object] = {}
-for _mod in _TOOL_MODULES:
+for _mod in TOOL_MODULES:
     for _tool in _mod.TOOLS:
         _HANDLERS[_tool.name] = _mod.handle
 
@@ -100,33 +77,21 @@ server: Server = Server("bitvision-phoenix-http")
 
 
 def _tools_for_principal(available: list[Tool], principal: Principal | None) -> list[Tool]:
-    """Filter a (feature-flag-available) tool list down to what the
-    principal can actually invoke.
+    """The tools ``principal`` can invoke, out of ``available``.
 
-    Pure function — no I/O, no ContextVar — so the scope-visibility
-    rule is unit-testable without the MCP ``@server.list_tools()``
-    decorator wrapping the call signature.
-
-    Two wins over exposing the whole catalogue:
-    (1) list_tools and call_tool stay in lockstep — no "visible but
-        403" tools that mislead the agent's planner;
-    (2) the schema payload (the dominant MCP token cost) shrinks for
-        narrowly-scoped assistants — a read-only documents assistant
-        sees a handful of tools instead of the whole ~160-tool set.
-
-    ``principal is None`` (no authenticated context) returns the input
-    unchanged: call_tool still enforces scope, so it is safe, just not
-    minimised. A tool with no scope-catalog entry is fail-closed in
-    call_tool, so it is omitted here too.
+    Listing only those keeps list_tools and call_tool in lockstep (no
+    tool shown and then refused) and shrinks the schema payload for a
+    narrowly scoped assistant. A tool with no scope entry is refused by
+    call_tool, so it is omitted here too. ``None`` (no authenticated
+    context) returns the input unchanged: call_tool still enforces.
     """
     if principal is None:
         return available
-    visible: list[Tool] = []
-    for t in available:
-        required = scope_for_tool(t.name)
-        if required is not None and has_scope(principal, required):
-            visible.append(t)
-    return visible
+    return [
+        t
+        for t in available
+        if (required := scope_for_tool(t.name)) is not None and has_scope(principal, required)
+    ]
 
 
 @server.list_tools()
@@ -155,10 +120,8 @@ async def _call_tool(name: str, arguments: dict | None) -> list[TextContent | Im
     if handler is None:
         return [TextContent(type="text", text=f"Error: unknown tool '{name}'")]
 
-    # Scope enforcement (D6). Fail-closed: a tool that does not appear
-    # in the catalog cannot be invoked, regardless of bearer scope.
-    # The catalog lives in :mod:`bvmcp.scopes`; every new tool MUST
-    # register there.
+    # Fail-closed: a tool with no scope entry cannot be invoked whatever
+    # the bearer holds. Every tool registers in ``bvmcp.scopes``.
     required = scope_for_tool(name)
     if required is None:
         return [
@@ -188,13 +151,8 @@ async def _call_tool(name: str, arguments: dict | None) -> list[TextContent | Im
     try:
         result = await handler(name, arguments or {})  # type: ignore[operator]
     except httpx.HTTPStatusError as exc:
-        # Specialise on HTTPStatusError so the backend's structured
-        # detail (Pydantic loc/msg/type, RFC 7807 problem,
-        # ``required_scope``) reaches the agent intact. Without this
-        # the generic ``f"Error: {exc}"`` below would collapse the
-        # response body into the one-line repr of the exception, and
-        # every write tool would need its own try/except to recover
-        # the diagnostic information.
+        # The backend's structured detail (Pydantic loc/msg/type, RFC
+        # 7807 problem, ``required_scope``) reaches the agent intact.
         return [TextContent(type="text", text=format_http_error(exc))]
     except Exception as exc:  # pragma: no cover - tool-level error fence
         return [TextContent(type="text", text=f"Error: {exc}")]
@@ -203,24 +161,14 @@ async def _call_tool(name: str, arguments: dict | None) -> list[TextContent | Im
     return list(result)
 
 
-# ---- HTTP wiring -----------------------------------------------------------
-
-
-_session_manager = StreamableHTTPSessionManager(server, stateless=True)
-
-
-# ---- Rate limit (ADR 0018 §"Rate limit per token + per IP") ---------------
+# ---- Rate limit ------------------------------------------------------------
 
 
 class _SlidingWindowLimiter:
     """In-process sliding-window counter, keyed by an opaque string.
 
-    Default budget matches ADR 0018: 50 req/s per token, 200 req/s per
-    IP. The limiter is intentionally process-local — a Redis-backed
-    variant is appropriate once the deployment scales past two
-    replicas. For now, two replicas with a 50 req/s budget per token
-    means an attacker who spreads load round-robin doubles the cap to
-    100 req/s, which is acceptable for incident response horizon.
+    Process-local: with N replicas a client spreading load round-robin
+    gets N times the budget.
     """
 
     def __init__(self, *, max_hits: int, window_seconds: float) -> None:
@@ -232,7 +180,6 @@ class _SlidingWindowLimiter:
         now = now or time.monotonic()
         floor = now - self._window
         bucket = self._buckets[key]
-        # Drop hits older than the window.
         bucket[:] = [ts for ts in bucket if ts > floor]
         if len(bucket) >= self._max:
             return False
@@ -240,261 +187,286 @@ class _SlidingWindowLimiter:
         return True
 
 
-def _make_token_limiter() -> _SlidingWindowLimiter:
-    cap = int(os.getenv("BVP_MCP_RATE_LIMIT_PER_TOKEN", "50"))
-    window = float(os.getenv("BVP_MCP_RATE_LIMIT_WINDOW_SECONDS", "1"))
-    return _SlidingWindowLimiter(max_hits=cap, window_seconds=window)
+_limiters: tuple[_SlidingWindowLimiter, _SlidingWindowLimiter] | None = None
 
 
-def _make_ip_limiter() -> _SlidingWindowLimiter:
-    cap = int(os.getenv("BVP_MCP_RATE_LIMIT_PER_IP", "200"))
-    window = float(os.getenv("BVP_MCP_RATE_LIMIT_WINDOW_SECONDS", "1"))
-    return _SlidingWindowLimiter(max_hits=cap, window_seconds=window)
-
-
-_token_limiter = _make_token_limiter()
-_ip_limiter = _make_ip_limiter()
+def _rate_limiters() -> tuple[_SlidingWindowLimiter, _SlidingWindowLimiter]:
+    """``(per_ip, per_token)``, built from the settings on first use."""
+    global _limiters
+    if _limiters is None:
+        s = get_settings()
+        _limiters = (
+            _SlidingWindowLimiter(
+                max_hits=s.rate_limit_per_ip, window_seconds=s.rate_limit_window_seconds
+            ),
+            _SlidingWindowLimiter(
+                max_hits=s.rate_limit_per_token, window_seconds=s.rate_limit_window_seconds
+            ),
+        )
+    return _limiters
 
 
 def _client_ip(scope: Scope) -> str:
-    """Extract the originating IP, honouring trusted proxies' X-Forwarded-For."""
-    for name, value in scope.get("headers", []):
-        if name == b"x-forwarded-for":
-            decoded = value.decode("latin-1", errors="replace")
-            first = decoded.split(",")[0].strip()
-            if first:
-                return first
-        if name == b"x-real-ip":
-            return value.decode("latin-1", errors="replace").strip()
+    """The client's address. uvicorn rewrites ``scope["client"]`` from
+    X-Forwarded-For only when the peer is in ``trusted_proxies``, reading
+    from the right, so a header a client writes cannot choose it."""
     client = scope.get("client")
-    if client and isinstance(client, (tuple, list)) and client:
-        return str(client[0])
-    return "unknown"
+    return str(client[0]) if client else "unknown"
 
 
 def _bearer_token(scope: Scope) -> str | None:
-    """Extract the bearer token from an ASGI scope's headers."""
     for name, value in scope.get("headers", []):
         if name == b"authorization":
             decoded = value.decode("latin-1", errors="replace")
             if decoded.lower().startswith("bearer "):
-                return decoded[7:].strip()
+                return decoded[7:].strip() or None
     return None
 
 
-async def _mcp_endpoint(scope: Scope, receive: Receive, send: Send) -> None:
-    """Authenticate, then delegate to the MCP session manager.
-
-    Auth failures short-circuit with a Problem-Details JSON body.
-    """
-    if scope["type"] != "http":
-        await _session_manager.handle_request(scope, receive, send)
-        return
-
-    ip = _client_ip(scope)
-    if not _ip_limiter.check(ip):
-        await _send_rate_limit_error(send, scope_kind="ip")
-        return
-
-    token = _bearer_token(scope)
-    if token is None:
-        await _send_auth_error(send, 401, "Bearer token required")
-        return
-
-    if not _token_limiter.check(token):
-        await _send_rate_limit_error(send, scope_kind="token")
-        return
-
-    try:
-        principal = await validate_token(token)
-    except AuthError as exc:
-        await _send_auth_error(send, exc.status_code, exc.detail, slug=exc.slug)
-        return
-
-    set_token = _principal_ctx.set(principal)
-    status_holder: dict[str, int] = {"code": 0}
-
-    async def _send_with_capture(message: Message) -> None:
-        if message.get("type") == "http.response.start":
-            status_holder["code"] = int(message.get("status", 0))
-        await send(message)
-
-    try:
-        await _session_manager.handle_request(scope, receive, _send_with_capture)
-    finally:
-        _principal_ctx.reset(set_token)
-        # Fire-and-forget audit. Failures are swallowed inside the
-        # helper; we still want to record the IP / status / scope set
-        # for forensic correlation.
-        await _emit_audit(
-            principal=principal,
-            ip=ip,
-            status_code=status_holder["code"],
-        )
+# ---- OAuth resource-server metadata ----------------------------------------
 
 
-async def _emit_audit(
+def _resource() -> str:
+    return get_settings().public_url.rstrip("/")
+
+
+def protected_resource_metadata_url() -> str:
+    """Where RFC 9728 puts this resource's metadata: the well-known path
+    inserted between the origin and the resource's path."""
+    parts = urlsplit(_resource())
+    return f"{parts.scheme}://{parts.netloc}/.well-known/oauth-protected-resource{parts.path}"
+
+
+async def _protected_resource_metadata(_request: Request) -> JSONResponse:
+    settings = get_settings()
+    return JSONResponse(
+        {
+            "resource": _resource(),
+            "authorization_servers": [settings.authorization_server.rstrip("/")],
+            "scopes_supported": sorted(set(TOOL_SCOPE.values())),
+            "bearer_methods_supported": ["header"],
+            "resource_name": "Bitvision",
+        }
+    )
+
+
+# ---- responses written before the MCP transport ----------------------------
+
+
+async def _send_problem(
+    send: Send,
+    status: int,
+    slug: str,
+    detail: str,
     *,
-    principal: Principal,
-    ip: str,
-    status_code: int,
+    headers: list[tuple[bytes, bytes]] | None = None,
 ) -> None:
-    """Fire-and-forget audit hop to the phoenix backend.
-
-    The backend exposes ``POST /api/audit/mcp`` (see
-    ``backend/src/bvphoenix/api/audit.py``) — it accepts a small JSON
-    payload describing the request and writes a row to ``audit_log``
-    with ``action='mcp_http_request'``.
-
-    Failures are logged at warning level but never raised: a missing
-    audit row should not break the user-visible call.
-    """
-    import httpx as _httpx
-
-    from bvmcp.config import get_settings as _get_mcp_settings
-
-    settings = _get_mcp_settings()
-    base_url = settings.backend_base_url.rstrip("/")
-    if not base_url:
-        return
-    payload = {
-        "subject_id": principal.owner_subject_id,
-        "scopes": sorted(principal.scope),
-        "assistant_id": principal.assistant_id,
-        "ip": ip,
-        "status_code": status_code,
-    }
-    headers = {"Authorization": f"Bearer {principal.raw_jwt}"}
-    try:
-        async with _httpx.AsyncClient(timeout=2.0) as client:
-            await client.post(
-                f"{base_url}/api/audit/mcp",
-                json=payload,
-                headers=headers,
-            )
-    except Exception as exc:  # pragma: no cover - defensive
-        _log.warning("mcp_http audit failed: %s", exc)
-
-
-async def _send_rate_limit_error(send: Send, *, scope_kind: str) -> None:
-    detail = (
-        "rate limit exceeded for this token; retry shortly"
-        if scope_kind == "token"
-        else "rate limit exceeded for this client; retry shortly"
-    )
-    payload = (
-        b'{"type":"https://bitvision.example/errors/rate_limited",'
-        b'"title":"Rate limit exceeded",'
-        b'"status":429,'
-        b'"detail":' + _quote_json_str(detail).encode() + b","
-        b'"scope":' + _quote_json_str(scope_kind).encode() + b"}"
-    )
+    body = json.dumps(
+        {
+            "type": f"https://bitvision.example/errors/{slug}",
+            "title": {401: "Authentication required", 403: "Forbidden"}.get(status, slug),
+            "status": status,
+            "detail": detail,
+        }
+    ).encode()
     await send(
         {
             "type": "http.response.start",
-            "status": 429,
+            "status": status,
             "headers": [
                 (b"content-type", b"application/problem+json"),
-                (b"content-length", str(len(payload)).encode()),
-                (b"retry-after", b"1"),
+                (b"content-length", str(len(body)).encode()),
+                *(headers or []),
             ],
         }
     )
-    await send({"type": "http.response.body", "body": payload})
+    await send({"type": "http.response.body", "body": body})
 
 
-async def _send_auth_error(
-    send: Send, status_code: int, detail: str, *, slug: str | None = None
-) -> None:
-    """Emit a small Problem Details JSON body for an auth failure.
-
-    With a ``slug`` the backend refused a known assistant for a stated
-    reason: the body carries that slug, and there is no
-    ``WWW-Authenticate: invalid_token``, because the token is valid and
-    a client told so would only re-run the OAuth flow and land here
-    again.
-    """
-    kind = slug or "unauthorized"
-    title = "Forbidden" if slug else "Authentication required"
-    payload = (
-        b'{"type":"https://bitvision.example/errors/' + kind.encode() + b'",'
-        b'"title":' + _quote_json_str(title).encode() + b","
-        b'"status":' + str(status_code).encode() + b","
-        b'"detail":' + _quote_json_str(detail).encode() + b"}"
+async def _send_auth_error(send: Send, exc: AuthError) -> None:
+    if exc.refusal is Refusal.UNAVAILABLE:
+        await _send_problem(
+            send, 503, "backend_unavailable", exc.detail, headers=[(b"retry-after", b"5")]
+        )
+        return
+    if exc.refusal is Refusal.FORBIDDEN:
+        # No ``invalid_token``: the token is valid, and a client told
+        # otherwise would run the OAuth flow again and land here again.
+        await _send_problem(send, 403, exc.slug or "forbidden", exc.detail)
+        return
+    # RFC 9728 s5.1: the challenge names the metadata, which names the
+    # authorization server. ``invalid_token`` only when one was presented
+    # (RFC 6750 s3.1).
+    challenge = f'Bearer resource_metadata="{protected_resource_metadata_url()}"'
+    if exc.refusal is Refusal.INVALID:
+        challenge += ', error="invalid_token"'
+    await _send_problem(
+        send,
+        401,
+        "unauthorized",
+        exc.detail,
+        headers=[(b"www-authenticate", challenge.encode())],
     )
-    headers = [
-        (b"content-type", b"application/problem+json"),
-        (b"content-length", str(len(payload)).encode()),
-    ]
-    if not slug:
-        headers.append((b"www-authenticate", b'Bearer realm="mcp", error="invalid_token"'))
-    await send({"type": "http.response.start", "status": status_code, "headers": headers})
-    await send({"type": "http.response.body", "body": payload})
 
 
-def _quote_json_str(value: str) -> str:
-    import json
-
-    return json.dumps(value)
+# ---- the MCP endpoint ------------------------------------------------------
 
 
-# ---- Starlette app ---------------------------------------------------------
+class _McpEndpoint:
+    """``/mcp``: authenticate, rate-limit, then hand to the transport."""
+
+    def __init__(self, transport: StreamableHTTPSessionManager) -> None:
+        self._transport = transport
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._transport.handle_request(scope, receive, send)
+            return
+        if scope["method"] != "POST":
+            await _send_problem(
+                send,
+                405,
+                "method_not_allowed",
+                "this server answers POST only: it is stateless and opens no stream",
+                headers=[(b"allow", b"POST")],
+            )
+            return
+
+        per_ip, per_token = _rate_limiters()
+        ip = _client_ip(scope)
+        if not per_ip.check(ip):
+            await _send_problem(
+                send,
+                429,
+                "rate_limited",
+                "rate limit exceeded for this client; retry shortly",
+                headers=[(b"retry-after", b"1")],
+            )
+            return
+        token = _bearer_token(scope)
+        if token is not None and not per_token.check(token):
+            await _send_problem(
+                send,
+                429,
+                "rate_limited",
+                "rate limit exceeded for this token; retry shortly",
+                headers=[(b"retry-after", b"1")],
+            )
+            return
+        try:
+            principal = await resolve_principal(token)
+        except AuthError as exc:
+            await _send_auth_error(send, exc)
+            return
+
+        status_holder = {"code": 0}
+
+        async def _send_capturing(message) -> None:
+            if message.get("type") == "http.response.start":
+                status_holder["code"] = int(message.get("status", 0))
+            await send(message)
+
+        # The transport serves ``/mcp`` whichever of the two paths came
+        # in; the SDK does not read the path.
+        try:
+            with acting_as(principal):
+                await self._transport.handle_request(scope, receive, _send_capturing)
+        finally:
+            await _emit_audit(principal=principal, ip=ip, status_code=status_holder["code"])
 
 
-async def _health(_request: Request) -> JSONResponse:
-    """Liveness probe — never touches the backend."""
+async def _emit_audit(*, principal: Principal, ip: str, status_code: int) -> None:
+    """Record the request in the backend's audit trail. A failure is
+    logged, never raised: a missing audit row must not break the call."""
+    settings = get_settings()
+    try:
+        await backend().post(
+            f"{settings.backend_base_url}/api/audit/mcp",
+            json={
+                "subject_id": principal.subject_id,
+                "scopes": sorted(principal.scope),
+                "ip": ip,
+                "status_code": status_code,
+            },
+            headers={"Authorization": f"Bearer {principal.bearer}"},
+            timeout=2.0,
+        )
+    except httpx.HTTPError as exc:
+        _log.warning("mcp_http audit failed: %s", exc)
+
+
+# ---- health ----------------------------------------------------------------
+
+
+async def _healthz(_request: Request) -> JSONResponse:
+    """Liveness: the process answers. Touches nothing else, so a backend
+    outage never restarts this pod."""
+    return JSONResponse({"status": "ok", "service": "bvmcp-http", "version": __version__})
+
+
+async def _readyz(_request: Request) -> JSONResponse:
+    """Readiness: the backend answers, so a request routed here can be
+    served."""
+    try:
+        resp = await backend().get(f"{get_settings().backend_base_url}/health", timeout=2.0)
+        ready = resp.status_code == 200
+    except httpx.HTTPError:
+        ready = False
     return JSONResponse(
-        {
-            "status": "ok",
-            "service": "bvmcp-http",
-            "version": __version__,
-            "tools": len(ALL_TOOLS),
-        }
+        {"status": "ready" if ready else "backend_unavailable"}, status_code=200 if ready else 503
     )
 
 
-@contextlib.asynccontextmanager
-async def _lifespan(_app: Starlette) -> AsyncIterator[None]:
-    async with _session_manager.run():
-        _log.info("bvmcp-http %s online with %d tools", __version__, len(ALL_TOOLS))
-        yield
-        _log.info("bvmcp-http shutting down")
+# ---- app -------------------------------------------------------------------
+
+
+class UnsafeConfigurationError(RuntimeError):
+    def __init__(self, faults: list[str]) -> None:
+        super().__init__("refusing to serve: " + "; ".join(faults))
+        self.faults = faults
 
 
 def build_app() -> Starlette:
-    """Construct the Starlette ASGI app for the MCP HTTP server.
+    """The ASGI app. A factory so tests can stand up an instance: the
+    MCP transport it owns runs once, for the life of the app."""
+    # Stateless and JSON: each POST is answered in its own response,
+    # with no session to resume and no stream for a proxy to cut.
+    transport = StreamableHTTPSessionManager(server, stateless=True, json_response=True)
 
-    Kept as a factory so tests can stand up an isolated instance.
-    """
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: Starlette) -> AsyncGenerator[None]:
+        faults = configuration_faults(get_settings())
+        if faults:
+            raise UnsafeConfigurationError(faults)
+        async with transport.run():
+            _log.info("bvmcp-http %s online with %d tools", __version__, len(ALL_TOOLS))
+            try:
+                yield
+            finally:
+                await close_backend()
+                _log.info("bvmcp-http shutting down")
+
+    resource_path = urlsplit(_resource()).path
+    endpoint = _McpEndpoint(transport)
     routes = [
-        Route("/health", endpoint=_health, methods=["GET"]),
-        Route(
-            "/.well-known/oauth-authorization-server",
-            endpoint=oauth_shim.authorization_server_metadata,
-            methods=["GET"],
-        ),
+        Route("/healthz", endpoint=_healthz, methods=["GET"]),
+        Route("/readyz", endpoint=_readyz, methods=["GET"]),
         Route(
             "/.well-known/oauth-protected-resource",
-            endpoint=oauth_shim.protected_resource_metadata,
+            endpoint=_protected_resource_metadata,
             methods=["GET"],
         ),
         Route(
-            "/.well-known/oauth-protected-resource/{suffix:path}",
-            endpoint=oauth_shim.protected_resource_metadata,
+            f"/.well-known/oauth-protected-resource{resource_path}",
+            endpoint=_protected_resource_metadata,
             methods=["GET"],
         ),
-        # /authorize + /token are served UNDER /mcp (not the host root) so
-        # that a single ingress path (/mcp) covers the entire OAuth dance
-        # when the MCP server shares a hostname with the app (bitvision.xeno
-        # .garden/mcp). Only the RFC-8414/9728 ``/.well-known`` documents
-        # must stay at the host root — everything else lives under /mcp.
-        # These exact routes MUST precede ``Mount("/mcp")`` so Starlette
-        # matches them before the catch-all mount swallows /mcp/*.
-        Route("/mcp/authorize", endpoint=oauth_shim.authorize_endpoint, methods=["GET"]),
-        Route("/mcp/token", endpoint=oauth_shim.token_endpoint, methods=["POST"]),
-        Mount("/mcp", app=_mcp_endpoint),
+        # Both spellings served, neither redirected: a 307 on POST is
+        # followed by some clients and not by others.
+        Route("/mcp", endpoint=endpoint),
+        Route("/mcp/", endpoint=endpoint),
     ]
-    return Starlette(routes=routes, lifespan=_lifespan)
+    return Starlette(routes=routes, lifespan=lifespan)
 
 
 app = build_app()
@@ -502,27 +474,23 @@ app = build_app()
 
 def main() -> None:
     """Entry point for ``python -m bvmcp.server_http``."""
-    host = os.getenv("BVP_MCP_HTTP_HOST", "0.0.0.0")
-    port = int(os.getenv("BVP_MCP_HTTP_PORT", "8080"))
+    settings = get_settings()
+    faults = configuration_faults(settings)
+    if faults:
+        for fault in faults:
+            print(f"bvmcp-http: {fault}", file=sys.stderr)
+        raise SystemExit(2)
     uvicorn.run(
         "bvmcp.server_http:app",
-        host=host,
-        port=port,
-        log_level=os.getenv("BVP_MCP_HTTP_LOG_LEVEL", "info"),
-        # Trust X-Forwarded-* headers from the in-cluster Traefik in
-        # front of us. Without this Starlette generates redirects with
-        # the internal scheme (``http://``) even when the original
-        # request was HTTPS, breaking client redirect-following on
-        # ``POST /mcp`` -> ``/mcp/``.
+        host=settings.http_host,
+        port=settings.http_port,
+        log_level=settings.http_log_level,
+        # X-Forwarded-For and -Proto are believed from these peers only,
+        # read from the right.
         proxy_headers=True,
-        forwarded_allow_ips="*",
+        forwarded_allow_ips=settings.trusted_proxies,
     )
 
 
 if __name__ == "__main__":
     main()
-
-
-# Compatibility shim: avoid an unused-import warning for ``Response``,
-# which the Mount ASGI signature does not directly reference.
-_ = Response

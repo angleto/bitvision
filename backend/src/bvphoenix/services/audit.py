@@ -146,7 +146,7 @@ def _agent_provenance_from_request(
     request state and headers.
 
     The auth deps put the resolved :class:`AgentToken` on
-    ``request.state.agent_token`` when an agent JWT was presented.
+    ``request.state.agent_token`` when an OAuth access token was presented.
     ``X-Conversation-Id`` and ``X-Model-Version`` are agent-supplied
     soft hints — we record them as-is, capped at 128 chars.
     """

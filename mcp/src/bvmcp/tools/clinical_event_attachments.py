@@ -53,12 +53,11 @@ from typing import Any
 import httpx
 from mcp.types import Tool
 
-from bvmcp.config import get_settings as _get_mcp_settings
 from bvmcp.tools.client import (
-    _augment_headers,
     api_delete,
     api_get,
     api_get_bytes,
+    api_post_multipart,
     api_post_with_headers,
     format_http_error,
 )
@@ -292,19 +291,10 @@ async def _upload(args: dict[str, Any]) -> str:
             }
         )
 
-    # Multipart-only endpoint, so do the POST inline with httpx (same
-    # pattern as ``upload_segmentation``). The JSON accept header is
-    # dropped so httpx can pick the multipart boundary header itself.
-    settings = _get_mcp_settings()
-    url = f"{settings.backend_base_url}/api/clinical-events/{event_id}/attachments"
-    headers = _augment_headers()
-    headers.pop("accept", None)
-    files = {"file": (filename, blob, mime)}
     try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            resp = await client.post(url, headers=headers, files=files)
-            resp.raise_for_status()
-            payload = resp.json()
+        payload = await api_post_multipart(
+            f"/api/clinical-events/{event_id}/attachments", files={"file": (filename, blob, mime)}
+        )
     except httpx.HTTPStatusError as exc:
         return format_http_error(exc, hint=_HINT)
     return json.dumps(payload, indent=2, ensure_ascii=False)

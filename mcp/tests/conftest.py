@@ -1,16 +1,17 @@
 """Shared fixtures for MCP server tests.
 
-Tests are hermetic: no real backend, no real network. We patch
-``bvmcp.tools.client.httpx.AsyncClient`` so every ``api_get`` / ``api_post``
-call goes through an ``httpx.MockTransport`` handler supplied per-test.
+Tests are hermetic: no real backend, no real network. Every backend
+call goes through the client's published seam,
+:func:`bvmcp.tools.client.use_transport`, set here to an
+``httpx.MockTransport`` that answers with the handler a test supplies
+through :func:`mock_backend` (and 599 when none is set, so a test that
+reaches the backend without saying so fails loudly).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Any
-from unittest.mock import patch
 
 import httpx
 import pytest
@@ -67,28 +68,46 @@ class RequestRecorder:
         return self.requests[-1]
 
 
+_handler: list[Callable[[httpx.Request], httpx.Response]] = []
+
+
+def _dispatch(request: httpx.Request) -> httpx.Response:
+    if not _handler:
+        return httpx.Response(599, json={"detail": "no mock_backend handler in this test"})
+    return _handler[-1](request)
+
+
+@pytest.fixture(autouse=True)
+def _fake_backend() -> Iterator[None]:
+    """Every test starts with a fresh client over the fake transport and
+    no cached principal, and leaves none behind."""
+    from bvmcp import auth
+    from bvmcp.tools import client
+
+    client.use_transport(httpx.MockTransport(_dispatch))
+    auth.reset_principal_cache()
+    try:
+        yield
+    finally:
+        _handler.clear()
+        client.use_transport(None)
+        auth.reset_principal_cache()
+
+
 @contextmanager
 def mock_backend(
     handler: Callable[[httpx.Request], httpx.Response],
 ) -> Iterator[RequestRecorder]:
-    """Patch httpx.AsyncClient in the tools.client module to use MockTransport.
-
-    The tools construct ``httpx.AsyncClient(timeout=...)`` directly, so we
-    wrap the class to inject a transport while preserving any other kwargs.
-    """
+    """Answer backend calls with ``handler`` for the duration of the block,
+    recording each request."""
     recorder = RequestRecorder()
 
     def recording_handler(request: httpx.Request) -> httpx.Response:
         recorder.requests.append(request)
         return handler(request)
 
-    transport = httpx.MockTransport(recording_handler)
-
-    real_client = httpx.AsyncClient
-
-    def factory(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
-        kwargs["transport"] = transport
-        return real_client(*args, **kwargs)
-
-    with patch("bvmcp.tools.client.httpx.AsyncClient", side_effect=factory):
+    _handler.append(recording_handler)
+    try:
         yield recorder
+    finally:
+        _handler.remove(recording_handler)

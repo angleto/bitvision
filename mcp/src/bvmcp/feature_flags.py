@@ -18,25 +18,28 @@ Flags surfaced by the backend right now:
   ``assign_event_to_phase`` directly. Surfacing the proposal /
   apply tools without a real classifier just produces 502s.
 
-The probe runs once per process: the first ``list_tools()`` call
-fetches and caches the result. Backend config changes propagate on
-the next MCP pod restart, which is acceptable: feature toggles are
-operator-grade events, not per-request churn.
+The answer is fetched on first use and kept for the life of the
+process: backend config changes propagate on the next MCP pod restart,
+which is acceptable for operator-grade toggles.
 
-If the probe fails (backend unreachable / 5xx), the module defaults
-to ``False`` for every flag — surface the smaller toolkit rather
-than risk advertising tools that would 502 at call time.
+A failed probe (backend unreachable, 5xx) answers ``False`` for every
+flag, surfacing the smaller toolkit rather than tools that would 502,
+and is not kept: the next call asks again, at most once per
+``_RETRY_SECONDS``. Kept, one failure at startup (the backend rolling
+out at the same moment) hid the gated tools until the pod restarted.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass
 
 import httpx
 
 from bvmcp.config import get_settings
+from bvmcp.tools.client import backend
 
 _log = logging.getLogger("bvmcp.feature_flags")
 
@@ -54,39 +57,38 @@ class FeatureFlags:
 
 _FLAGS: FeatureFlags | None = None
 _LOCK = asyncio.Lock()
+_RETRY_SECONDS = 30.0
+_last_failure: float | None = None
 
 
 async def get_feature_flags() -> FeatureFlags:
-    """Return the cached flag snapshot, fetching it on first call.
-
-    Thread-safe via :class:`asyncio.Lock`; the http call only fires
-    once even under concurrent ``list_tools()`` traffic during
-    startup. Subsequent calls are O(1).
-    """
-    global _FLAGS
+    """The flag snapshot, fetched on first use and kept once fetched."""
+    global _FLAGS, _last_failure
     if _FLAGS is not None:
         return _FLAGS
     async with _LOCK:
         if _FLAGS is not None:
             return _FLAGS
-        _FLAGS = await _probe_backend()
+        if _last_failure is not None and time.monotonic() - _last_failure < _RETRY_SECONDS:
+            return FeatureFlags.safe_default()
+        flags = await _probe_backend()
+        if flags is None:
+            _last_failure = time.monotonic()
+            return FeatureFlags.safe_default()
+        _FLAGS = flags
     return _FLAGS
 
 
-async def _probe_backend() -> FeatureFlags:
-    settings = get_settings()
-    url = f"{settings.backend_base_url}/api/system/features"
+async def _probe_backend() -> FeatureFlags | None:
+    url = f"{get_settings().backend_base_url}/api/system/features"
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(url)
-            resp.raise_for_status()
-            payload = resp.json()
+        resp = await backend().get(url, timeout=5.0)
+        resp.raise_for_status()
+        payload = resp.json()
     except (httpx.HTTPError, ValueError) as exc:
-        _log.warning("feature flag probe failed; defaulting to all-off (%s)", exc)
-        return FeatureFlags.safe_default()
-    return FeatureFlags(
-        llm_classifier=bool(payload.get("llm_classifier", False)),
-    )
+        _log.warning("feature flag probe failed; serving all-off until it answers (%s)", exc)
+        return None
+    return FeatureFlags(llm_classifier=bool(payload.get("llm_classifier", False)))
 
 
 # Tool name → required feature flag attribute. A tool whose required

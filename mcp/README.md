@@ -17,12 +17,14 @@ bitvision phoenix.
 - **stdio** (`bvmcp.server`) — Claude Desktop and other local stdio
   hosts launch this with the user's JWT in `BVP_MCP_USER_TOKEN`.
   Suitable for personal-laptop integrations.
-- **HTTP** (`bvmcp.server_http`, ADR 0019) — long-running container
-  behind an Ingress, accepts `Authorization: Bearer <client_secret>`
-  emitted from Settings → AI assistants in the BitVision UI. Resolves
-  the bearer via the in-cluster `/api/internal/agent-bearer/resolve`
-  RPC and proxies the call to the backend. Suitable for Claude.ai
-  custom connectors and any remote MCP host.
+- **HTTP** (`bvmcp.server_http`, ADR 0024) — long-running container
+  behind an Ingress, an OAuth resource server. A host connects with the
+  URL alone: the 401 points it at the backend's authorization server,
+  the person approves on the consent page, and the host presents the
+  access token it receives. A client that cannot log in presents an
+  assistant's secret instead. Either bearer is resolved with
+  `GET /api/me/scopes` on the backend and forwarded on every tool call.
+  Suitable for Claude.ai custom connectors and any remote MCP host.
 
 ## Run
 
@@ -37,10 +39,19 @@ HTTP transport in dev:
 uv run --project mcp python -m bvmcp.server_http
 ```
 
+The HTTP transport refuses to start on an unsafe configuration
+(`bvmcp.config.configuration_faults`), and over HTTP the stdio tokens
+must be unset. In dev, point it at the backend's issuer:
+
+```sh
+BVP_MCP_PUBLIC_URL=http://localhost:8080/mcp \
+BVP_MCP_AUTHORIZATION_SERVER=http://localhost:8000 \
+  uv run --project mcp python -m bvmcp.server_http
+```
+
 Production HTTP is the `mcp-http` container in
-`deploy/bvphoenix-production-k8s-deploy/`. See ADR 0019 and
-`docs/agents-api/onboarding-mcp.md` for the operator-side setup
-(Telegram-bot–style reveal-once `client_id`/`client_secret`).
+`deploy/bvphoenix-production-k8s-deploy/`. See ADR 0024 and
+`docs/agents-api/onboarding-mcp.md` for the setup.
 
 ## Tools exposed
 
@@ -108,10 +119,9 @@ takes two `patient_id`s.
 
 ## Configuration for Claude.ai (HTTP custom connector)
 
-Create an AI assistant in Settings → AI assistants in the BitVision
-UI; the page reveals `client_id` and `client_secret` exactly once.
-Paste them, plus the MCP URL (`https://<mcp-host>/mcp`), into the
-Claude.ai custom-connector dialog. See
+Paste the MCP URL shown in Settings → AI assistants
+(`https://<host>/mcp`) into Claude.ai's custom-connector dialog and
+nothing else; Claude opens BitVision to log in and approve. See
 `docs/agents-api/onboarding-mcp.md` for the full walkthrough.
 
 ## Architecture
@@ -122,9 +132,10 @@ MCP Client (Claude Desktop / Claude.ai / IDE / Agent)
     │ stdio (JSON-RPC 2.0)        HTTP (JSON-RPC 2.0, Bearer)
     │                             │
     ▼                             ▼
-bvmcp.server                    bvmcp.server_http
-    │                             │  sha256(bearer) → /api/internal/agent-bearer/resolve
-    │                             │  TTL cache (positive 60s, negative 10s)
+bvmcp.server                    bvmcp.server_http (OAuth resource server)
+    │                             │  401 → resource_metadata → backend's OAuth server
+    │                             │  GET /api/me/scopes with the caller's bearer
+    │                             │  bounded cache (30s, unknown bearers 10s)
     │ httpx + Bearer token        │  rate limit (per-token + per-IP)
     │                             │  forward Bearer to backend
     ▼                             ▼
@@ -138,5 +149,5 @@ bvmcp.server                    bvmcp.server_http
 
 See [docs/agent-protocols.md](../docs/agent-protocols.md) for the full
 architecture including the A2A protocol and
-[docs/agents-api/decisions/0019-remote-mcp-per-assistant-bearer.md](../docs/agents-api/decisions/0019-remote-mcp-per-assistant-bearer.md)
-for the HTTP-transport ADR.
+[docs/agents-api/decisions/0024-oauth-authorization-server-with-consent.md](../docs/agents-api/decisions/0024-oauth-authorization-server-with-consent.md)
+for the HTTP transport's authorization.

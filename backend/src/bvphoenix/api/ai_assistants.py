@@ -52,6 +52,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth import require_user
 from bvphoenix.auth.agent_scopes import SCOPE_CATALOG, ScopeDef, is_grantable
+from bvphoenix.config import get_settings
 from bvphoenix.db.models import (
     AgentAssistant,
     AgentAssistantPatient,
@@ -248,8 +249,8 @@ class AssistantUpdateIn(BaseModel):
     model_id: str | None = Field(default=None, max_length=128)
     notes: str | None = Field(default=None, max_length=2000)
     permissions: list[str] | None = Field(default=None, min_length=1, max_length=64)
-    # Soft revocation toggle. False = bearer-hash matches still come
-    # in but the gate refuses to promote the call to typ=agent.
+    # Pause toggle. False = the assistant's credentials still match but
+    # the gate refuses them, until it is switched back on.
     is_active: bool | None = None
 
 
@@ -345,11 +346,10 @@ class ScopeCatalogEntry(BaseModel):
 
 
 class ConnectorInfoOut(BaseModel):
-    """Surfaced on the UI so the operator knows what to paste into
-    Claude.ai's custom-connector form."""
+    """The URL a person pastes into an MCP host's connector form. The
+    steps around it are interface text, in the frontend's catalogues."""
 
     mcp_url: str
-    instructions_md: str
 
 
 @router.get(
@@ -358,25 +358,10 @@ class ConnectorInfoOut(BaseModel):
     summary="MCP connector URL + onboarding hint",
 )
 async def get_connector_info() -> ConnectorInfoOut:
-    """The remote MCP HTTP transport endpoint to register on Claude.ai.
-
-    The frontend pulls this on the assistants page and shows a
-    one-click-copy box. The instruction string is markdown-light so
-    the UI can render bullet points without ferrying yet another
-    translation file.
-    """
-    from bvphoenix.config import get_settings as _gs
-
-    s = _gs()
-    return ConnectorInfoOut(
-        mcp_url=s.mcp_public_url.rstrip("/"),
-        instructions_md=(
-            "1. Open https://claude.ai → Settings → Connectors → Add custom connector.\n"
-            f"2. Server URL: `{s.mcp_public_url.rstrip('/')}`\n"
-            "3. When asked, log in with your bitvision email and password (this site).\n"
-            "4. Approve the requested scopes; the connector is then live."
-        ),
-    )
+    """The remote MCP endpoint to register in a host (ADR 0024): the
+    URL is all a host that speaks OAuth needs; it is sent to this site
+    to log in and approve."""
+    return ConnectorInfoOut(mcp_url=get_settings().mcp_public_url.rstrip("/"))
 
 
 @router.get(
@@ -411,8 +396,9 @@ async def create_assistant(
 
     The plaintext ``client_secret`` is returned in the response and
     only persisted as ``sha256(plaintext)``. The operator is expected
-    to copy + paste it into the AI client (Claude.ai custom connector,
-    Cursor, …) immediately. A future call to ``POST /rotate`` issues a
+    to copy it into a client that cannot log in (Claude Code, a script)
+    immediately; a host that speaks OAuth connects without it
+    (ADR 0024). A future call to ``POST /rotate`` issues a
     fresh secret and invalidates the old one.
     """
     _validate_permissions(body.permissions)

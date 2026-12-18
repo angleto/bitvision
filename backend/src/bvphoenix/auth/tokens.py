@@ -34,25 +34,19 @@ Claims minted on every token (RFC 7519)
 * ``exp`` — expiry.
 * ``jti`` — unique id used for revocation lookups (ADR 0016).
 * ``sub`` — subject id.
-* ``typ`` — token type (``user`` / ``agent``).
+* ``typ`` — token type; only ``user`` is minted and accepted.
 
-Two token *types* share this module, distinguished by the ``typ`` claim
-in the decoded payload:
-
-- ``user`` (default, back-compat — a missing ``typ`` is treated as
-  ``user``): minted by ``/auth/login`` etc., carries ``email`` and
-  ``is_admin``.
-- ``agent``: minted by ``/api/agent-tokens``. Carries ``owner_sub`` (the
-  human who minted it) and ``scope`` (array of capability strings). The
-  DB lookup key is ``sha256(raw_jwt)``, recomputed from the presented
-  bearer at verify time. See ``api/agent_tokens.py``.
+These are the tokens of people (``/auth/login`` and the share-link
+guest session). An AI assistant never holds one: it presents an opaque
+access token or its own secret (``services.agent_access``,
+``auth.deps``). A JWT carrying ``typ=agent``, which an earlier version
+minted for assistants, no longer decodes.
 """
 
 from __future__ import annotations
 
-import hashlib
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -60,16 +54,6 @@ from pathlib import Path
 import jwt as pyjwt
 
 from bvphoenix.config import get_settings
-
-
-def hash_agent_token(raw_jwt: str) -> str:
-    """SHA-256 hex digest of a signed agent JWT.
-
-    Used both at mint time (to populate ``agent_tokens.token_hash``)
-    and at verify time (to look the row up). Keeping this helper in
-    one place means the two sides can't drift.
-    """
-    return hashlib.sha256(raw_jwt.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,16 +72,8 @@ class TokenPayload:
     # revision-history UI then renders a "modality A" badge on the
     # commits that originated from this link.
     share_link_id: uuid.UUID | None = None
-    # Token *type*. ``user`` (default) is the standard session token;
-    # ``agent`` is a scoped credential owned by a human but wielded by
-    # an LLM / MCP client.
+    # Token *type*: always ``user`` (see the module docstring).
     typ: str = "user"
-    # For agent tokens: subject id of the *owner* (the human). For user
-    # tokens this equals ``subject_id``.
-    owner_subject_id: uuid.UUID | None = None
-    # For agent tokens: capability strings (e.g. ``patient:<uuid>:read``,
-    # ``consultation:write``). Empty for user tokens.
-    scope: tuple[str, ...] = field(default_factory=tuple)
     # JWT ID (RFC 7519 §4.1.7) used for revocation lookup (ADR 0016).
     # ``None`` only when decoding a legacy token that pre-dates the
     # claim — those still verify cryptographically but cannot be
@@ -230,36 +206,6 @@ def issue_access_token(
     return pyjwt.encode(payload, _signing_key(), algorithm=s.jwt_algorithm)
 
 
-def issue_agent_token(
-    *,
-    agent_token_id: uuid.UUID,
-    owner_subject_id: uuid.UUID,
-    scope: list[str],
-    ttl_seconds: int,
-) -> tuple[str, str]:
-    """Mint an agent-scoped JWT.
-
-    Returns ``(jwt_raw, token_hash)`` where ``token_hash`` is
-    ``sha256(jwt_raw)`` — the caller persists it as
-    ``agent_tokens.token_hash`` and hands ``jwt_raw`` to the client
-    exactly once. Verification recomputes the hash from the presented
-    token and looks the row up by it, so no state travels in the JWT
-    beyond what's needed for signature checking.
-    """
-    s = get_settings()
-    now = datetime.now(UTC)
-    payload: dict = {
-        **_base_claims(now, ttl_seconds),
-        "sub": str(agent_token_id),
-        "owner_sub": str(owner_subject_id),
-        "typ": "agent",
-        "scope": list(scope),
-        "jti": str(uuid.uuid4()),
-    }
-    raw = pyjwt.encode(payload, _signing_key(), algorithm=s.jwt_algorithm)
-    return raw, hash_agent_token(raw)
-
-
 def decode_token(token: str) -> TokenPayload | None:
     s = get_settings()
     try:
@@ -288,29 +234,8 @@ def decode_token(token: str) -> TokenPayload | None:
         jti_raw = data.get("jti")
         jti = uuid.UUID(jti_raw) if jti_raw else None
         typ = str(data.get("typ", "user"))
-        if typ == "agent":
-            # Agent tokens: ``sub`` is the agent_tokens row id, the
-            # *principal* is ``owner_sub``. We expose both via the
-            # dataclass so downstream deps can bind the owner as the
-            # RLS subject while still being able to load the agent row
-            # via ``jti`` / ``sub``.
-            owner_raw = data.get("owner_sub")
-            if not owner_raw:
-                return None
-            raw_scope = data.get("scope") or []
-            if not isinstance(raw_scope, list):
-                return None
-            return TokenPayload(
-                subject_id=uuid.UUID(data["sub"]),
-                email="",
-                is_admin=False,
-                exp=int(data["exp"]),
-                grant_id=None,
-                typ="agent",
-                owner_subject_id=uuid.UUID(owner_raw),
-                scope=tuple(str(s) for s in raw_scope),
-                jti=jti,
-            )
+        if typ != "user":
+            return None
         grant_raw = data.get("grant_id")
         grant_id = uuid.UUID(grant_raw) if grant_raw else None
         share_link_raw = data.get("share_link_id")

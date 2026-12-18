@@ -5,6 +5,12 @@ import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useModal } from "@/components/ModalHost";
+import { PatientPicker } from "@/components/ai-assistants/PatientPicker";
+import {
+  DEFAULT_ON_SCOPES,
+  ScopeSelector,
+  useScopeSelection,
+} from "@/components/ai-assistants/ScopeSelector";
 import {
   type AiAssistant,
   type AiAssistantCreateInput,
@@ -15,22 +21,6 @@ import {
   type ScopeCatalogEntry,
   aiAssistantsApi,
 } from "@/lib/api";
-
-// Default-on set for the create form: reading the patient, the
-// imaging, the events and the reports, and drafting events and
-// reports. Granular write scopes (tags, study/series metadata) are off
-// by default and the user opts in. ``danger`` scopes are NEVER on by
-// default and require a confirmation modal when toggled.
-const DEFAULT_ON_SCOPES = new Set<string>([
-  "patients:read",
-  "imaging:read",
-  "events:read",
-  "reports:read",
-  "events:write",
-  "reports:write",
-]);
-
-const CATEGORY_ORDER: Array<ScopeCatalogEntry["category"]> = ["read", "write", "danger"];
 
 export default function AiAssistantsPage() {
   const t = useTranslations("aiShare");
@@ -195,19 +185,17 @@ export default function AiAssistantsPage() {
               {copied ? t("copied") : t("copy")}
             </button>
           </div>
-          <pre
-            style={{
-              fontFamily: "inherit",
-              margin: 0,
-              padding: 0,
-              background: "transparent",
-              fontSize: "0.85rem",
-              whiteSpace: "pre-wrap",
-              color: "var(--bv-meta, #4b5563)",
-            }}
+          <ol
+            className="meta"
+            style={{ margin: 0, paddingLeft: "var(--bv-s-6)", fontSize: "0.85rem" }}
           >
-            {connectorInfo.instructions_md}
-          </pre>
+            <li>{t("connectorStepAdd")}</li>
+            <li>{t("connectorStepUrl")}</li>
+            <li>{t("connectorStepApprove")}</li>
+          </ol>
+          <p className="meta" style={{ margin: "var(--bv-s-2) 0 0", fontSize: "0.8rem" }}>
+            {t("connectorStepNoOAuth")}
+          </p>
         </div>
       )}
 
@@ -278,98 +266,21 @@ function CreateAssistantForm({
   onCreated: (a: AiAssistantCreated) => void;
 }) {
   const t = useTranslations("aiShare");
-  const modal = useModal();
   const [label, setLabel] = useState("");
   const [provider, setProvider] = useState("");
   const [modelId, setModelId] = useState("");
   const [notes, setNotes] = useState("");
-  const [catalog, setCatalog] = useState<ScopeCatalogEntry[] | null>(null);
-  const [perms, setPerms] = useState<Record<string, boolean>>({});
+  const scopes = useScopeSelection(DEFAULT_ON_SCOPES);
   const [acknowledged, setAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    aiAssistantsApi
-      .scopeCatalog()
-      .then((entries) => {
-        if (cancelled) return;
-        setCatalog(entries);
-        setPerms(Object.fromEntries(entries.map((e) => [e.key, DEFAULT_ON_SCOPES.has(e.key)])));
-      })
-      .catch(() => {
-        if (cancelled) return;
-        // Fallback: at least the default scopes so the form is
-        // usable even with the catalog endpoint down.
-        const fallback: ScopeCatalogEntry[] = [...DEFAULT_ON_SCOPES].map((k) => ({
-          key: k,
-          category: "read",
-          label: k,
-          description: "",
-          dangerous: false,
-          enforced: false,
-        }));
-        setCatalog(fallback);
-        setPerms(Object.fromEntries(fallback.map((e) => [e.key, true])));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const togglePermission = useCallback(
-    async (entry: ScopeCatalogEntry, next: boolean) => {
-      if (next && entry.dangerous) {
-        const ok = await modal.confirm({
-          message: t("dangerousScopeConfirm", { label: entry.label }),
-          destructive: true,
-          confirmLabel: t("dangerousScopeConfirmYes"),
-        });
-        if (!ok) return;
-      }
-      setPerms((prev) => ({ ...prev, [entry.key]: next }));
-    },
-    [modal, t],
-  );
-
-  const selectAllPermissions = useCallback(async () => {
-    if (!catalog) return;
-    const dangerCount = catalog.filter((e) => e.dangerous).length;
-    if (dangerCount > 0) {
-      const ok = await modal.confirm({
-        message: t("selectAllConfirm", { dangerCount }),
-        destructive: true,
-        confirmLabel: t("selectAllConfirmYes"),
-      });
-      if (!ok) return;
-    }
-    setPerms(Object.fromEntries(catalog.map((e) => [e.key, true])));
-  }, [catalog, modal, t]);
-
-  const clearAllPermissions = useCallback(() => {
-    if (!catalog) return;
-    setPerms(Object.fromEntries(catalog.map((e) => [e.key, false])));
-  }, [catalog]);
-
-  const grouped = useMemo(() => {
-    if (!catalog) return null;
-    const out = new Map<ScopeCatalogEntry["category"], ScopeCatalogEntry[]>();
-    for (const cat of CATEGORY_ORDER) out.set(cat, []);
-    for (const entry of catalog) {
-      out.get(entry.category)?.push(entry);
-    }
-    return out;
-  }, [catalog]);
-
-  const selectedCount = useMemo(() => Object.values(perms).filter(Boolean).length, [perms]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setErr(null);
     try {
-      const selected = (catalog ?? []).filter((p) => perms[p.key]).map((p) => p.key);
+      const selected = scopes.selected;
       if (selected.length === 0) throw new Error(t("atLeastOnePerm"));
       const payload: AiAssistantCreateInput = {
         label,
@@ -433,115 +344,7 @@ function CreateAssistantForm({
         </label>
       </div>
 
-      <fieldset style={{ marginTop: "0.75rem", border: "none", padding: 0 }}>
-        <legend className="meta" style={{ width: "100%" }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "0.5rem",
-              flexWrap: "wrap",
-            }}
-          >
-            <span>
-              {t("permissions")}
-              {catalog && (
-                <span className="meta" style={{ marginLeft: "0.5rem", fontSize: "0.75rem" }}>
-                  {t("scopesSelected", {
-                    selected: selectedCount,
-                    total: catalog.length,
-                  })}
-                </span>
-              )}
-            </span>
-            {catalog && (
-              <span style={{ display: "flex", gap: "0.4rem" }}>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={selectAllPermissions}
-                  style={{ fontSize: "0.78rem" }}
-                >
-                  {t("selectAllScopes")}
-                </button>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={clearAllPermissions}
-                  style={{ fontSize: "0.78rem" }}
-                >
-                  {t("clearAllScopes")}
-                </button>
-              </span>
-            )}
-          </div>
-        </legend>
-        {!grouped && <p className="meta">{t("loadingScopes")}</p>}
-        {grouped &&
-          CATEGORY_ORDER.map((cat) => {
-            const entries = grouped.get(cat) ?? [];
-            if (entries.length === 0) return null;
-            return (
-              <div
-                key={cat}
-                style={{
-                  marginTop: "0.5rem",
-                  padding: "0.4rem 0.6rem",
-                  borderLeft:
-                    cat === "danger"
-                      ? "3px solid #c0392b"
-                      : cat === "write"
-                        ? "3px solid #d68910"
-                        : "3px solid #28a745",
-                  background: cat === "danger" ? "rgba(192,57,43,0.05)" : "transparent",
-                }}
-              >
-                <div
-                  className="meta"
-                  style={{
-                    fontSize: "0.75rem",
-                    textTransform: "uppercase",
-                    marginBottom: "0.2rem",
-                  }}
-                >
-                  {t(`scopeCategory_${cat}`)}
-                </div>
-                {entries.map((entry) => (
-                  <label
-                    key={entry.key}
-                    style={{
-                      display: "flex",
-                      alignItems: "flex-start",
-                      gap: "0.5rem",
-                      padding: "0.25rem 0",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={!!perms[entry.key]}
-                      onChange={(e) => togglePermission(entry, e.target.checked)}
-                      style={{ marginTop: "0.2rem" }}
-                    />
-                    <div>
-                      <div>
-                        <strong>{entry.label}</strong>{" "}
-                        <code style={{ fontSize: "0.75rem", color: "var(--bv-meta, #666)" }}>
-                          {entry.key}
-                        </code>
-                      </div>
-                      {entry.description && (
-                        <div className="meta" style={{ fontSize: "0.78rem" }}>
-                          {entry.description}
-                        </div>
-                      )}
-                    </div>
-                  </label>
-                ))}
-              </div>
-            );
-          })}
-      </fieldset>
+      <ScopeSelector selection={scopes} />
 
       <label
         style={{
@@ -592,99 +395,21 @@ function EditAssistantForm({
   onSaved: () => void;
 }) {
   const t = useTranslations("aiShare");
-  const modal = useModal();
   const [label, setLabel] = useState(assistant.label);
   const [provider, setProvider] = useState(assistant.provider ?? "");
   const [modelId, setModelId] = useState(assistant.model_id ?? "");
   const [notes, setNotes] = useState(assistant.notes ?? "");
-  const [catalog, setCatalog] = useState<ScopeCatalogEntry[] | null>(null);
-  const [perms, setPerms] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(assistant.permissions.map((k) => [k, true])),
-  );
+  const granted = useMemo(() => new Set(assistant.permissions), [assistant.permissions]);
+  const scopes = useScopeSelection(granted);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    aiAssistantsApi
-      .scopeCatalog()
-      .then((entries) => {
-        if (cancelled) return;
-        setCatalog(entries);
-        // Preserve existing perms; default new entries (catalog adds since
-        // creation) to off so the user opts in explicitly.
-        setPerms((prev) => Object.fromEntries(entries.map((e) => [e.key, prev[e.key] ?? false])));
-      })
-      .catch(() => {
-        if (cancelled) return;
-        // Fallback catalog from the assistant's own permissions.
-        const fallback: ScopeCatalogEntry[] = assistant.permissions.map((k) => ({
-          key: k,
-          category: "read",
-          label: k,
-          description: "",
-          dangerous: false,
-          enforced: false,
-        }));
-        setCatalog(fallback);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [assistant.permissions]);
-
-  const togglePermission = useCallback(
-    async (entry: ScopeCatalogEntry, next: boolean) => {
-      if (next && entry.dangerous) {
-        const ok = await modal.confirm({
-          message: t("dangerousScopeConfirm", { label: entry.label }),
-          destructive: true,
-          confirmLabel: t("dangerousScopeConfirmYes"),
-        });
-        if (!ok) return;
-      }
-      setPerms((prev) => ({ ...prev, [entry.key]: next }));
-    },
-    [modal, t],
-  );
-
-  const selectAllPermissions = useCallback(async () => {
-    if (!catalog) return;
-    const dangerCount = catalog.filter((e) => e.dangerous).length;
-    if (dangerCount > 0) {
-      const ok = await modal.confirm({
-        message: t("selectAllConfirm", { dangerCount }),
-        destructive: true,
-        confirmLabel: t("selectAllConfirmYes"),
-      });
-      if (!ok) return;
-    }
-    setPerms(Object.fromEntries(catalog.map((e) => [e.key, true])));
-  }, [catalog, modal, t]);
-
-  const clearAllPermissions = useCallback(() => {
-    if (!catalog) return;
-    setPerms(Object.fromEntries(catalog.map((e) => [e.key, false])));
-  }, [catalog]);
-
-  const grouped = useMemo(() => {
-    if (!catalog) return null;
-    const out = new Map<ScopeCatalogEntry["category"], ScopeCatalogEntry[]>();
-    for (const cat of CATEGORY_ORDER) out.set(cat, []);
-    for (const entry of catalog) {
-      out.get(entry.category)?.push(entry);
-    }
-    return out;
-  }, [catalog]);
-
-  const selectedCount = useMemo(() => Object.values(perms).filter(Boolean).length, [perms]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setErr(null);
     try {
-      const selected = (catalog ?? []).filter((p) => perms[p.key]).map((p) => p.key);
+      const selected = scopes.selected;
       if (selected.length === 0) throw new Error(t("atLeastOnePerm"));
       await aiAssistantsApi.update(assistant.id, {
         label,
@@ -748,115 +473,7 @@ function EditAssistantForm({
         </label>
       </div>
 
-      <fieldset style={{ marginTop: "0.75rem", border: "none", padding: 0 }}>
-        <legend className="meta" style={{ width: "100%" }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "0.5rem",
-              flexWrap: "wrap",
-            }}
-          >
-            <span>
-              {t("permissions")}
-              {catalog && (
-                <span className="meta" style={{ marginLeft: "0.5rem", fontSize: "0.75rem" }}>
-                  {t("scopesSelected", {
-                    selected: selectedCount,
-                    total: catalog.length,
-                  })}
-                </span>
-              )}
-            </span>
-            {catalog && (
-              <span style={{ display: "flex", gap: "0.4rem" }}>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={selectAllPermissions}
-                  style={{ fontSize: "0.78rem" }}
-                >
-                  {t("selectAllScopes")}
-                </button>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={clearAllPermissions}
-                  style={{ fontSize: "0.78rem" }}
-                >
-                  {t("clearAllScopes")}
-                </button>
-              </span>
-            )}
-          </div>
-        </legend>
-        {!grouped && <p className="meta">{t("loadingScopes")}</p>}
-        {grouped &&
-          CATEGORY_ORDER.map((cat) => {
-            const entries = grouped.get(cat) ?? [];
-            if (entries.length === 0) return null;
-            return (
-              <div
-                key={cat}
-                style={{
-                  marginTop: "0.5rem",
-                  padding: "0.4rem 0.6rem",
-                  borderLeft:
-                    cat === "danger"
-                      ? "3px solid #c0392b"
-                      : cat === "write"
-                        ? "3px solid #d68910"
-                        : "3px solid #28a745",
-                  background: cat === "danger" ? "rgba(192,57,43,0.05)" : "transparent",
-                }}
-              >
-                <div
-                  className="meta"
-                  style={{
-                    fontSize: "0.75rem",
-                    textTransform: "uppercase",
-                    marginBottom: "0.2rem",
-                  }}
-                >
-                  {t(`scopeCategory_${cat}`)}
-                </div>
-                {entries.map((entry) => (
-                  <label
-                    key={entry.key}
-                    style={{
-                      display: "flex",
-                      alignItems: "flex-start",
-                      gap: "0.5rem",
-                      padding: "0.25rem 0",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={!!perms[entry.key]}
-                      onChange={(e) => togglePermission(entry, e.target.checked)}
-                      style={{ marginTop: "0.2rem" }}
-                    />
-                    <div>
-                      <div>
-                        <strong>{entry.label}</strong>{" "}
-                        <code style={{ fontSize: "0.75rem", color: "var(--bv-meta, #666)" }}>
-                          {entry.key}
-                        </code>
-                      </div>
-                      {entry.description && (
-                        <div className="meta" style={{ fontSize: "0.78rem" }}>
-                          {entry.description}
-                        </div>
-                      )}
-                    </div>
-                  </label>
-                ))}
-              </div>
-            );
-          })}
-      </fieldset>
+      <ScopeSelector selection={scopes} />
 
       <div
         style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem", justifyContent: "flex-end" }}
@@ -1217,90 +834,6 @@ function PatientShareList({
           onCancel={() => setAdding(false)}
         />
       )}
-    </div>
-  );
-}
-
-function PatientPicker({
-  excludeIds,
-  onPick,
-  onCancel,
-}: {
-  excludeIds: Set<string>;
-  onPick: (patientId: string) => void;
-  onCancel: () => void;
-}) {
-  const t = useTranslations("aiShare");
-  const [q, setQ] = useState("");
-  const [results, setResults] = useState<{ id: string; display_name: string }[]>([]);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    const id = setTimeout(async () => {
-      if (q.trim().length < 2) {
-        setResults([]);
-        return;
-      }
-      setBusy(true);
-      try {
-        const { patientsApi } = await import("@/lib/api");
-        const resp = await patientsApi.list({ q: q.trim(), scope: "all" });
-        if (!cancelled) {
-          setResults(
-            resp.items
-              .filter((p) => !excludeIds.has(p.id))
-              .map((p) => ({ id: p.id, display_name: p.display_name })),
-          );
-        }
-      } finally {
-        if (!cancelled) setBusy(false);
-      }
-    }, 200);
-    return () => {
-      cancelled = true;
-      clearTimeout(id);
-    };
-  }, [q, excludeIds]);
-
-  return (
-    <div style={{ marginTop: "0.5rem" }}>
-      <div style={{ display: "flex", gap: "0.4rem" }}>
-        <input
-          // biome-ignore lint/a11y/noAutofocus: picker mounts when the user clicks "add patient"; focus is the intentional continuation of that click.
-          autoFocus
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={t("addPatientPicker")}
-          style={{ flex: 1 }}
-        />
-        <button type="button" className="ghost" onClick={onCancel}>
-          {t("cancel")}
-        </button>
-      </div>
-      {q.trim().length >= 2 && !busy && results.length === 0 && (
-        <p className="meta" style={{ fontSize: "0.8rem", marginTop: "0.3rem" }}>
-          {t("noPatientMatches")}
-        </p>
-      )}
-      {results.map((r) => (
-        <button
-          key={r.id}
-          type="button"
-          className="ghost"
-          onClick={() => onPick(r.id)}
-          style={{
-            display: "block",
-            width: "100%",
-            textAlign: "left",
-            padding: "0.3rem 0.5rem",
-            marginTop: "0.2rem",
-            fontSize: "0.85rem",
-          }}
-        >
-          {r.display_name}
-        </button>
-      ))}
     </div>
   );
 }

@@ -45,7 +45,6 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from bvphoenix.auth.passwords import hash_password, verify_password
-from bvphoenix.auth.tokens import issue_agent_token
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import (
     Consent,
@@ -58,13 +57,13 @@ from bvphoenix.db.models import (
     User,
     UserSession,
 )
-from bvphoenix.db.models.agent_tokens import AgentAssistant, AgentToken
+from bvphoenix.db.models.agent_tokens import AgentAssistant
 from bvphoenix.db.models.calendar_subscriptions import CalendarSubscription
 from bvphoenix.db.models.gdpr import REQUIRED_CONSENT_KINDS
 from bvphoenix.db.models.sharing import PUBLIC_SUBJECT_ID
 from bvphoenix.db.session import get_db
 from bvphoenix.main import app
-from bvphoenix.services import rate_limit
+from bvphoenix.services import agent_access, rate_limit
 from bvphoenix.services.account_provisioning import issue_verification_token
 
 from .conftest import skip_if_no_db
@@ -296,7 +295,7 @@ async def test_no_credential_of_the_earlier_holder_survives_the_proof(
     Each is checked by using it, before and after."""
     squat = await world.account(password=SQUATTER)
     # Both ways an assistant authenticates: its client secret (bearer-hash
-    # path) and a legacy agent JWT bound to it (``agent_tokens``).
+    # path) and an OAuth access token issued to it (``agent_tokens``).
     secret = "assistant-secret-" + uuid.uuid4().hex
     assistant = AgentAssistant(
         id=uuid.uuid4(),
@@ -310,21 +309,8 @@ async def test_no_credential_of_the_earlier_holder_survives_the_proof(
     )
     db_session.add(assistant)
     await db_session.flush()
-    token_id = uuid.uuid4()
-    jwt_raw, token_hash = issue_agent_token(
-        agent_token_id=token_id,
-        owner_subject_id=squat.subject_id,
-        scope=["patients:read"],
-        ttl_seconds=3600,
-    )
-    db_session.add(
-        AgentToken(
-            id=token_id,
-            assistant_id=assistant.id,
-            token_hash=token_hash,
-            token_tail=jwt_raw[-8:],
-            expires_at=datetime.now(UTC) + timedelta(hours=1),
-        )
+    jwt_raw, _ = await agent_access.mint_access_token(
+        db_session, assistant_id=assistant.id, ttl_seconds=3600
     )
     patient = Patient(display_name="Squatter's record", managed_by_subject_id=squat.subject_id)
     db_session.add(patient)

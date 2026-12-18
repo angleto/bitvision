@@ -28,6 +28,7 @@ from bvmcp.tools.client import (
     api_get,
     api_get_bytes,
     api_patch,
+    api_post_for_bytes,
     api_post_with_headers,
     format_http_error,
 )
@@ -816,22 +817,7 @@ async def _crop_series_roi(args: dict[str, Any]) -> str:
         "ww_delta": float(args.get("ww_delta", 0)),
         "max_side": int(args.get("max_side", 512)),
     }
-    # The crop endpoint returns image/jpeg directly — bypass the
-    # JSON parser by using api_get_bytes-style access. We POST JSON
-    # via httpx + decode the binary response inline.
-    import httpx
-
-    from bvmcp.config import get_settings as _get_mcp_settings
-    from bvmcp.tools.client import _augment_headers as _aug
-
-    settings = _get_mcp_settings()
-    url = f"{settings.backend_base_url}/api/series/{series_id}/crop"
-    headers = _aug()
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        resp = await client.post(url, headers=headers, json=body)
-        resp.raise_for_status()
-        data = resp.content
-        rh = dict(resp.headers)
+    data, rh = await api_post_for_bytes(f"/api/series/{series_id}/crop", json=body)
     return json.dumps(
         {
             "series_id": series_id,

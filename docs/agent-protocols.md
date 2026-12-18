@@ -72,9 +72,9 @@ Entry points for integrators:
 mcp/
 ├── src/bvmcp/
 │   ├── server.py                # stdio entry point: list_tools + call_tool
-│   ├── server_http.py           # HTTP transport (ADR 0019, per-assistant bearer)
-│   ├── auth.py                  # bearer-hash gate + TTL cache
-│   ├── oauth_shim.py            # MCP-spec OAuth metadata for HTTP clients
+│   ├── server_http.py           # HTTP transport, OAuth resource server (ADR 0024)
+│   ├── auth.py                  # bearer → principal via GET /api/me/scopes, bounded cache
+│   ├── principal.py             # the caller of the current request
 │   ├── _tool_registry.py        # dispatch table, populated from tools/*
 │   ├── scopes.py                # tool -> scope it needs (catalogue: bvphoenix.auth.agent_scopes)
 │   ├── feature_flags.py
@@ -412,8 +412,8 @@ Mounted under `/api/ai-assistants` (see
   owner, and only the owner, confirms the same for an assistant
   created before the acknowledgement existed. Until then that
   assistant is refused with `403 assistant_confirmation_required`,
-  through its secret and through a legacy agent JWT alike, and by
-  mcp-http when it connects: OAuth `/token` answers
+  through its secret and through an OAuth access token alike, and by
+  mcp-http when it connects: OAuth `/api/oauth/token` answers
   `400 unauthorized_client` with the reason, and an MCP request answers
   the same 403 problem, without `WWW-Authenticate`, so a client does
   not loop on re-authentication. Every refusal is an audit row

@@ -21,10 +21,12 @@ dependencies = [
     "pydantic-settings>=2.6.0",
     "httpx>=0.28.0",
     "structlog>=24.4.0",
-    # HTTP transport gates inbound bearer secrets via the backend's
-    # /api/internal/agent-bearer/resolve RPC; no JWT/JWKS path remains.
     "starlette>=0.41.0",
-    "uvicorn[standard]>=0.32.0",
+    # Floor is the version measured to read CIDR networks in
+    # ``forwarded_allow_ips`` and X-Forwarded-For from the right
+    # (BVP_MCP_TRUSTED_PROXIES is a network list); an older one taking
+    # the list as literal addresses would trust no proxy at all.
+    "uvicorn[standard]>=0.44.0",
     # Reuse the backend's slowapi-based rate limiter shape; pin the
     # same version range so behaviour is identical.
     "slowapi>=0.1.9",

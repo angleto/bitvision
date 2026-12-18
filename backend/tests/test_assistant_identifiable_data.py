@@ -9,7 +9,7 @@ pinned here instead:
   true``, and records when;
 * an assistant with no such confirmation (every one created under the
   switch) is refused with ``403 assistant_confirmation_required``,
-  through its secret and through a legacy agent JWT alike;
+  through its secret and through an OAuth access token alike;
 * its owner confirms once, and from then on it is let in; an
   administrator cannot confirm on the owner's behalf;
 * nothing in the backend still reads or writes the old switch.
@@ -20,14 +20,14 @@ from __future__ import annotations
 import hashlib
 import re
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from sqlalchemy import select
 
-from bvphoenix.auth.tokens import issue_agent_token
-from bvphoenix.db.models import AgentAssistant, AgentToken
+from bvphoenix.db.models import AgentAssistant
+from bvphoenix.services import agent_access
 from tests.conftest import client_as, client_as_bearer, skip_if_no_db
 
 
@@ -110,24 +110,11 @@ async def test_an_unconfirmed_assistant_is_refused_until_its_owner_confirms(db_s
 
 @pytest.mark.asyncio
 @skip_if_no_db
-async def test_a_legacy_agent_token_meets_the_same_door(db_session, make_user):
+async def test_an_access_token_meets_the_same_door(db_session, make_user):
     owner = await make_user()
     aid, _ = await _unconfirmed(db_session, owner)
-    token_id = uuid.uuid4()
-    jwt_raw, token_hash = issue_agent_token(
-        agent_token_id=token_id,
-        owner_subject_id=owner.subject_id,
-        scope=["patients:read"],
-        ttl_seconds=3600,
-    )
-    db_session.add(
-        AgentToken(
-            id=token_id,
-            assistant_id=aid,
-            token_hash=token_hash,
-            token_tail=jwt_raw[-8:],
-            expires_at=datetime.now(UTC) + timedelta(hours=1),
-        )
+    jwt_raw, _ = await agent_access.mint_access_token(
+        db_session, assistant_id=aid, ttl_seconds=3600
     )
     await db_session.commit()
 
@@ -179,35 +166,28 @@ def test_nothing_reads_the_old_switch():
 
 @pytest.mark.asyncio
 @skip_if_no_db
-async def test_mcp_is_refused_at_connect_time_and_the_refusal_is_audited(
-    db_session, make_user, monkeypatch
-):
-    """mcp-http resolves the bearer through the in-cluster RPC at OAuth
-    ``/token`` and on every MCP request. The same door answers there, so
-    an unconfirmed assistant is refused when it connects; and since its
-    requests write nothing else (the transport's own audit call is
-    refused too), each refusal is an audit row naming the way in."""
-    from bvphoenix.config import get_settings
+async def test_mcp_is_refused_at_connect_time_and_the_refusal_is_audited(db_session, make_user):
+    """mcp-http learns its principal from ``/api/me/scopes`` with the
+    caller's own bearer, at connect time and on every MCP request. So an
+    unconfirmed assistant is refused when it connects, whichever
+    credential it holds; and since its requests write nothing else (the
+    transport's own audit call is refused too), each refusal is an audit
+    row naming the way in."""
     from bvphoenix.db.models import AuditLog
 
-    monkeypatch.setenv("BVP_INTERNAL_API_KEY", "internal-key-for-the-test")
-    get_settings.cache_clear()
-    try:
-        owner = await make_user()
-        aid, secret = await _unconfirmed(db_session, owner)
-        async with client_as_bearer(db_session, "unused") as c:
-            resolved = await c.post(
-                "/api/internal/agent-bearer/resolve",
-                json={"secret_hash": hashlib.sha256(secret.encode()).hexdigest()},
-                headers={"X-Internal-Key": "internal-key-for-the-test"},
-            )
-        async with client_as_bearer(db_session, secret) as agent:
-            direct = await agent.get("/api/me/scopes")
-    finally:
-        get_settings.cache_clear()
+    owner = await make_user()
+    aid, secret = await _unconfirmed(db_session, owner)
+    access_token, _ = await agent_access.mint_access_token(
+        db_session, assistant_id=aid, ttl_seconds=3600
+    )
+    await db_session.commit()
+    async with client_as_bearer(db_session, secret) as agent:
+        by_secret = await agent.get("/api/me/scopes")
+    async with client_as_bearer(db_session, access_token) as agent:
+        by_token = await agent.get("/api/me/scopes")
 
-    assert _is_confirmation_refusal(resolved), resolved.text
-    assert _is_confirmation_refusal(direct), direct.text
+    assert _is_confirmation_refusal(by_secret), by_secret.text
+    assert _is_confirmation_refusal(by_token), by_token.text
     rows = (
         (
             await db_session.execute(
@@ -222,7 +202,7 @@ async def test_mcp_is_refused_at_connect_time_and_the_refusal_is_audited(
         .scalars()
         .all()
     )
-    assert sorted(r.metadata_["via"] for r in rows) == ["mcp_resolve", "secret"]
+    assert sorted(r.metadata_["via"] for r in rows) == ["access_token", "secret"]
     assert all(r.actor_subject_id == owner.subject_id for r in rows)
 
 

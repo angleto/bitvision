@@ -130,9 +130,9 @@ class ReportContent(Base):
         PG_UUID(as_uuid=True),
         ForeignKey("agent_tokens.id", ondelete="SET NULL"),
     )
-    # Modern per-assistant client_secret path: legacy ``agent_token_id``
-    # is NULL, this FK carries the assistant identity so the audit
-    # chain stays traceable end-to-end.
+    # The assistant that authored the row, whichever credential it
+    # presented: ``agent_token_id`` is set only for an OAuth access
+    # token, and is NULL for an assistant's own secret.
     agent_assistant_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("agent_assistants.id", ondelete="SET NULL"),

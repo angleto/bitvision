@@ -1,6 +1,6 @@
 # ADR 0019: Remote MCP transport with per-assistant bearer secrets
 
-**Status**: Accepted
+**Status**: Superseded by [ADR 0024](./0024-oauth-authorization-server-with-consent.md)
 **Date**: 2026-05-01
 **Supersedes**: [ADR 0018](./0018-remote-mcp-oauth-authentik.md)
 **Deciders**: Angelo Leto

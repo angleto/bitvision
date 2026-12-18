@@ -48,6 +48,13 @@ LOGIN_LIMIT_PER_MINUTE = 5
 LOGIN_LIMIT = f"{LOGIN_LIMIT_PER_MINUTE}/minute"
 REGISTER_LIMIT = "3/minute"
 SHARE_VERIFY_LIMIT = "10/minute"
+# The OAuth endpoints an MCP host calls without credentials (ADR 0024).
+# A host registers once per connector and runs authorize + token once
+# per connection; a person retrying a failed connection does it a few
+# times. Registration writes a row per call, so it is the tightest.
+OAUTH_REGISTER_LIMIT = "10/minute"
+OAUTH_AUTHORIZE_LIMIT = "30/minute"
+OAUTH_TOKEN_LIMIT = "30/minute"
 # Turning a share link into account access: creating an account from it
 # (claim), attaching it to the signed-in account (bind), or signing in
 # from the guest session to attach it (attach). Each creates an account
@@ -378,6 +385,9 @@ __all__ = [
     "LOGIN_LIMIT_PER_MINUTE",
     "LOGIN_LOCKOUT_SECONDS",
     "LOGIN_LOCKOUT_THRESHOLD",
+    "OAUTH_AUTHORIZE_LIMIT",
+    "OAUTH_REGISTER_LIMIT",
+    "OAUTH_TOKEN_LIMIT",
     "REGISTER_LIMIT",
     "SEARCH_LIMIT",
     "SEARCH_SEMANTIC_LIMIT",

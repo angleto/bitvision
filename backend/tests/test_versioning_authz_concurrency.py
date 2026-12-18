@@ -32,7 +32,7 @@ from sqlalchemy.pool import NullPool
 
 from bvphoenix.auth import optional_user, require_user
 from bvphoenix.config import get_settings
-from bvphoenix.db.models import AgentToken, AuditLog, Patient, User
+from bvphoenix.db.models import AuditLog, Patient, User
 from bvphoenix.db.models.principals import Subject
 from bvphoenix.db.session import (
     SERVICE_SUBJECT,
@@ -550,21 +550,13 @@ class TestAgentTokenBoundaries:
         expires_at: datetime,
         revoked_at: datetime | None = None,
     ) -> str:
-        """Persist an AgentAssistant + AgentToken pair (v3 schema: the
-        token hangs off the assistant, the owner lives on the assistant)
-        and return the raw JWT. The JWT itself is minted valid for 1h so
-        signature decoding succeeds and the DB-row checks are what get
-        exercised."""
-        from bvphoenix.auth.tokens import issue_agent_token
+        """Persist an AgentAssistant and an access token for it, minted
+        by the service the token endpoint uses, then set the row's
+        expiry and revocation so the DB-row checks are what get
+        exercised. Returns the raw token."""
         from bvphoenix.db.models import AgentAssistant
+        from bvphoenix.services import agent_access
 
-        token_id = uuid.uuid4()
-        raw, token_hash = issue_agent_token(
-            agent_token_id=token_id,
-            owner_subject_id=owner.subject_id,
-            scope=["patients:read"],
-            ttl_seconds=3600,
-        )
         assistant = AgentAssistant(
             id=uuid.uuid4(),
             owner_subject_id=owner.subject_id,
@@ -575,16 +567,11 @@ class TestAgentTokenBoundaries:
         )
         db.add(assistant)
         await db.flush()
-        db.add(
-            AgentToken(
-                id=token_id,
-                assistant_id=assistant.id,
-                token_hash=token_hash,
-                token_tail=raw[-8:],
-                expires_at=expires_at,
-                revoked_at=revoked_at,
-            )
+        raw, token = await agent_access.mint_access_token(
+            db, assistant_id=assistant.id, ttl_seconds=3600
         )
+        token.expires_at = expires_at
+        token.revoked_at = revoked_at
         await db.commit()
         return raw
 
@@ -592,9 +579,8 @@ class TestAgentTokenBoundaries:
     async def test_expired_agent_token_is_rejected_by_optional_user(self, authz_world) -> None:
         """An ``AgentToken`` with ``expires_at <= now`` must fail auth
         even if the underlying owner User still exists. The check at
-        ``deps.py:_resolve_credential`` enforces this; we mint a JWT
-        with a future ``exp`` claim (so signature decoding succeeds)
-        and a DB row with ``expires_at`` in the past."""
+        ``deps.py:_resolve_credential`` enforces this; the token row's
+        ``expires_at`` is in the past."""
         from fastapi.security import HTTPAuthorizationCredentials
 
         from bvphoenix.auth.deps import _resolve_credential

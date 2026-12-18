@@ -1,142 +1,100 @@
-# Onboarding del connettore MCP remoto
+# Connecting an MCP host to Bitvision
 
-> ADR di riferimento: [`0019-remote-mcp-per-assistant-bearer.md`](decisions/0019-remote-mcp-per-assistant-bearer.md).
+How a person connects Claude.ai, or any host that speaks the MCP
+authorization spec, to Bitvision; how a client that cannot open a
+browser connects instead; and what to check when a connection fails.
+The decision behind it is
+[ADR 0024](decisions/0024-oauth-authorization-server-with-consent.md).
 
-Questo documento spiega come collegare bitvision phoenix a Claude.ai
-(o ad altri host MCP che supportano i custom connector remoti) usando
-le credenziali per-assistant emesse direttamente da phoenix.
+## The model in three lines
 
-## Modello di autenticazione in due righe
+The host gets the MCP URL and nothing else. When it first calls, the
+MCP server answers 401 and points it at Bitvision's authorization
+server; the host opens Bitvision in the person's browser, where the
+person, logged in, decides what the assistant may do and which patients
+it sees. The host then holds an access token for that assistant, valid
+90 days, which the person can pause or revoke at any time in
+**Settings → AI assistants**.
 
-Ogni *AI assistant* configurato in phoenix possiede un proprio
-`client_id` (formato `bvp_agt_<uuid>`) e un proprio `client_secret`
-(generato server-side e mostrato all'operatore una sola volta). Il
-client invia `Authorization: Bearer <client_secret>` a
-`mcp.bitvision.example/mcp`; mcp-http hash-a il bearer e lo
-risolve via RPC interna sul backend phoenix, ricostruendo la
-`Principal` con scope e lista pazienti dell'assistant.
+## Connecting Claude.ai
 
-Niente OAuth, niente browser, niente refresh token. La revoca è
-istantanea (toggle `is_active=false` in UI) o tramite rotate del
-secret.
+1. In Bitvision, open **Settings → AI assistants** and copy the MCP URL
+   shown at the top (`https://<host>/mcp`).
+2. In Claude.ai, open **Settings → Connectors → Add custom connector**,
+   paste the URL as the server URL, and leave the OAuth client fields
+   empty: Claude registers itself.
+3. Claude opens Bitvision. Log in if asked. The consent page shows
+   which service is asking and where your browser will return; if that
+   is not the service you are connecting, refuse.
+4. Choose a name for the assistant, the permissions (dangerous ones ask
+   for confirmation), and the patients it sees. Confirm that the
+   assistant receives identifying data, and approve.
+5. You return to Claude, and the tools your permissions allow are
+   listed. Connecting the same service again later reconfigures the
+   same assistant and retires its earlier token.
 
-## Prerequisiti
-
-- Un account utente attivo su `bitvision.example`.
-- Browser moderno con cookie di sessione su Claude.ai.
-
-## Flusso utente, passo per passo
-
-1. Su `bitvision.example` apri **Settings → AI assistants** e
-   clicca **+ New assistant**.
-2. Compila il form:
-   - **Name**: etichetta libera (es. "Claude in clinic").
-   - **Provider** + **Model**: campi descrittivi per il tuo audit.
-   - **Permissions**: spunta gli scope che vuoi concedere
-     all'assistant (read documents/studies/consultations,
-     write tags, write consultations, ecc.). Gli scope `danger`
-     richiedono conferma esplicita perché toccano il record
-     legale.
-3. Conferma. La pagina mostra una **reveal-once card** con tre
-   valori:
-   - **MCP URL** — `https://mcp.bitvision.example/mcp`
-   - **Client ID** — `bvp_agt_…`
-   - **Client secret** — stringa lunga, mostrata una sola volta
-   Copia subito i tre valori; il segreto in chiaro non è più
-   recuperabile dopo la chiusura della card. Lato server è
-   conservato solo `sha256(secret)`.
-4. Su [https://claude.ai](https://claude.ai) vai in
-   **Settings → Connectors → Custom connector** e inserisci:
-   - **Server URL**: il valore *MCP URL*.
-   - **OAuth Client ID**: il *Client ID*. (Nonostante il label,
-     Claude.ai lo trasmette come bearer.)
-   - **OAuth Client Secret**: il *Client secret*.
-5. Conferma. Da quel momento, qualsiasi conversazione su Claude.ai
-   vede i tool MCP listati (es. `list_patient_documents`,
-   `get_fascicolo_bundle`). I tool che richiedono scope non
-   concessi al tuo assistant ritornano `forbidden` con lo scope
-   mancante in `detail`.
-
-## Verifica rapida
-
-In chat su Claude.ai:
+Quick check, in a Claude conversation:
 
 ```
-Use list_patient_documents to show the most recent 5 documents
-of patient X.
+Use get_my_scopes and tell me what you may do.
 ```
 
-Se il tool risponde, il flusso è attivo.
+## Clients that cannot log in
 
-## Pannello di gestione
+Claude Code, scripts and other clients that cannot open a browser use
+an assistant created by hand: **Settings → AI assistants → New
+assistant**, then copy the secret shown once, and configure it as the
+bearer token:
 
-In **Settings → AI assistants** ogni riga mostra `client_id`,
-prefisso del secret (primi 8 caratteri), numero di pazienti
-condivisi, stato attivo/revocato. Le azioni disponibili:
+```
+Authorization: Bearer <secret>
+```
 
-- **Edit** — rinominare, aggiornare provider/model, cambiare scope.
-- **Rotate secret** — rigenera il `client_secret`. Mostra di nuovo
-  la reveal-once card; il secret precedente smette di funzionare
-  immediatamente (modulo la cache MCP, default 60s).
-- **Revoke / Reactivate** — toggle `is_active`. Le richieste con
-  il secret vengono rifiutate dal gate MCP finché non si
-  riattiva.
-- **Delete** — droppa l'assistant e tutti i grant pazienti
-  associati.
+The secret is stored only as its SHA-256. **Rotate** issues a new one
+and retires the old at once.
 
-## Limiti pratici
+## Managing assistants
 
-- **Rate limit**: 50 req/s per token, 200 req/s per IP (configurabili
-  via `BVP_MCP_RATE_LIMIT_PER_TOKEN` / `BVP_MCP_RATE_LIMIT_PER_IP`
-  sull'MCP HTTP container). Superare il cap restituisce 429 con
-  Problem Details.
-- **Cache di risoluzione**: positiva 60s, negativa 10s. Una rotate
-  o revoca richiede al massimo `BVP_MCP_BEARER_CACHE_TTL_SECONDS`
-  prima che il vecchio secret smetta del tutto di funzionare.
-- **Scope mancanti**: tool che richiedono scope assenti dal token
-  ritornano `forbidden` con lo scope mancante in `detail`.
-- **PHI**: ogni risposta passa dal redaction filter del backend
-  (`bvphoenix.logging.PHIRedactionFilter`). Lato MCP non vediamo PHI
-  nei log, ma la conversazione su Claude.ai resta soggetta alla
-  policy Anthropic — concorda con privacy officer se la condivisione
-  PHI è autorizzata per i casi d'uso del tuo studio.
+In **Settings → AI assistants** each assistant can be edited (name,
+permissions), shared with more patients or fewer, paused and resumed,
+or revoked. Every change applies to the assistant's next request
+whatever credential it holds; the MCP server's tool list can lag by up
+to `BVP_MCP_PRINCIPAL_CACHE_TTL_SECONDS` (30 s by default).
+
+## Limits
+
+- **Rate limit**: 50 requests/s per token and 200 per client address on
+  mcp-http (`BVP_MCP_RATE_LIMIT_PER_TOKEN`, `BVP_MCP_RATE_LIMIT_PER_IP`),
+  answered with 429 and `Retry-After`.
+- **Missing permission**: a tool needing a permission the assistant
+  lacks is not listed, and if called anyway answers with the missing
+  scope.
+- **Identifying data**: an assistant receives the data of its patients
+  as they are, identifying data included. The conversation on the
+  host's side is subject to the host's policy.
 
 ## Troubleshooting
 
-| Sintomo | Causa probabile | Risoluzione |
+| Symptom | Likely cause | What to do |
 | --- | --- | --- |
-| `invalid bearer token` (401) sul gate MCP | Secret sbagliato, rotato, o assistant disattivato | Apri Settings → AI assistants, controlla stato. Rotate secret se non lo hai più. |
-| `MCP auth misconfigured` (503) | `BVP_MCP_BACKEND_INTERNAL_KEY` vuoto sul pod mcp-http | Verifica il Secret `bvphoenix-internal` e il rollout. |
-| `forbidden` con scope mancante nel `detail` | L'assistant non ha lo scope per quel tool | Edit assistant → spunta lo scope → Save. |
-| `rate limit exceeded` (429 con `scope=token`) | Sessione MCP molto loquace | Attendi 1s o aumenta il cap via env (richiede rollout). |
-| Secret valido ma "Couldn't reach the MCP server" su Claude.ai | DNS/TLS o ingress mcp non applicato | `kubectl -n bvphoenix-production get ingress` + `curl https://mcp.bitvision.example/health`. |
+| Claude says it cannot connect, before any browser page | Discovery fails: `/.well-known/oauth-authorization-server` or `/.well-known/oauth-protected-resource` not routed | Check the ingress routes them (backend and mcp-http respectively); `curl https://<host>/.well-known/oauth-protected-resource/mcp`. |
+| The consent page says the request expired or was decided | It is valid 10 minutes and decides once | Start the connection again from the host. |
+| `invalid_target` from the token endpoint | `BVP_MCP_PUBLIC_URL` differs between backend and mcp-http | Set both to the same URL. |
+| 401 with `error="invalid_token"` on MCP | Token expired, assistant revoked, or a wrong secret | Reconnect from the host, or check the assistant in the settings. |
+| 403 `assistant_confirmation_required` | The owner has not confirmed that the assistant receives identifying data | Confirm it in **Settings → AI assistants**. |
+| 503 with `Retry-After` on MCP | mcp-http cannot reach the backend | `kubectl -n bvphoenix-production get pods`; mcp-http's `/readyz` reports the same. |
 
-## Architettura sintetica
+## Architecture
 
 ```
-[Claude.ai]
-   │  Authorization: Bearer <client_secret>
-   ▼
-[mcp.bitvision.example / mcp-http]
-   • sha256(bearer) → POST /api/internal/agent-bearer/resolve
-   • TTL cache (60s positivo, 10s negativo)
-   • rate limit per token + per IP
-   • forward Bearer al backend
-       │
-       ▼
-[bitvision.example / phoenix backend]
-   • lookup AgentAssistant by client_secret_hash
-   • applica scope, patient grant, audit
+[MCP host]  ──1 POST /mcp──────────────────────────►  [mcp-http]
+            ◄─401 WWW-Authenticate: resource_metadata─
+            ──2 GET /.well-known/oauth-protected-resource/mcp ─► [mcp-http]
+            ──3 GET /.well-known/oauth-authorization-server ───► [backend]
+            ──4 POST /api/oauth/register ──────────────────────► [backend]
+            ──5 browser: /api/oauth/authorize ─► /connect/assistant (consent, logged in)
+            ──6 POST /api/oauth/token (code + PKCE verifier) ──► [backend]
+            ──7 POST /mcp, Authorization: Bearer bvp_at_… ─────► [mcp-http]
+                                         GET /api/me/scopes (same bearer) ─► [backend]
+                                         every tool call (same bearer) ────► [backend]
 ```
-
-## Riferimenti operativi
-
-- Dashboard Grafana MCP: `grafana.bitvision.example/d/mcp-http`
-  (latency, errori, rate-limit hit-rate). _Da creare in Sprint 2._
-- Audit log: la tabella `audit_log` riceve un record per ogni call MCP
-  HTTP con `action='mcp_http_request'`. Vedi
-  [`docs/security-audit-log.md`](../security-audit-log.md) per le
-  convenzioni di tag.
-- Controlli post-deploy: `kubectl -n bvphoenix-production rollout
-  status deploy/bvphoenix-mcp-http` + `curl
-  https://mcp.bitvision.example/health`.

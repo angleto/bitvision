@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -28,12 +28,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from bvphoenix.auth import optional_user, require_user
-from bvphoenix.auth.tokens import issue_agent_token
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import (
     AgentAssistant,
     AgentAssistantPatient,
-    AgentToken,
     CalendarSubscription,
     ClinicalEvent,
     Patient,
@@ -42,6 +40,7 @@ from bvphoenix.db.models import (
 from bvphoenix.db.models.principals import Subject
 from bvphoenix.db.session import SERVICE_SUBJECT, get_db, set_current_subject
 from bvphoenix.main import app
+from bvphoenix.services import agent_access
 from bvphoenix.services.calendar_subscription_token import sign as sign_token
 
 from .conftest import skip_if_no_db
@@ -303,8 +302,8 @@ async def _mint_agent(
         permissions=scopes,
         identifiable_data_acknowledged_at=datetime.now(UTC),
         # client_id is NOT NULL + unique with no server default; the
-        # legacy agent-JWT path we exercise does not use the
-        # per-assistant secret, so a unique placeholder is enough.
+        # access-token path we exercise does not use the per-assistant
+        # secret, so a unique placeholder is enough.
         client_id=f"calsub-{uuid.uuid4().hex}",
     )
     db.add(assistant)
@@ -317,24 +316,9 @@ async def _mint_agent(
                 granted_by_subject_id=owner.subject_id,
             )
         )
-    token_id = uuid.uuid4()
-    jwt_raw, token_hash = issue_agent_token(
-        agent_token_id=token_id,
-        owner_subject_id=owner.subject_id,
-        scope=scopes,
-        ttl_seconds=3600,
-    )
-    db.add(
-        AgentToken(
-            id=token_id,
-            assistant_id=assistant.id,
-            token_hash=token_hash,
-            token_tail=jwt_raw[-8:],
-            expires_at=datetime.now(UTC) + timedelta(hours=1),
-        )
-    )
+    raw, _ = await agent_access.mint_access_token(db, assistant_id=assistant.id, ttl_seconds=3600)
     await db.commit()
-    return jwt_raw
+    return raw
 
 
 @skip_if_no_db

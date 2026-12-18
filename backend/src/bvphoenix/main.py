@@ -11,11 +11,13 @@ from starlette.requests import Request as _StarletteRequest
 from bvphoenix import __version__
 from bvphoenix.api import api_router
 from bvphoenix.api.a2a import AGENT_CARD
+from bvphoenix.auth.agent_scopes import GRANTABLE_SCOPES
 from bvphoenix.config import get_settings
 from bvphoenix.logging import install_phi_redaction
 from bvphoenix.middleware.client_origin import ClientOriginMiddleware
 from bvphoenix.middleware.problem_details import install_problem_details
 from bvphoenix.middleware.session_renewal import SessionRenewalMiddleware
+from bvphoenix.services.oauth_server import authorization_server_metadata
 from bvphoenix.services.rate_limit import limiter
 from bvphoenix.startup_checks import run_startup_checks
 
@@ -405,6 +407,16 @@ async def root() -> dict[str, str]:
         "docs": "/api/docs",
         "health": "/health",
     }
+
+
+@app.get("/.well-known/oauth-authorization-server", tags=["oauth"])
+async def oauth_authorization_server_metadata() -> JSONResponse:
+    """RFC 8414 metadata of the authorization server MCP hosts connect
+    through (ADR 0024). The issuer is this host's root, so the document
+    sits here rather than under ``/api``."""
+    return JSONResponse(
+        content=authorization_server_metadata(get_settings(), sorted(GRANTABLE_SCOPES))
+    )
 
 
 @app.get("/.well-known/agent-card.json", tags=["a2a"])

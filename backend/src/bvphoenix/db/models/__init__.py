@@ -103,7 +103,7 @@ from bvphoenix.db.models.notifications import (
     NOTIFICATION_TARGET_KINDS,
     NotificationDispatch,
 )
-from bvphoenix.db.models.oauth_codes import OAuthCode
+from bvphoenix.db.models.oauth import OAuthAuthorization, OAuthClient
 from bvphoenix.db.models.password_reset import PasswordResetToken
 from bvphoenix.db.models.pathology import PathologySlide
 from bvphoenix.db.models.patient_contacts import (
@@ -321,7 +321,8 @@ __all__ = [
     "MfaEnrolmentToken",
     "MorphologyTerm",
     "NotificationDispatch",
-    "OAuthCode",
+    "OAuthAuthorization",
+    "OAuthClient",
     "Organization",
     "PasswordResetToken",
     "PathologySlide",

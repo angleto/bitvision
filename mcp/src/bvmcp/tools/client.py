@@ -1,4 +1,13 @@
-"""Shared httpx client for calling the bitvision phoenix backend API."""
+"""The backend client every tool call goes through.
+
+One ``httpx.AsyncClient`` per process, so calls reuse connections to the
+backend instead of opening one each (measured before: a new client, and
+a new TCP connection, per tool call). The HTTP transport opens it in its
+lifespan and closes it on shutdown; the stdio transport opens it on
+first use. The transport underneath is a seam: :func:`use_transport`
+replaces it, which is how tests put a fake backend behind the real
+client instead of patching ``httpx``.
+"""
 
 from __future__ import annotations
 
@@ -7,36 +16,49 @@ import json as _json
 import httpx
 
 from bvmcp.config import Settings, get_settings
+from bvmcp.principal import current_principal
+
+_client: httpx.AsyncClient | None = None
+_transport: httpx.AsyncBaseTransport | None = None
+
+
+def use_transport(transport: httpx.AsyncBaseTransport | None) -> None:
+    """Send every backend call through ``transport`` (``None``: the
+    network). Takes effect on the next client opened."""
+    global _transport, _client
+    _transport = transport
+    _client = None
+
+
+def backend() -> httpx.AsyncClient:
+    """The process's backend client, opened on first use."""
+    global _client
+    if _client is None:
+        _client = httpx.AsyncClient(
+            transport=_transport,
+            timeout=get_settings().backend_timeout_seconds,
+            limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
+        )
+    return _client
+
+
+async def close_backend() -> None:
+    global _client
+    if _client is not None:
+        client, _client = _client, None
+        await client.aclose()
 
 
 def get_auth_header(settings: Settings) -> dict[str, str]:
-    """Return the Authorization header for backend calls.
+    """The Authorization header for backend calls.
 
-    Token resolution order:
-
-    1. The bearer of the in-flight HTTP MCP request (from
-       :func:`bvmcp.server_http.current_principal`) — set when the
-       remote MCP transport is active. The bearer is the assistant's
-       ``client_secret``; phoenix backend resolves the same secret via
-       the agent-secret hash path in ``auth/deps.py``, so we just
-       forward it verbatim.
-    2. ``settings.agent_token`` — short-lived patient-scoped token
-       used by the stdio transport.
-    3. ``settings.user_token`` — long-lived user token, fallback for
-       the stdio transport in dev.
-
-    Empty dict means anonymous (dev only).
+    Over HTTP, the bearer of the in-flight MCP request: the backend
+    resolves it again and enforces the assistant's permissions itself.
+    Over stdio, the configured token. Empty means anonymous (dev only).
     """
-    # Lazy import to avoid a circular dependency: ``server_http`` itself
-    # imports the tool modules.
-    try:
-        from bvmcp.server_http import current_principal
-
-        principal = current_principal()
-    except Exception:  # pragma: no cover - defensive
-        principal = None
-    if principal is not None and principal.raw_jwt:
-        return {"Authorization": f"Bearer {principal.raw_jwt}"}
+    principal = current_principal()
+    if principal is not None:
+        return {"Authorization": f"Bearer {principal.bearer}"}
     token = settings.agent_token or settings.user_token
     if not token:
         return {}
@@ -53,19 +75,19 @@ def _get_headers() -> dict[str, str]:
 async def api_get(path: str, params: dict | None = None) -> dict | list:
     settings = get_settings()
     url = f"{settings.backend_base_url}{path}"
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.get(url, headers=_get_headers(), params=params)
-        resp.raise_for_status()
-        return resp.json()
+    client = backend()
+    resp = await client.get(url, headers=_get_headers(), params=params)
+    resp.raise_for_status()
+    return resp.json()
 
 
 async def api_post(path: str, json: dict | None = None) -> dict | list:
     settings = get_settings()
     url = f"{settings.backend_base_url}{path}"
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(url, headers=_get_headers(), json=json)
-        resp.raise_for_status()
-        return resp.json()
+    client = backend()
+    resp = await client.post(url, headers=_get_headers(), json=json)
+    resp.raise_for_status()
+    return resp.json()
 
 
 async def api_get_bytes(path: str, params: dict | None = None) -> tuple[bytes, str]:
@@ -78,10 +100,11 @@ async def api_get_bytes(path: str, params: dict | None = None) -> tuple[bytes, s
     url = f"{settings.backend_base_url}{path}"
     headers = _get_headers()
     headers.pop("accept", None)
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        resp = await client.get(url, headers=headers, params=params)
-        resp.raise_for_status()
-        return resp.content, resp.headers.get("content-type", "application/octet-stream")
+    client = backend()
+    # Image payloads are larger than JSON answers.
+    resp = await client.get(url, headers=headers, params=params, timeout=60.0)
+    resp.raise_for_status()
+    return resp.content, resp.headers.get("content-type", "application/octet-stream")
 
 
 async def api_post_raw(path: str, json: dict | None = None) -> httpx.Response:
@@ -89,8 +112,40 @@ async def api_post_raw(path: str, json: dict | None = None) -> httpx.Response:
     codes (e.g. surface 400 validation errors to the LLM instead of raising)."""
     settings = get_settings()
     url = f"{settings.backend_base_url}{path}"
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        return await client.post(url, headers=_get_headers(), json=json)
+    client = backend()
+    return await client.post(url, headers=_get_headers(), json=json)
+
+
+async def api_post_multipart(
+    path: str, files: dict, *, data: dict | None = None, timeout: float = 120.0
+) -> dict | list:
+    """POST a multipart upload. The JSON accept header is dropped so
+    httpx writes the multipart boundary header itself."""
+    settings = get_settings()
+    headers = _get_headers()
+    headers.pop("accept", None)
+    resp = await backend().post(
+        f"{settings.backend_base_url}{path}",
+        headers=headers,
+        files=files,
+        data=data,
+        timeout=timeout,
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
+async def api_post_for_bytes(
+    path: str, json: dict | None = None, *, timeout: float = 60.0
+) -> tuple[bytes, dict[str, str]]:
+    """POST JSON to an endpoint that answers with a binary body; returns
+    ``(content, response_headers)``."""
+    settings = get_settings()
+    resp = await backend().post(
+        f"{settings.backend_base_url}{path}", headers=_get_headers(), json=json, timeout=timeout
+    )
+    resp.raise_for_status()
+    return resp.content, dict(resp.headers)
 
 
 def _augment_headers(
@@ -129,10 +184,10 @@ async def api_patch(
     settings = get_settings()
     url = f"{settings.backend_base_url}{path}"
     headers = _augment_headers(if_match=if_match, idempotency_key=idempotency_key)
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.patch(url, headers=headers, json=json, params=params)
-        resp.raise_for_status()
-        return resp.json(), dict(resp.headers)
+    client = backend()
+    resp = await client.patch(url, headers=headers, json=json, params=params)
+    resp.raise_for_status()
+    return resp.json(), dict(resp.headers)
 
 
 async def api_patch_bytes(path: str, body: bytes, *, upload_offset: int) -> dict | list:
@@ -147,10 +202,10 @@ async def api_patch_bytes(path: str, body: bytes, *, upload_offset: int) -> dict
     headers = _get_headers()
     headers["content-type"] = "application/octet-stream"
     headers["Upload-Offset"] = str(upload_offset)
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        resp = await client.patch(url, headers=headers, content=body)
-        resp.raise_for_status()
-        return resp.json()
+    client = backend()
+    resp = await client.patch(url, headers=headers, content=body, timeout=60.0)
+    resp.raise_for_status()
+    return resp.json()
 
 
 async def api_post_with_headers(
@@ -164,10 +219,10 @@ async def api_post_with_headers(
     settings = get_settings()
     url = f"{settings.backend_base_url}{path}"
     headers = _augment_headers(if_match=if_match, idempotency_key=idempotency_key)
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        resp = await client.post(url, headers=headers, json=json, params=params)
-        resp.raise_for_status()
-        return resp.json(), dict(resp.headers)
+    client = backend()
+    resp = await client.post(url, headers=headers, json=json, params=params, timeout=60.0)
+    resp.raise_for_status()
+    return resp.json(), dict(resp.headers)
 
 
 async def api_put(
@@ -185,14 +240,14 @@ async def api_put(
     settings = get_settings()
     url = f"{settings.backend_base_url}{path}"
     headers = _augment_headers(if_match=if_match, idempotency_key=idempotency_key)
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.put(url, headers=headers, json=json)
-        resp.raise_for_status()
-        try:
-            body = resp.json()
-        except ValueError:
-            body = {}
-        return body, dict(resp.headers)
+    client = backend()
+    resp = await client.put(url, headers=headers, json=json)
+    resp.raise_for_status()
+    try:
+        body = resp.json()
+    except ValueError:
+        body = {}
+    return body, dict(resp.headers)
 
 
 def format_http_error(exc: httpx.HTTPStatusError, *, hint: str = "") -> str:
@@ -234,7 +289,7 @@ async def api_delete(
     settings = get_settings()
     url = f"{settings.backend_base_url}{path}"
     headers = _augment_headers(if_match=if_match)
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.delete(url, headers=headers, params=params)
-        resp.raise_for_status()
-        return resp.status_code
+    client = backend()
+    resp = await client.delete(url, headers=headers, params=params)
+    resp.raise_for_status()
+    return resp.status_code

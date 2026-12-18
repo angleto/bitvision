@@ -2677,8 +2677,43 @@ export interface ScopeCatalogEntry {
 
 export interface ConnectorInfo {
   mcp_url: string;
-  instructions_md: string;
 }
+
+/** A connection request an MCP host opened, as the consent page shows
+ *  it (``GET /api/oauth/requests/{id}``, ADR 0024). */
+export interface OAuthConsentRequest {
+  client_name: string;
+  /** Where the browser goes after the decision: what a person can check
+   *  against the host they think they are connecting. */
+  redirect_host: string;
+  requested_scopes: string[];
+  expires_at: string;
+  /** The assistant this person already configured for this host. */
+  assistant: {
+    id: string;
+    label: string;
+    permissions: string[];
+    patient_ids: string[];
+  } | null;
+}
+
+export interface OAuthConsentApproval {
+  label: string;
+  scopes: string[];
+  patient_ids: string[];
+  acknowledges_identifiable_data: boolean;
+}
+
+export const oauthConsentApi = {
+  get: (id: string) => request<OAuthConsentRequest>(`/api/oauth/requests/${id}`),
+  approve: (id: string, input: OAuthConsentApproval) =>
+    request<{ redirect_to: string }>(`/api/oauth/requests/${id}/approve`, {
+      method: "POST",
+      json: input,
+    }),
+  deny: (id: string) =>
+    request<{ redirect_to: string }>(`/api/oauth/requests/${id}/deny`, { method: "POST" }),
+};
 
 export const aiAssistantsApi = {
   list: () => request<AiAssistant[]>("/api/ai-assistants"),

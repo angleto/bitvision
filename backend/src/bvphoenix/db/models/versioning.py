@@ -221,11 +221,9 @@ class Commit(Base):
         PG_UUID(as_uuid=True),
         ForeignKey("agent_tokens.id", ondelete="SET NULL"),
     )
-    # Direct FK to the AI assistant that authored the commit. The
-    # legacy ``agent_token_id`` path stays in place for v2.1.x JWT
-    # tokens that already pinned a row id, but the modern per-assistant
-    # client_secret flow leaves ``agent_token_id`` NULL and only
-    # populates this column. ``ON DELETE SET NULL`` because revoking
+    # Direct FK to the AI assistant that authored the commit, whichever
+    # credential it presented: ``agent_token_id`` is set only for an
+    # OAuth access token and is NULL for an assistant's own secret. ``ON DELETE SET NULL`` because revoking
     # an assistant must not rewrite history. The revision-history join
     # in ``api/history.py`` reads through this column first and
     # falls back to the agent_tokens path for backward compat.

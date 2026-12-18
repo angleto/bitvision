@@ -8,10 +8,9 @@ envelope. All persistence happens on this side.
 Trust model: the endpoints live under ``/api/internal/*`` — stripped at
 the Traefik ingress, reachable only on the in-cluster ClusterIP — and
 additionally require the ``X-Inbound-Key`` shared secret
-(``BVP_INBOUND_INTERNAL_SECRET``). The secret is distinct from
-``BVP_INTERNAL_API_KEY`` on least-privilege grounds: the MTA terminates
-port 25 on the open Internet, and its credential must unlock the mail
-intake and nothing else.
+(``BVP_INBOUND_INTERNAL_SECRET``). It unlocks the mail intake and
+nothing else, on least-privilege grounds: the MTA terminates port 25
+on the open Internet.
 
 Status mapping for the MTA (it speaks SMTP to the sender):
 

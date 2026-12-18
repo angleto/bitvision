@@ -19,7 +19,7 @@ The current model splits identity, credential, and access:
 | Table | Purpose | Cardinality |
 |---|---|---|
 | `agent_assistants` | identity (label, provider, model_id, permissions) | one per assistant per user |
-| `agent_tokens` | bearer credential | one *active* per assistant; rotated rows kept for audit |
+| `agent_tokens` | OAuth access tokens (`bvp_at_…`, stored as SHA-256) | one *active* per assistant; earlier rows revoked, kept for audit |
 | `agent_assistant_patients` | which patients each assistant may see | N–N |
 
 `backend/src/bvphoenix/db/models/agent_tokens.py` carries all three
@@ -32,12 +32,12 @@ Mounted at `/api/ai-assistants` (see
 
 | Method | Path | Effect |
 |---|---|---|
-| POST   | `/api/ai-assistants` | create assistant + mint first token (raw JWT in response, exposed *exactly once*) |
+| POST   | `/api/ai-assistants` | create an assistant with its secret (returned *exactly once*, stored as SHA-256), for clients that cannot log in |
 | GET    | `/api/ai-assistants` | list user's assistants with `active_token` summary + patient count |
 | GET    | `/api/ai-assistants/{id}` | detail |
 | PATCH  | `/api/ai-assistants/{id}` | edit label / provider / model_id / notes / permissions |
 | DELETE | `/api/ai-assistants/{id}` | cascade delete (token + patient links) |
-| POST   | `/api/ai-assistants/{id}/rotate` | revoke current, mint new, return raw token |
+| POST   | `/api/ai-assistants/{id}/rotate` | replace the secret, return the new one once |
 | GET    | `/api/ai-assistants/{id}/patients` | list shared patients |
 | POST   | `/api/ai-assistants/{id}/patients` | share a patient (`{patient_id}`) |
 | DELETE | `/api/ai-assistants/{id}/patients/{patient_id}` | un-share |
@@ -49,19 +49,29 @@ implies another. Unknown or human-only ids are 400'd before any DB write.
 
 ## Auth flow at runtime
 
-When a request carries an agent JWT (`auth/deps.py::_resolve_user`):
+An assistant reaches the backend with one of two bearers, both resolved
+in `auth/deps.py` and both entering through `_enter_as_assistant`:
 
-1. SHA-256(raw JWT) → `AgentToken` row;
-2. row not revoked + not expired;
-3. the assistant's allowed patient set is loaded *once per request*
-   from `agent_assistant_patients` and cached on
-   `request.state.agent_patient_ids`;
+* an **OAuth access token** (`bvp_at_…`), issued after its owner approved
+  the connection on `/connect/assistant`
+  ([ADR 0024](agents-api/decisions/0024-oauth-authorization-server-with-consent.md));
+* the assistant's **secret**, for clients that cannot open a browser.
+
+For either:
+
+1. SHA-256 of the bearer → the `AgentToken` row (not revoked, not
+   expired) or the `AgentAssistant` row by `client_secret_hash`;
+2. the assistant must be active, not revoked, and confirmed for
+   identifying data, else `403 assistant_confirmation_required`;
+3. `request.state.agent_scope` is the assistant's `permissions` and
+   `request.state.agent_patient_ids` its patient set, both read from the
+   rows on every request, so an edit, a pause or a revocation applies
+   on the next call;
 4. `enforce_agent_patient_scope(request, patient_id)` checks set
-   membership in O(1) — no DB round-trip per chokepoint.
+   membership in O(1), with no DB round-trip per chokepoint.
 
-`require_agent_scope("consultation:write")` and similar continue to
-work; they read `request.state.agent_scope` which is populated from
-`AgentAssistant.permissions` at mint time.
+`GET /api/me/scopes` returns what the bearer resolved to; mcp-http uses
+it to learn who is calling.
 
 ## Frontend
 

@@ -14,7 +14,7 @@ import os
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -22,7 +22,6 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bvphoenix.auth.tokens import issue_agent_token
 from bvphoenix.db import session as _db_session_module
 from bvphoenix.db.models import (
     AgentAssistant,
@@ -37,6 +36,7 @@ from bvphoenix.db.models import (
 )
 from bvphoenix.db.models.principals import Subject
 from bvphoenix.db.session import SessionFactory
+from bvphoenix.services import agent_access
 from bvphoenix.services.rate_limit import limiter as _app_limiter
 
 
@@ -305,12 +305,13 @@ async def make_study(db_session: AsyncSession):
 
 @pytest_asyncio.fixture
 async def agent_token(db_session: AsyncSession, make_user):
-    """Factory: creates an :class:`AgentAssistant` + :class:`AgentToken`
-    bound to a freshly minted owner user.
+    """Factory: creates an :class:`AgentAssistant` and an OAuth access
+    token for it, minted by the service the token endpoint uses, bound
+    to a freshly minted owner user.
 
-    Returns ``(jwt_raw, token_row, assistant_row, owner_user)``. The
-    JWT carries the agent's scopes and points at the assistant. Use it
-    in HTTP tests via ``Authorization: Bearer <jwt_raw>``.
+    Returns ``(raw_token, token_row, assistant_row, owner_user)``. The
+    assistant's permissions are ``scopes``. Use it in HTTP tests via
+    ``Authorization: Bearer <raw_token>``.
 
     Cleanup: cascades from the owner user's Subject (Subject ON DELETE
     CASCADE removes AgentAssistant which removes AgentToken).
@@ -334,6 +335,7 @@ async def agent_token(db_session: AsyncSession, make_user):
             label=label,
             permissions=scopes,
             identifiable_data_acknowledged_at=datetime.now(UTC),
+            client_id=f"bvp_agt_{uuid.uuid4().hex}",
         )
         db_session.add(assistant)
         await db_session.flush()
@@ -347,25 +349,12 @@ async def agent_token(db_session: AsyncSession, make_user):
                 )
             )
 
-        token_id = uuid.uuid4()
-        jwt_raw, token_hash = issue_agent_token(
-            agent_token_id=token_id,
-            owner_subject_id=owner.subject_id,
-            scope=scopes,
-            ttl_seconds=ttl_seconds,
+        raw, token = await agent_access.mint_access_token(
+            db_session, assistant_id=assistant.id, ttl_seconds=ttl_seconds
         )
-        token = AgentToken(
-            id=token_id,
-            assistant_id=assistant.id,
-            token_hash=token_hash,
-            token_tail=jwt_raw[-8:],
-            expires_at=datetime.now(UTC) + timedelta(seconds=ttl_seconds),
-        )
-        db_session.add(token)
-        await db_session.flush()
         await db_session.commit()
         created.append((assistant.id, token.id))
-        return jwt_raw, token, assistant, owner
+        return raw, token, assistant, owner
 
     yield _make
 

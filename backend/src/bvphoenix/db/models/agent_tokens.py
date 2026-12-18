@@ -1,29 +1,25 @@
-"""AI assistant + agent token registry.
+"""AI assistants and their access tokens.
 
 A user (medico) configures one or more *AI assistants* (e.g. "Claude in
 studio", "GPT comparison"); each assistant carries an optional
 provider/model_id label, a permission set, and a list of patients the
 user has explicitly shared with it. The same patient can be shared with
-multiple assistants — that's the benchmark / second-opinion workflow.
+multiple assistants: that's the benchmark / second-opinion workflow.
 
-Per assistant there is at most one active token at a time. "Rotate
-token" means: mark the current row revoked + insert a fresh row with a
-new hash. The assistant identity (label, permissions, patient list)
-survives a rotation untouched, so an MCP client only needs to swap the
-bearer string in its config.
+An assistant authenticates in one of two ways (``auth/deps.py``):
 
-Authorization at runtime
-------------------------
-A request carrying an agent JWT resolves through ``auth/deps.py`` to:
+* its own secret (``client_secret_hash``), for an assistant created by
+  hand in the settings and configured in a host as a bearer;
+* an OAuth access token (``AgentToken``), issued when a person approved
+  an MCP host on the consent page (ADR 0024). ``oauth_client_id`` names
+  the registered host; a reconnection of the same person from the same
+  host reconfigures the same assistant and revokes its earlier tokens.
 
-1. SHA-256(raw_jwt) → ``AgentToken`` row;
-2. row not revoked & not expired;
-3. ``AgentAssistantPatient`` row exists for ``(assistant_id, patient_id)``
-   if the request targets a specific patient;
-4. requested permission ∈ ``AgentAssistant.permissions``.
-
-Only the SHA-256 digest of the JWT ever hits the database — a DB dump
-does not leak usable tokens, and revocation is a hash lookup.
+Either way the credential carries nothing: permissions and patients are
+read from the assistant row on every request, so a change in the
+settings, a pause or a revocation takes effect on the next call. Only
+SHA-256 digests of secrets and tokens are stored, so a database dump
+yields no usable credential.
 """
 
 from __future__ import annotations
@@ -99,6 +95,12 @@ class AgentAssistant(Base):
     # "secret …Z9_kxR3p" for identification without revealing the
     # whole credential.
     client_secret_prefix: Mapped[str | None] = mapped_column(String(16))
+    # Set when the assistant was created by a person approving an OAuth
+    # client on the consent page: that client's connections reconfigure
+    # this assistant rather than creating another.
+    oauth_client_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("oauth_clients.client_id", ondelete="SET NULL")
+    )
     # Soft-revocation: when False the bearer-hash lookup refuses to
     # promote the request to an agent token even if the hash matches.
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))

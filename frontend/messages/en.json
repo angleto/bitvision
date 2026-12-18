@@ -2643,7 +2643,11 @@
       "configLabel": "mcp.json ({serverKey})",
       "copySnippet": "Copy snippet",
       "configHint": "Paste this block into <code>claude_desktop_config.json</code> and replace <code>/path/to/bitvision_phoenix/mcp</code> with the actual path of the repo on your machine. After saving, restart Claude Desktop."
-    }
+    },
+    "connectorStepAdd": "In your assistant (in Claude: Settings, Connectors, Add custom connector), add a connector.",
+    "connectorStepUrl": "Paste this URL as the server URL. There is no secret to copy.",
+    "connectorStepApprove": "The assistant opens this site: log in, choose what it may do and which patients it sees, and approve.",
+    "connectorStepNoOAuth": "A client that cannot open a browser to log in (Claude Code, a script) uses an assistant created below, with its secret as the bearer token."
   },
   "study": {
     "backToEvidence": "← Back to evidence",
@@ -3912,5 +3916,29 @@
     "loadError": "The document could not be loaded. Try again shortly.",
     "draftNotice": "This is a draft, not reviewed yet: it is not in force and binds nobody.",
     "version": "Version {version}"
+  },
+  "connectAssistant": {
+    "title": "Connect an AI assistant",
+    "intro": "{client} asks to act for you on Bitvision. Choose what it may do and which patients it sees, then approve. Nothing is granted until you do.",
+    "returnsTo": "After your decision you return to {host}. If that is not the service you are connecting, refuse.",
+    "reconnecting": "You connected this service before: its current settings are preselected, and approving replaces them.",
+    "gone": "This connection request does not exist, has expired, or was already decided. Start the connection again from the assistant.",
+    "loadFailed": "The connection request could not be loaded. Try again.",
+    "decideFailed": "Your decision could not be recorded. Try again.",
+    "labelLabel": "Name of this assistant",
+    "patientsLegend": "Patients it sees",
+    "patientsHint": "The assistant reaches only the patients listed here, and those it creates. You can change the list later in the AI assistant settings.",
+    "noPatients": "No patient shared yet.",
+    "removePatient": "Remove {name}",
+    "remove": "Remove",
+    "addPatient": "Add a patient",
+    "patientLoadFailed": "That patient could not be added.",
+    "deny": "Refuse",
+    "approve": "Approve",
+    "working": "Saving…",
+    "refusedAck": "Confirm that the assistant receives identifying data to approve.",
+    "refusedScope": "One of the selected permissions cannot be granted to an assistant.",
+    "refusedLabel": "Give the assistant a name.",
+    "refusedPatient": "One of the patients cannot be shared by you with an assistant."
   }
 }

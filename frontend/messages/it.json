@@ -2643,7 +2643,11 @@
       "configLabel": "mcp.json ({serverKey})",
       "copySnippet": "Copia snippet",
       "configHint": "Incolla questo blocco in <code>claude_desktop_config.json</code> e sostituisci <code>/path/to/bitvision_phoenix/mcp</code> con il percorso effettivo del repo sul tuo computer. Dopo averlo salvato, riavvia Claude Desktop."
-    }
+    },
+    "connectorStepAdd": "Nel tuo assistente (in Claude: Impostazioni, Connettori, Aggiungi connettore personalizzato), aggiungi un connettore.",
+    "connectorStepUrl": "Incolla questo URL come indirizzo del server. Non c'è nessun segreto da copiare.",
+    "connectorStepApprove": "L'assistente apre questo sito: accedi, scegli cosa può fare e quali pazienti vede, e approva.",
+    "connectorStepNoOAuth": "Un client che non può aprire un browser per accedere (Claude Code, uno script) usa un assistente creato qui sotto, con il suo segreto come bearer token."
   },
   "study": {
     "backToEvidence": "← Torna alle evidenze",
@@ -3912,5 +3916,29 @@
     "loadError": "Non è stato possibile caricare il documento. Riprova tra poco.",
     "draftNotice": "Questa è una bozza, non ancora rivista: non è in vigore e non vincola nessuno.",
     "version": "Versione {version}"
+  },
+  "connectAssistant": {
+    "title": "Collega un assistente IA",
+    "intro": "{client} chiede di agire per te su Bitvision. Scegli cosa può fare e quali pazienti vede, poi approva. Nulla è concesso finché non lo fai.",
+    "returnsTo": "Dopo la tua decisione torni a {host}. Se non è il servizio che stai collegando, rifiuta.",
+    "reconnecting": "Hai già collegato questo servizio: le impostazioni attuali sono preselezionate, e approvando le sostituisci.",
+    "gone": "Questa richiesta di collegamento non esiste, è scaduta o è già stata decisa. Riavvia il collegamento dall'assistente.",
+    "loadFailed": "Non è stato possibile caricare la richiesta di collegamento. Riprova.",
+    "decideFailed": "Non è stato possibile registrare la tua decisione. Riprova.",
+    "labelLabel": "Nome di questo assistente",
+    "patientsLegend": "Pazienti che vede",
+    "patientsHint": "L'assistente raggiunge solo i pazienti elencati qui, e quelli che crea. Puoi cambiare l'elenco in seguito nelle impostazioni degli assistenti IA.",
+    "noPatients": "Nessun paziente condiviso.",
+    "removePatient": "Rimuovi {name}",
+    "remove": "Rimuovi",
+    "addPatient": "Aggiungi un paziente",
+    "patientLoadFailed": "Non è stato possibile aggiungere il paziente.",
+    "deny": "Rifiuta",
+    "approve": "Approva",
+    "working": "Salvataggio…",
+    "refusedAck": "Per approvare, conferma che l'assistente riceve dati identificativi.",
+    "refusedScope": "Uno dei permessi selezionati non può essere concesso a un assistente.",
+    "refusedLabel": "Dai un nome all'assistente.",
+    "refusedPatient": "Uno dei pazienti non può essere condiviso da te con un assistente."
   }
 }

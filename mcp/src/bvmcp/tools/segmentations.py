@@ -36,10 +36,9 @@ from typing import Any
 import httpx
 from mcp.types import Tool
 
-from bvmcp.config import get_settings as _get_mcp_settings
 from bvmcp.tools.client import (
-    _augment_headers,
     api_delete,
+    api_post_multipart,
     api_post_with_headers,
     format_http_error,
 )
@@ -312,20 +311,12 @@ async def _upload_segmentation(args: dict[str, Any]) -> str:
             }
         )
 
-    # The legacy upload endpoint is multipart-only; do the multipart
-    # POST inline (mirrors the _crop_series_roi pattern). We strip the
-    # JSON Accept header so httpx can pick the right boundary header.
-    settings = _get_mcp_settings()
-    url = f"{settings.backend_base_url}/api/series/{series_id}/segmentations"
-    headers = _augment_headers()
-    headers.pop("accept", None)
-    files = {"file": (filename, blob, "application/octet-stream")}
-    data = {"label": label}
     try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            resp = await client.post(url, headers=headers, files=files, data=data)
-            resp.raise_for_status()
-            payload = resp.json()
+        payload = await api_post_multipart(
+            f"/api/series/{series_id}/segmentations",
+            files={"file": (filename, blob, "application/octet-stream")},
+            data={"label": label},
+        )
     except httpx.HTTPStatusError as exc:
         return format_http_error(exc, hint=_SEG_HINT)
     return json.dumps(payload, indent=2, ensure_ascii=False)

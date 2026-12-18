@@ -40,7 +40,6 @@ from bvphoenix.api import gdpr as gdpr_routes
 from bvphoenix.api import governance as governance_routes
 from bvphoenix.api import history as history_routes
 from bvphoenix.api import inbox as inbox_routes
-from bvphoenix.api import internal_auth as internal_auth_routes
 from bvphoenix.api import internal_inbound_email as internal_inbound_email_routes
 from bvphoenix.api import jobs as jobs_routes
 from bvphoenix.api import legal as legal_routes
@@ -53,6 +52,7 @@ from bvphoenix.api import me_sessions as me_sessions_routes
 from bvphoenix.api import measurements as measurements_routes
 from bvphoenix.api import mfa as mfa_routes
 from bvphoenix.api import notifications as notifications_routes
+from bvphoenix.api import oauth as oauth_routes
 from bvphoenix.api import pathology as pathology_routes
 from bvphoenix.api import patient_export as patient_export_routes
 from bvphoenix.api import patient_tasks as patient_tasks_routes
@@ -133,7 +133,7 @@ api_router.include_router(a2a_routes.router)
 api_router.include_router(ai_assistants_routes.router)
 api_router.include_router(inbox_routes.router)
 api_router.include_router(contributions_routes.router)
-api_router.include_router(internal_auth_routes.router)
+api_router.include_router(oauth_routes.router)
 api_router.include_router(internal_inbound_email_routes.router)
 api_router.include_router(dicom_upload_routes.router)
 api_router.include_router(dicomweb_routes.router)

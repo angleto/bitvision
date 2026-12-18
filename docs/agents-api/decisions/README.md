@@ -31,8 +31,12 @@ Stati possibili:
 | [0016](0016-token-revocation.md) | Token revocation | Accepted |
 | [0017](0017-merge-file-ownership.md) | File ownership transfer al merge documenti | Accepted |
 | [0018](0018-remote-mcp-oauth-authentik.md) | Remote MCP transport + OAuth 2.1 via Authentik | Superseded by 0019 |
-| [0019](0019-remote-mcp-per-assistant-bearer.md) | Remote MCP transport with per-assistant bearer secrets | Accepted |
+| [0019](0019-remote-mcp-per-assistant-bearer.md) | Remote MCP transport with per-assistant bearer secrets | Superseded by 0024 |
 | [0020](0020-documents-hardlinks-and-no-orphan-invariant.md) | Document hardlinks, materialised patient root, no-orphan invariant, multi-referto | Accepted |
+| [0021](0021-invitation-reconciliation-and-contact-identity.md) | Riconciliazione degli inviti per email e identità del contatto | Accepted |
+| [0022](0022-session-lifetime-and-devices.md) | Durata della sessione scelta dall'utente, e sessioni come oggetti revocabili | Accepted |
+| [0023](0023-admin-mfa-enrolment-by-mailed-link.md) | L'admin attiva il secondo fattore dal browser, con un link via mail | Accepted |
+| [0024](0024-oauth-authorization-server-with-consent.md) | The backend is the OAuth authorization server for MCP hosts, with a person's consent | Accepted |
 
 ## Convention
 

@@ -146,10 +146,9 @@ class ProvenanceEvent(Base):
         PG_UUID(as_uuid=True),
         ForeignKey("agent_tokens.id", ondelete="SET NULL"),
     )
-    # Modern per-assistant client_secret path leaves ``agent_token_id``
-    # NULL because there is no row in ``agent_tokens`` for it; this FK
-    # carries the assistant identity so the audit chain stays
-    # identifiable for both auth flavours.
+    # The assistant, whichever credential it presented: an assistant's
+    # own secret has no row in ``agent_tokens``, so ``agent_token_id`` is
+    # NULL for it and only an OAuth access token sets it.
     agent_assistant_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("agent_assistants.id", ondelete="SET NULL"),
