@@ -310,7 +310,7 @@ async def llm_stream(
         ).scalar_one_or_none()
         if study is None:
             raise HTTPException(status_code=404, detail="study not found")
-        enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+        enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
         if not await can(db, user=user, action=RUN_LLM, study=study):
             raise HTTPException(status_code=403, detail="run:llm not permitted")
 

@@ -1,12 +1,11 @@
 """MCP tools for the public-contribution review queue (GUI parity).
 
-Mirrors ``/contributions/*``: list + inspect submissions offered to the OpenData
-library and reject them. **Accept is deliberately NOT exposed** — publishing
-PHI-bearing imaging to the public web is irreversible and human-only; the review
-profile's gate refuses agent actors server-side, so an agent can triage and
-reject (or flag) but a human must approve in the GUI. This keeps the MCP a
-superset of the GUI's *information* surface while the irreversible release stays
-with a person.
+Mirrors ``/contributions/*``: list and inspect submissions offered to the
+OpenData library, and curate their ground-truth boxes. Neither decision is
+exposed: the review profile's gate (``gate="human_only"``) refuses an agent
+actor on accept and on reject alike, and both are irreversible (accepting
+publishes, rejecting purges the staged blobs), so a person decides in the GUI.
+An agent triages and describes; it does not decide.
 
 Every submission carries its ``auto_checks`` — the per-instance header-de-id,
 burned-in-pixel-risk, malware and CSAM verdicts — so an agent can describe why
@@ -19,7 +18,7 @@ import json
 
 from mcp.types import Tool
 
-from bvmcp.tools.client import api_get, api_post_with_headers, api_put
+from bvmcp.tools.client import api_get, api_put
 
 TOOLS = [
     Tool(
@@ -61,24 +60,6 @@ TOOLS = [
             "type": "object",
             "properties": {"submission_id": {"type": "string", "description": "Submission UUID"}},
             "required": ["submission_id"],
-        },
-    ),
-    Tool(
-        name="reject_contribution",
-        description=(
-            "Reject a public-contribution submission (it will NOT be published; "
-            "staged blobs are purged). Requires the submission etag (If-Match) "
-            "and a reason. NOTE: accepting/publishing is human-only and must be "
-            "done in the GUI — there is no agent-accept tool by design."
-        ),
-        inputSchema={
-            "type": "object",
-            "properties": {
-                "submission_id": {"type": "string", "description": "Submission UUID"},
-                "etag": {"type": "string", "description": "Current submission etag (If-Match)"},
-                "reason": {"type": "string", "description": "Why it is rejected (audited)"},
-            },
-            "required": ["submission_id", "etag", "reason"],
         },
     ),
     Tool(
@@ -182,14 +163,6 @@ async def handle(name: str, arguments: dict) -> str:
 
     if name == "get_contribution":
         return json.dumps(await api_get(f"/contributions/{arguments['submission_id']}"), indent=2)
-
-    if name == "reject_contribution":
-        body, _ = await api_post_with_headers(
-            f"/contributions/{arguments['submission_id']}/reject",
-            json={"reason": arguments["reason"]},
-            if_match=arguments["etag"],
-        )
-        return json.dumps(body, indent=2)
 
     if name == "get_contribution_gt_boxes":
         sid, iid = arguments["submission_id"], arguments["instance_id"]

@@ -133,7 +133,7 @@ mcp.dev:
 	cd mcp && uv run python -m bvmcp.server
 
 mcp.test:
-	cd mcp && uv run pytest
+	uv sync --all-packages --extra dev && cd mcp && uv run --no-sync pytest
 
 # ---------- frontend ----------
 frontend.install:

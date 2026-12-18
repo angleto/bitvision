@@ -38,7 +38,7 @@ async def _unconfirmed(db, owner) -> tuple[uuid.UUID, str]:
     row = AgentAssistant(
         owner_subject_id=owner.subject_id,
         label="Made under the switch",
-        permissions=["patient:read"],
+        permissions=["patients:read"],
         client_id="cid-" + uuid.uuid4().hex[:16],
         client_secret_hash=hashlib.sha256(secret.encode()).hexdigest(),
         client_secret_prefix=secret[:8],
@@ -59,7 +59,7 @@ def _is_confirmation_refusal(r) -> bool:
 async def test_creating_an_assistant_requires_the_confirmation(db_session, make_user):
     owner = await make_user()
     await db_session.commit()
-    body = {"label": "Claude", "permissions": ["patient:read"]}
+    body = {"label": "Claude", "permissions": ["patients:read"]}
     async with client_as(db_session, owner) as c:
         missing = await c.post("/api/ai-assistants", json=body)
         refused = await c.post(
@@ -117,7 +117,7 @@ async def test_a_legacy_agent_token_meets_the_same_door(db_session, make_user):
     jwt_raw, token_hash = issue_agent_token(
         agent_token_id=token_id,
         owner_subject_id=owner.subject_id,
-        scope=["patient:read"],
+        scope=["patients:read"],
         ttl_seconds=3600,
     )
     db_session.add(

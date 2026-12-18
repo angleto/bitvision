@@ -148,7 +148,7 @@ async def _set_for_write(
     ).scalar_one_or_none()
     if study is None or not await can(db, user=user, action=READ_PIXELS, study=study):
         raise _problem(404, "not_found", "phase-enhancement-set not found")
-    enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+    enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
     is_owner = study.owner_subject_id == user.subject_id or getattr(user, "is_admin", False)
     if not is_owner:
         raise _problem(403, "forbidden", "phase-enhancement-set write requires study ownership")
@@ -186,7 +186,7 @@ async def create_phase_enhancement_set(
     if not await can(db, user=user, action=READ_PIXELS, study=study):
         raise _problem(404, "not_found", "study not found")
     enforce_agent_scope(request, "findings:write")
-    enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+    enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
     is_owner = study.owner_subject_id == user.subject_id or getattr(user, "is_admin", False)
     if not is_owner:
         raise _problem(403, "forbidden", "phase-enhancement-set write requires study ownership")
@@ -275,7 +275,7 @@ async def list_phase_enhancement_sets(
         raise _problem(404, "not_found", "study not found")
     if not await can(db, user=user, action=READ_METADATA, study=study):
         raise _problem(404, "not_found", "study not found")
-    enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+    enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
 
     stmt = select(PhaseEnhancementSet).where(PhaseEnhancementSet.study_id == study.id)
     if not include_deleted:
@@ -304,7 +304,7 @@ async def get_phase_enhancement_set(
     ).scalar_one_or_none()
     if study is None or not await can(db, user=user, action=READ_METADATA, study=study):
         raise _problem(404, "not_found", "phase-enhancement-set not found")
-    enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+    enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
     return _out(pes)
 
 

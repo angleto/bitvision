@@ -13,8 +13,9 @@ import json
 from typing import Any
 
 import httpx
+from bvphoenix.auth.agent_scopes import SCOPE_BY_ID
 
-from bvmcp.scopes import SCOPE_BY_ID, scope_for_tool
+from bvmcp.scopes import scope_for_tool
 from bvmcp.server import call_tool
 from bvmcp.tools import sharing as sharing_tools
 

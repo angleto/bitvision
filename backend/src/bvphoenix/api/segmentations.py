@@ -404,7 +404,7 @@ async def export_segmentation_dicom_seg_async(
     if not _LABEL_RE.match(label):
         raise HTTPException(status_code=400, detail="invalid label")
     _series, study = await _load_series_with_study(db, series_id)
-    enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+    enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
     if not await can(db, user=user, action=READ_PIXELS, study=study):
         raise HTTPException(status_code=404, detail="series not found")
 

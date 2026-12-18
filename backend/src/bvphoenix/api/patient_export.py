@@ -163,7 +163,7 @@ async def export_patient_async(
     ).scalar_one_or_none()
     if patient is None:
         raise HTTPException(status_code=404, detail="patient not found")
-    enforce_agent_patient_scope(request, patient.id, scope="patient:read")
+    enforce_agent_patient_scope(request, patient.id, scope="patients:read")
     if not await can_patient(db, user=user, action=READ_METADATA, patient=patient):
         raise HTTPException(status_code=404, detail="patient not found")
 
@@ -278,7 +278,7 @@ async def export_study_async(
     ).scalar_one_or_none()
     if study is None:
         raise HTTPException(status_code=404, detail="study not found")
-    enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+    enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
     if not await can(db, user=user, action=READ_PIXELS, study=study):
         raise HTTPException(status_code=404, detail="study not found")
 
@@ -467,7 +467,7 @@ async def export_folder_async(
         raise HTTPException(status_code=404, detail="folder not found")
 
     patient, study_ids, document_ids = await _resolve_folder_scope(db, folder_id)
-    enforce_agent_patient_scope(request, patient.id, scope="patient:read")
+    enforce_agent_patient_scope(request, patient.id, scope="patients:read")
     if not await can_patient(db, user=user, action=READ_METADATA, patient=patient):
         raise HTTPException(status_code=404, detail="patient not found")
 
@@ -651,7 +651,7 @@ async def bulk_download_async(
     ).scalar_one_or_none()
     if patient is None:
         raise HTTPException(status_code=404, detail="patient not found")
-    enforce_agent_patient_scope(request, patient.id, scope="patient:read")
+    enforce_agent_patient_scope(request, patient.id, scope="patients:read")
     if not await can_patient(db, user=user, action=READ_METADATA, patient=patient):
         raise HTTPException(status_code=404, detail="patient not found")
 

@@ -7,11 +7,9 @@ share-link endpoint, whose gate model differs from the study one:
   ("folder not found") so a non-owner cannot distinguish "folder
   exists but not yours" from "folder doesn't exist". Studies, by
   contrast, return 403 on non-owner.
-* The agent capability check requires ``patient:read`` on top of
+* The agent capability check requires ``patients:read`` on top of
   the patient-id membership (``enforce_agent_patient_scope(request,
-  folder.patient_id, scope="patient:read")``). An agent token with
-  only ``patients:read`` written in the catalog still passes through
-  the legacy alias (``patient:read`` → ``patients:read``).
+  folder.patient_id, scope="patients:read")``).
 * The agent gate fires **after** the owner 404, so an out-of-scope
   agent on a folder it does not own sees 404, not 403. This is the
   anti-enumeration property and the test surface pins it.
@@ -96,7 +94,7 @@ def _request(
     agent_scope: list[str] | None = None,
 ) -> SimpleNamespace:
     """Bare ``Request`` stand-in. ``agent_scope`` defaults to a list
-    containing ``patient:read`` for happy-path tests so the capability
+    containing ``patients:read`` for happy-path tests so the capability
     check inside ``enforce_agent_patient_scope`` passes."""
     state_kwargs: dict[str, Any] = {"is_agent": is_agent}
     if allowed is not None:
@@ -143,14 +141,14 @@ async def test_non_owner_human_sees_404_not_403() -> None:
 
 async def test_non_owner_agent_in_patient_scope_still_sees_404() -> None:
     """The ownership check is independent of the agent token's patient
-    scope. An agent that holds ``patient:read`` on the right patient
+    scope. An agent that holds ``patients:read`` on the right patient
     but whose user is not the folder owner gets 404 — the same shape
     a missing folder produces."""
     folder = _StubFolder(id=uuid.uuid4(), patient_id=_PATIENT_IN_SCOPE)
     request = _request(
         is_agent=True,
         allowed={_PATIENT_IN_SCOPE},
-        agent_scope=["patient:read"],
+        agent_scope=["patients:read"],
     )
     db = _StubSession(folder)
     non_owner = _StubUser(subject_id=_NON_OWNER_SUBJECT_ID, is_admin=False)
@@ -196,7 +194,7 @@ async def test_owner_agent_with_patient_out_of_scope_gets_403() -> None:
     request = _request(
         is_agent=True,
         allowed={_PATIENT_IN_SCOPE},
-        agent_scope=["patient:read"],
+        agent_scope=["patients:read"],
     )
     db = _StubSession(folder)
 
@@ -216,7 +214,7 @@ async def test_owner_agent_with_patient_out_of_scope_gets_403() -> None:
 
 async def test_owner_agent_with_empty_patient_set_fails_closed() -> None:
     folder = _StubFolder(id=uuid.uuid4(), patient_id=_PATIENT_IN_SCOPE)
-    request = _request(is_agent=True, allowed=set(), agent_scope=["patient:read"])
+    request = _request(is_agent=True, allowed=set(), agent_scope=["patients:read"])
     db = _StubSession(folder)
 
     with pytest.raises(HTTPException) as exc_info:
@@ -253,7 +251,7 @@ async def test_owner_agent_missing_patient_set_fails_closed() -> None:
 
 async def test_owner_agent_missing_patient_read_capability_is_refused() -> None:
     """Patient is in agent_patient_ids but agent_scope omits
-    ``patient:read`` (and its canonical alias). The capability check
+    ``patients:read``. The capability check
     inside ``enforce_agent_patient_scope`` must raise even though the
     patient-membership check passed."""
     folder = _StubFolder(id=uuid.uuid4(), patient_id=_PATIENT_IN_SCOPE)
@@ -301,7 +299,7 @@ async def test_admin_bypasses_owner_404_but_still_subject_to_agent_scope() -> No
     request = _request(
         is_agent=True,
         allowed={_PATIENT_IN_SCOPE},
-        agent_scope=["patient:read"],
+        agent_scope=["patients:read"],
     )
     db = _StubSession(folder)
     admin_non_owner = _StubUser(subject_id=_NON_OWNER_SUBJECT_ID, is_admin=True)
@@ -351,7 +349,7 @@ async def test_agent_owner_in_scope_with_capability_reaches_dry_run(
     request = _request(
         is_agent=True,
         allowed={_PATIENT_IN_SCOPE},
-        agent_scope=["patient:read"],
+        agent_scope=["patients:read"],
     )
     db = _StubSession(folder)
 

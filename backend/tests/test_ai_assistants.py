@@ -28,7 +28,14 @@ from bvphoenix.auth.deps import enforce_agent_patient_scope
 def test_validate_permissions_accepts_whitelist() -> None:
     # All four verbs in the documented vocabulary must pass.
     _validate_permissions(
-        ["patient:read", "patient:images", "consultation:read", "consultation:write"]
+        [
+            "patients:read",
+            "imaging:read",
+            "events:read",
+            "reports:read",
+            "events:write",
+            "reports:write",
+        ]
     )
     # Empty set is also fine — there is no "non-empty" rule at this
     # layer; the Pydantic model handles min_length on the route input.

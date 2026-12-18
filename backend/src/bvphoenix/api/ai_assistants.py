@@ -45,13 +45,13 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from bvmcp.scopes import SCOPE_CATALOG, ScopeDef
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth import require_user
+from bvphoenix.auth.agent_scopes import SCOPE_CATALOG, ScopeDef, is_grantable
 from bvphoenix.db.models import (
     AgentAssistant,
     AgentAssistantPatient,
@@ -95,42 +95,6 @@ def _client_secret_prefix(plaintext: str) -> str:
     storing the full credential anywhere outside the K8s Secret-style
     one-shot reveal."""
     return plaintext[:8]
-
-
-# Single source of truth: the canonical scope catalog lives in
-# ``mcp/src/bvmcp/scopes.py`` and is enforced by the MCP HTTP gate
-# (``has_scope`` in mcp/src/bvmcp/auth.py). Until 2026-05-03 the backend
-# kept its own narrower list of grantable scopes (10 legacy keys) and
-# the UI never exposed the full surface — "abilita tutti" produced
-# tokens missing ``documents:write`` / ``documents:ingest`` / etc., so
-# every write tool returned 403 even with all checkboxes ticked.
-# Deriving both ``_ALLOWED_PERMISSIONS`` and ``_SCOPE_CATALOG`` from
-# the canonical catalog removes the drift.
-
-# Scope concedibili a un agent token: tutto il catalogo MCP eccetto
-# i scope strutturalmente human-only (``synthesis:sign`` — il backend
-# rifiuta comunque la chiamata se arriva da un agent token, vedi
-# scopes.py:84-89).
-_GRANTABLE_SCOPES: frozenset[str] = frozenset(s.id for s in SCOPE_CATALOG if not s.human_only)
-
-# Scope legacy (pre-Sprint 6) ancora salvati nelle rows
-# ``agent_assistants.permissions`` di assistant esistenti. Restano
-# accettati dal validatore PATCH affinché un GET-poi-PATCH dello stesso
-# set non rompa nulla. Il MCP gate li espande a runtime via
-# ``bvmcp.auth._SCOPE_ALIASES``, quindi gli assistant legacy
-# continuano a funzionare senza una migrazione DB obbligatoria.
-_LEGACY_SCOPES: frozenset[str] = frozenset(
-    {
-        "patient:read",
-        "patient:write",
-        "patient:images",
-        "consultation:read",
-        "consultation:write",
-        "consultations:finalize",
-    }
-)
-
-_ALLOWED_PERMISSIONS: frozenset[str] = _GRANTABLE_SCOPES | _LEGACY_SCOPES
 
 
 # Presentation metadata for the UI checkbox renderer. The technical
@@ -184,12 +148,10 @@ def _scope_category(s: ScopeDef) -> str:
     return "write"
 
 
-# Catalog returned by ``GET /api/ai-assistants/scope-catalog``. Derived
-# from ``SCOPE_CATALOG`` so a new MCP scope automatically surfaces in
-# the UI as soon as it lands in ``bvmcp.scopes``. ``synthesis:sign`` is
-# filtered out: it is structurally ungrantable to agents (the
-# ``/synthesis/sign`` endpoint refuses any agent_token-backed request),
-# so showing a checkbox would be misleading.
+# Catalog returned by ``GET /api/ai-assistants/scope-catalog``: the
+# grantable part of ``agent_scopes.SCOPE_CATALOG``. ``human_only``
+# scopes (``synthesis:sign``) are left out because the API refuses them
+# to any agent whatever it holds.
 _SCOPE_CATALOG: list[dict[str, object]] = [
     {
         "key": s.id,
@@ -309,7 +271,7 @@ def _mask_tail(tail: str) -> str:
 
 
 def _validate_permissions(perms: list[str]) -> None:
-    unknown = set(perms) - _ALLOWED_PERMISSIONS
+    unknown = {p for p in perms if not is_grantable(p)}
     if unknown:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

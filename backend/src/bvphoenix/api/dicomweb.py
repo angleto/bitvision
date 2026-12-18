@@ -64,7 +64,7 @@ router = APIRouter(prefix="/dicom", tags=["dicomweb"])
 # Agent tokens need a read scope to query, and the images scope to pull bytes
 # (mirrors GET /instances/{id}/file). No-op for human / anonymous sessions.
 _AGENT_READ = Depends(require_scope_if_agent("imaging:read"))
-_AGENT_IMAGES = Depends(require_scope_if_agent("patient:images"))
+_AGENT_IMAGES = Depends(require_scope_if_agent("imaging:read"))
 
 _QIDO_LIMIT_DEFAULT = 100
 _QIDO_LIMIT_MAX = 1000

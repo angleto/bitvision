@@ -176,13 +176,6 @@ async def _call_tool(name: str, arguments: dict | None) -> list[TextContent | Im
                 text="Error: tool invocation outside an authenticated HTTP context",
             )
         ]
-    # Use ``has_scope`` (not a raw ``required in principal.scope``) so
-    # tokens granted under the legacy singular catalog
-    # (``patient:read``, ``consultation:read``, ...) keep working
-    # against tools that declare the MCP-canonical plural names
-    # (``patients:read``, ``events:read``, ...). The alias map +
-    # ``documents:download`` → implies ``documents:read`` hierarchy
-    # live in ``bvmcp.auth._SCOPE_ALIASES``.
     if not has_scope(principal, required):
         return [
             TextContent(

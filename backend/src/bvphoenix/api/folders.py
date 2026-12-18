@@ -169,7 +169,7 @@ async def _load_owned_folder(
     # the operation if the agent's token is bound to a different
     # patient. No-op for human callers and for user-owned folders
     # (folder.patient_id is None).
-    enforce_agent_patient_scope(request, folder.patient_id, scope="patient:read")
+    enforce_agent_patient_scope(request, folder.patient_id, scope="patients:read")
     return folder
 
 
@@ -259,7 +259,7 @@ async def list_folders(
     # scope before touching the DB. When ``patient_id`` is None the
     # query is restricted to the caller's personal workspace so no
     # fascicolo enumeration is possible.
-    enforce_agent_patient_scope(request, patient_id, scope="patient:read")
+    enforce_agent_patient_scope(request, patient_id, scope="patients:read")
     stmt = select(Folder).where(Folder.owner_subject_id == user.subject_id)
     if patient_id is not None:
         stmt = stmt.where(Folder.patient_id == patient_id)

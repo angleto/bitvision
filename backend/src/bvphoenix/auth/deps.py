@@ -751,7 +751,7 @@ def require_agent_scope(scope: str):
     The returned dep resolves only when the caller presents a valid
     agent token *and* its ``scope`` claim contains ``scope``. Use on
     endpoints designed to be invoked by an AI agent on a patient's
-    behalf, e.g. ``Depends(require_agent_scope("consultation:write"))``.
+    behalf, e.g. ``Depends(require_agent_scope("reports:write"))``.
     """
 
     async def _dep(
@@ -763,8 +763,6 @@ def require_agent_scope(scope: str):
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="agent token required",
             )
-        # Delegated check goes through ``enforce_agent_scope`` so the
-        # legacy/canonical alias map applies here too.
         enforce_agent_scope(request, scope)
         return user
 
@@ -775,7 +773,7 @@ def require_scope_if_agent(scope: str):
     """Build a no-arg FastAPI dependency that enforces ``scope`` on
     agent-token requests and is a no-op for human users.
 
-    Use as ``_: None = Depends(require_scope_if_agent("patient:images"))``
+    Use as ``_: None = Depends(require_scope_if_agent("imaging:read"))``
     to gate an endpoint without changing its signature for human
     callers. Internally a one-line wrapper around
     :func:`enforce_agent_scope`.
@@ -785,53 +783,6 @@ def require_scope_if_agent(scope: str):
         enforce_agent_scope(request, scope)
 
     return _dep
-
-
-# Bridge between the legacy singular scope catalog (carried by
-# already-issued ``agent_assistants.permissions`` rows and still
-# referenced by older backend call sites) and the canonical plural
-# catalog defined in ``mcp/src/bvmcp/scopes.py``. A scope check
-# succeeds when EITHER name is held — both directions.
-#
-# This mirrors ``mcp/src/bvmcp/auth.py::_SCOPE_ALIASES`` and must stay
-# in sync with it; the comment in ``api/ai_assistants.py`` calls out
-# the dual-catalog drift the operator-facing UI inherited until
-# 2026-05-03. Without normalisation here, a token granted only the
-# canonical names ("patients:read") gets 403 on every backend gate
-# that still asks for the singular legacy name ("patient:read"), and
-# vice versa — exactly the symptom that surfaced on the prod MCP
-# session 2026-05-03.
-_LEGACY_SCOPE_ALIASES: dict[str, frozenset[str]] = {
-    "patient:read": frozenset({"patients:read"}),
-    "patient:write": frozenset({"patients:write"}),
-    "patient:images": frozenset({"imaging:read"}),
-    "patient:identify": frozenset({"patients:identify"}),
-    "consultation:read": frozenset({"events:read", "reports:read"}),
-    "consultation:write": frozenset({"events:write", "reports:write"}),
-    "documents:download": frozenset({"documents:read"}),
-}
-
-# Reverse map for required-side normalisation: when a legacy required
-# scope has a single canonical replacement we can substitute it; the
-# multi-target legacy aliases (``consultation:*``) are kept as-is and
-# resolved owner-side via expansion.
-_LEGACY_TO_CANONICAL: dict[str, str] = {
-    legacy: next(iter(canonical))
-    for legacy, canonical in _LEGACY_SCOPE_ALIASES.items()
-    if len(canonical) == 1
-}
-
-
-def _expand_owned_scopes(scopes: set[str]) -> set[str]:
-    """Add the canonical implications of every legacy scope held by
-    the agent. ``patient:read`` adds ``patients:read``,
-    ``consultation:write`` adds ``events:write`` and ``reports:write``,
-    etc. The original names are preserved so logging stays truthful."""
-    expanded = set(scopes)
-    for s in scopes:
-        if s in _LEGACY_SCOPE_ALIASES:
-            expanded.update(_LEGACY_SCOPE_ALIASES[s])
-    return expanded
 
 
 def enforce_agent_scope(request: Request, *required_scopes: str) -> None:
@@ -846,13 +797,12 @@ def enforce_agent_scope(request: Request, *required_scopes: str) -> None:
     ``enforce_agent_patient_scope`` (which only handles the patient
     invariant). Multiple ``required_scopes`` are OR-ed: pass them when
     an endpoint accepts more than one capability flavour
-    (e.g. ``enforce_agent_scope(request, "studies:write_metadata",
-    "patient:full")``).
+    (e.g. ``enforce_agent_scope(request, "events:write",
+    "reports:write")``).
 
-    Both legacy singular names ("patient:read") and the canonical
-    plural names ("patients:read") are accepted on either side via
-    :data:`_LEGACY_SCOPE_ALIASES`. New call sites should pass the
-    canonical names.
+    Every name is an id of the flat catalogue in
+    :mod:`bvphoenix.auth.agent_scopes`: holding one never implies
+    holding another.
 
     Counterpart to ``require_agent_scope``: the latter MANDATES an
     agent token, this one is a no-op for humans which is what you
@@ -860,13 +810,9 @@ def enforce_agent_scope(request: Request, *required_scopes: str) -> None:
     """
     if not getattr(request.state, "is_agent", False):
         return
-    owned = _expand_owned_scopes(set(getattr(request.state, "agent_scope", []) or []))
-    for required in required_scopes:
-        if required in owned:
-            return
-        canonical = _LEGACY_TO_CANONICAL.get(required)
-        if canonical is not None and canonical in owned:
-            return
+    owned = set(getattr(request.state, "agent_scope", []) or [])
+    if any(required in owned for required in required_scopes):
+        return
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
         detail=("agent token missing required scope: " + " or ".join(sorted(required_scopes))),
@@ -899,7 +845,7 @@ def enforce_agent_patient_scope(
     token's ``scope`` claim contains it (via :func:`enforce_agent_scope`).
     Use this to combine the per-patient invariant with a capability
     check in one call: ``enforce_agent_patient_scope(req, pid,
-    scope="patient:read")``.
+    scope="patients:read")``.
 
     The allowed patient set is loaded once per request in
     ``_resolve_user`` (the agent branch) and cached on

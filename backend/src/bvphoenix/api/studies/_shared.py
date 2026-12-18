@@ -100,10 +100,10 @@ from bvphoenix.services.volumes import (
 from bvphoenix.storage import get_s3_storage
 from bvphoenix.storage.s3 import S3Storage
 
-_AGENT_PATIENT_IMAGES = Depends(require_scope_if_agent("patient:images"))
+_AGENT_PATIENT_IMAGES = Depends(require_scope_if_agent("imaging:read"))
 
 
-_AGENT_PATIENT_READ = Depends(require_scope_if_agent("patient:read"))
+_AGENT_PATIENT_READ = Depends(require_scope_if_agent("patients:read"))
 
 
 router = APIRouter(tags=["studies"])

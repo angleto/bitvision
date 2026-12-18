@@ -272,7 +272,7 @@ async def _get_patient_or_404(
     ).scalar_one_or_none()
     if patient is None:
         raise HTTPException(status_code=404, detail="patient not found")
-    enforce_agent_patient_scope(request, patient.id, scope="patient:read")
+    enforce_agent_patient_scope(request, patient.id, scope="patients:read")
     if not await can_patient(db, user=user, action=action, patient=patient):
         raise HTTPException(status_code=404, detail="patient not found")
     return patient

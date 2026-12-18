@@ -184,7 +184,7 @@ async def get_study_phases(
         raise _problem(404, "not_found", "study not found")
     if not await can(db, user=user, action=READ_METADATA, study=study):
         raise _problem(404, "not_found", "study not found")
-    enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+    enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
 
     rows = await _load_study_series_ordered(db, study.id)
     geom_map = await _geometry_map(db, [r.id for r in rows])
@@ -225,7 +225,7 @@ async def detect_study_phases(
     if not await can(db, user=user, action=READ_PIXELS, study=study):
         raise _problem(404, "not_found", "study not found")
     enforce_agent_scope(request, "imaging:compute")
-    enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+    enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
     is_owner = study.owner_subject_id == user.subject_id or getattr(user, "is_admin", False)
     if not is_owner:
         raise _problem(403, "forbidden", "phase detection requires study ownership")
@@ -280,7 +280,7 @@ async def set_series_acquisition_phase(
     if not await can(db, user=user, action=READ_PIXELS, study=study):
         raise _problem(404, "not_found", "series not found")
     enforce_agent_scope(request, "imaging:compute")
-    enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+    enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
     is_owner = study.owner_subject_id == user.subject_id or getattr(user, "is_admin", False)
     if not is_owner:
         raise _problem(403, "forbidden", "phase override requires study ownership")
@@ -488,7 +488,7 @@ async def compute_phase_roi_stats(
         raise _problem(404, "not_found", "study not found")
     if not await can(db, user=user, action=READ_PIXELS, study=study):
         raise _problem(404, "not_found", "study not found")
-    enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+    enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
 
     # Classified CT phases, in acquisition order.
     rows = [
@@ -833,7 +833,7 @@ async def compute_washout_map(
         raise _problem(404, "not_found", "study not found")
     if not await can(db, user=user, action=READ_PIXELS, study=study):
         raise _problem(404, "not_found", "study not found")
-    enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+    enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
 
     rows = [
         s

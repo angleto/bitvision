@@ -8,9 +8,8 @@ naive ``setattr`` loop just no-op'd. The fix:
 
 * tax_id / external_id in the body are extracted before the column
   loop and routed to a JSONB upsert on ``external_identifiers``;
-* the upsert requires the granular ``patients:identify`` scope (the
-  legacy singular ``patient:identify`` is honoured for backward
-  compat) — broader ``patient:write`` is no longer enough;
+* the upsert requires the granular ``patients:identify`` scope;
+  ``patients:write`` is not enough;
 * a missing scope returns 403 instead of silently dropping the
   identifiers.
 
@@ -41,37 +40,33 @@ def test_canonical_patients_identify_unlocks_identifier_writes() -> None:
     """An agent token carrying the canonical ``patients:identify`` scope
     must be allowed to PATCH ``tax_id`` / ``external_id``."""
     enforce_agent_scope(
-        _Req(is_agent=True, scopes=["patient:write", "patients:identify"]),
+        _Req(is_agent=True, scopes=["patients:write", "patients:identify"]),
         "patients:identify",
-        "patient:identify",
     )
 
 
-def test_legacy_patient_identify_alias_still_unlocks() -> None:
-    """Tokens minted under the pre-Sprint 6 catalog used the singular
-    ``patient:identify`` form. The endpoint accepts either spelling so
-    legacy assistants don't need a forced re-grant."""
-    enforce_agent_scope(
-        _Req(is_agent=True, scopes=["patient:write", "patient:identify"]),
-        "patients:identify",
-        "patient:identify",
-    )
+def test_a_legacy_name_held_grants_nothing() -> None:
+    """Migration 0056 rewrote every held ``patient:identify`` into the
+    catalogue name, and the alias maps are gone: the old spelling held
+    on its own unlocks nothing."""
+    with pytest.raises(HTTPException):
+        enforce_agent_scope(
+            _Req(is_agent=True, scopes=["patients:write", "patient:identify"]),
+            "patients:identify",
+        )
 
 
 def test_patient_write_alone_is_403_for_identifier_writes() -> None:
-    """Without ``patients:identify`` (or its alias), the dedicated gate
+    """Without ``patients:identify``, the dedicated gate
     refuses the call. Previously the field was silently dropped — the
     new behaviour surfaces a 403 so the agent can react explicitly."""
     with pytest.raises(HTTPException) as exc:
         enforce_agent_scope(
-            _Req(is_agent=True, scopes=["patient:write"]),
+            _Req(is_agent=True, scopes=["patients:write"]),
             "patients:identify",
-            "patient:identify",
         )
     assert exc.value.status_code == 403
-    detail = exc.value.detail
-    assert "patients:identify" in detail
-    assert "patient:identify" in detail
+    assert "patients:identify" in exc.value.detail
 
 
 def test_endpoint_routes_legacy_identifiers_through_dedicated_scope() -> None:
@@ -87,4 +82,3 @@ def test_endpoint_routes_legacy_identifiers_through_dedicated_scope() -> None:
     assert 'updates.pop("external_id")' in src
     # The dedicated scope check fires before the JSONB upsert applies.
     assert "patients:identify" in src
-    assert "patient:identify" in src

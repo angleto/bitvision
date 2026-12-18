@@ -92,7 +92,7 @@ async def create_patient_contact(
 ) -> PatientContact:
     """Append a single contact. Atomic ergonomic wrapper around the
     replace-all semantics on ``update_patient.contacts``."""
-    enforce_agent_scope(request, "patient:write")
+    enforce_agent_scope(request, "patients:write")
     patient = await _get_patient_or_404(db, patient_id, user, request)
     await _require_contact_owner(db, user=user, patient=patient)
     from bvphoenix.services import patient_contacts as svc
@@ -190,7 +190,7 @@ async def patch_patient_contact(
 ) -> PatientContact:
     """Edit one contact in place. ``is_primary=True`` demotes any
     other primary on the same patient atomically."""
-    enforce_agent_scope(request, "patient:write")
+    enforce_agent_scope(request, "patients:write")
     patient = await _get_patient_or_404(db, patient_id, user, request)
     await _require_contact_owner(db, user=user, patient=patient)
     from bvphoenix.services import patient_contacts as svc
@@ -253,7 +253,7 @@ async def delete_patient_contact(
     the access goes too. Revoking on its own is still
     ``DELETE /api/patients/{id}/contacts/{cid}/delegate``.
     """
-    enforce_agent_scope(request, "patient:write")
+    enforce_agent_scope(request, "patients:write")
     patient = await _get_patient_or_404(db, patient_id, user, request)
     await _require_contact_owner(db, user=user, patient=patient)
     from bvphoenix.services import patient_contacts as svc

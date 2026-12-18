@@ -26,7 +26,7 @@ def test_human_user_is_noop() -> None:
 
 def test_agent_with_scope_passes() -> None:
     enforce_agent_scope(
-        _Req(is_agent=True, scopes=["tags:write", "patient:read"]),
+        _Req(is_agent=True, scopes=["tags:write", "patients:read"]),
         "tags:write",
     )
 
@@ -34,7 +34,7 @@ def test_agent_with_scope_passes() -> None:
 def test_agent_without_scope_403() -> None:
     with pytest.raises(HTTPException) as exc:
         enforce_agent_scope(
-            _Req(is_agent=True, scopes=["patient:read"]),
+            _Req(is_agent=True, scopes=["patients:read"]),
             "tags:write",
         )
     assert exc.value.status_code == 403
@@ -45,21 +45,21 @@ def test_agent_with_any_of_or_set_passes() -> None:
     enforce_agent_scope(
         _Req(is_agent=True, scopes=["studies:write_metadata"]),
         "studies:write_metadata",
-        "patient:full",
+        "series:write_metadata",
     )
 
 
 def test_agent_with_none_of_or_set_403() -> None:
     with pytest.raises(HTTPException) as exc:
         enforce_agent_scope(
-            _Req(is_agent=True, scopes=["consultation:read"]),
+            _Req(is_agent=True, scopes=["events:read"]),
             "studies:write_metadata",
-            "patient:full",
+            "series:write_metadata",
         )
     assert exc.value.status_code == 403
     detail = exc.value.detail
     assert "studies:write_metadata" in detail
-    assert "patient:full" in detail
+    assert "series:write_metadata" in detail
 
 
 def test_agent_with_no_scope_claim_403() -> None:

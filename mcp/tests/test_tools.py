@@ -866,11 +866,10 @@ EXPECTED_TOOL_NAMES = {
     "accept_inbox_item",
     "reject_inbox_item",
     # --- Public contributions (OpenData publish quarantine; contributions:read
-    # / contributions:review scopes). Backend api/contributions.py. Accept is
-    # human-only (no agent-accept tool by design).
+    # / contributions:label scopes). Backend api/contributions.py. Accept and
+    # reject are human-only: no decision tool.
     "list_contribution_queue",
     "get_contribution",
-    "reject_contribution",
     "get_contribution_gt_boxes",
     "save_contribution_gt_boxes",
     "score_contribution_gt",

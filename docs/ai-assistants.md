@@ -42,9 +42,10 @@ Mounted at `/api/ai-assistants` (see
 | POST   | `/api/ai-assistants/{id}/patients` | share a patient (`{patient_id}`) |
 | DELETE | `/api/ai-assistants/{id}/patients/{patient_id}` | un-share |
 
-The permission whitelist is narrow on purpose:
-`patient:read`, `patient:images`, `consultation:read`,
-`consultation:write`. Unknown verbs are 400'd before any DB write.
+Permissions are ids of the flat catalogue in
+`backend/src/bvphoenix/auth/agent_scopes.py`; `GET
+/api/ai-assistants/scope-catalog` returns its grantable part. No scope
+implies another. Unknown or human-only ids are 400'd before any DB write.
 
 ## Auth flow at runtime
 

@@ -303,7 +303,7 @@ async def update_patient(
     * ``?dry_run=true``: returns the diff without committing or
       auditing.
     """
-    enforce_agent_scope(request, "patient:write")
+    enforce_agent_scope(request, "patients:write")
     if idem.replay is not None:
         return idem.replay  # type: ignore[return-value]
 
@@ -351,11 +351,10 @@ async def update_patient(
         # Identifier writes cross-cut patient identity (a wrong CF
         # links the wrong fascicolo, a wrong MR mis-routes DICOM
         # imports). Require the granular ``patients:identify`` scope
-        # rather than the broader ``patient:write`` so the operator
+        # rather than the broader ``patients:write`` so the operator
         # opts in deliberately when granting this capability to an
-        # AI assistant. The legacy ``patient:identify`` singular form
-        # is honoured for backward compat.
-        enforce_agent_scope(request, "patients:identify", "patient:identify")
+        # AI assistant.
+        enforce_agent_scope(request, "patients:identify")
 
     current_etag = await etag_for_branch(db, patient_id=patient.id, ref_name="main")
     require_if_match(request, current_etag)
@@ -603,7 +602,7 @@ async def delete_patient(
 ) -> None:
     # Erasing a fascicolo is a destructive, legally significant action;
     # keep it human-only even if the agent token would otherwise satisfy
-    # ``patient:write``. Counterpart of ``consultations:finalize``.
+    # ``patients:write``.
     if getattr(request.state, "is_agent", False):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

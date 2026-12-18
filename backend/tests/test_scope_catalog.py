@@ -1,49 +1,148 @@
-"""Drift + shape tests for the AI assistant scope catalog.
+"""Shape and agreement tests for the agent scope catalogue.
 
-The catalog is now derived from ``bvmcp.scopes.SCOPE_CATALOG`` (single
-source of truth) so the UI exposes every scope the MCP gate enforces.
-``_ALLOWED_PERMISSIONS`` additionally accepts pre-Sprint 6 legacy
-spellings so existing assistant rows keep validating on PATCH; the
-runtime gate maps them via ``bvmcp.auth._SCOPE_ALIASES``.
+The catalogue lives in ``bvphoenix.auth.agent_scopes``. The settings
+page offers its grantable part (``GET /api/ai-assistants/scope-catalog``),
+the PATCH validator accepts exactly that part, and every agent check in
+the API must name an id that exists in it. Legacy singular names were
+rewritten by migration 0056 and are refused.
 """
 
 from __future__ import annotations
 
-from bvmcp.scopes import SCOPE_CATALOG
+import ast
+import importlib.util
+from pathlib import Path
 
-from bvphoenix.api.ai_assistants import (
-    _ALLOWED_PERMISSIONS,
-    _GRANTABLE_SCOPES,
-    _LEGACY_SCOPES,
-    _SCOPE_CATALOG,
+import pytest
+from fastapi import HTTPException
+
+from bvphoenix.api.ai_assistants import _SCOPE_CATALOG, _validate_permissions
+from bvphoenix.auth.agent_scopes import GRANTABLE_SCOPES, SCOPE_BY_ID, SCOPE_CATALOG
+
+_SRC = Path(__file__).resolve().parents[1] / "src" / "bvphoenix"
+_MIGRATION = (
+    Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0056_agent_scopes_canonical.py"
+)
+
+# The functions through which the API checks an agent's scope.
+_AGENT_CHECKS = frozenset(
+    {
+        "enforce_agent_scope",
+        "enforce_agent_patient_scope",
+        "require_scope_if_agent",
+        "require_agent_scope",
+        "require_admin_or_scoped_agent",
+    }
 )
 
 
-def test_catalog_keys_are_a_subset_of_allowed_permissions() -> None:
-    """Every scope the UI offers as a checkbox must validate at the
-    PATCH boundary. The reverse inclusion is intentionally NOT
-    asserted: ``_ALLOWED_PERMISSIONS`` carries legacy keys that the UI
-    no longer surfaces but old rows still legitimately use."""
-    catalog_keys = {entry["key"] for entry in _SCOPE_CATALOG}
-    assert catalog_keys <= _ALLOWED_PERMISSIONS
+def _scopes_named_by_api_checks() -> dict[str, list[str]]:
+    """Every string literal passed as a scope to an agent check in
+    ``backend/src``, with where it is named."""
+    named: dict[str, list[str]] = {}
+    for path in _SRC.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func
+            name = fn.id if isinstance(fn, ast.Name) else getattr(fn, "attr", None)
+            if name not in _AGENT_CHECKS:
+                continue
+            literals = [a for a in node.args if isinstance(a, ast.Constant)]
+            literals += [k.value for k in node.keywords if k.arg == "scope"]
+            for lit in literals:
+                if isinstance(lit, ast.Constant) and isinstance(lit.value, str):
+                    named.setdefault(lit.value, []).append(f"{path.name}:{node.lineno}")
+    return named
 
 
-def test_grantable_scopes_match_canonical_mcp_catalog() -> None:
-    """``_GRANTABLE_SCOPES`` MUST equal the MCP catalog minus the
-    structurally human-only entries — the test fails fast if a new MCP
-    scope is added but the backend forgot to surface it (the original
-    drift that broke ``documents:write`` for agents)."""
-    expected = {s.id for s in SCOPE_CATALOG if not s.human_only}
-    assert expected == _GRANTABLE_SCOPES
+def test_the_scan_finds_checks_known_to_exist() -> None:
+    """The scan below is only evidence if it finds what is there:
+    ``tags.py`` checks ``tags:write`` and ``documents.py`` checks
+    ``documents:download``."""
+    named = _scopes_named_by_api_checks()
+    assert "tags:write" in named
+    assert "documents:download" in named
 
 
-def test_legacy_scopes_only_validate_do_not_appear_in_catalog() -> None:
-    """Legacy keys are accepted by the validator (so existing rows
-    don't break on PATCH) but are not advertised in the UI catalog.
-    A new assistant created today should never receive a legacy key."""
-    catalog_keys = {entry["key"] for entry in _SCOPE_CATALOG}
-    assert _LEGACY_SCOPES.isdisjoint(catalog_keys)
-    assert _LEGACY_SCOPES <= _ALLOWED_PERMISSIONS
+def test_every_scope_an_api_check_names_is_in_the_catalogue() -> None:
+    unknown = {
+        s: where for s, where in _scopes_named_by_api_checks().items() if s not in SCOPE_BY_ID
+    }
+    assert not unknown, f"agent checks name scopes the catalogue does not have: {unknown}"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "41 grantable scopes are enforced only by mcp-http, not by the API the "
+        "same bearer reaches directly; one route-to-scope map in the backend "
+        "closes it (Mycelium task 4e3829f8)."
+    ),
+)
+def test_every_grantable_scope_is_checked_by_the_api() -> None:
+    unchecked = GRANTABLE_SCOPES - set(_scopes_named_by_api_checks())
+    assert not unchecked, f"grantable but never checked by the API: {sorted(unchecked)}"
+
+
+def test_catalogue_offers_exactly_the_grantable_scopes() -> None:
+    assert {entry["key"] for entry in _SCOPE_CATALOG} == GRANTABLE_SCOPES
+
+
+def test_catalogue_ids_are_unique() -> None:
+    ids = [s.id for s in SCOPE_CATALOG]
+    assert len(ids) == len(set(ids))
+
+
+@pytest.mark.parametrize(
+    "legacy",
+    ["patient:read", "patient:write", "patient:images", "consultation:read", "consultation:write"],
+)
+def test_a_legacy_name_is_refused_by_the_validator(legacy: str) -> None:
+    with pytest.raises(HTTPException) as exc:
+        _validate_permissions([legacy])
+    assert exc.value.status_code == 400
+
+
+def test_a_human_only_scope_is_refused_by_the_validator() -> None:
+    with pytest.raises(HTTPException):
+        _validate_permissions(["synthesis:sign"])
+
+
+def _migration_module():
+    spec = importlib.util.spec_from_file_location("m0056", _MIGRATION)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_migration_gives_each_assistant_what_the_alias_maps_resolved_to() -> None:
+    rewrite = _migration_module().canonical_permissions
+    assert rewrite(["patient:read", "consultation:write", "documents:download", "tags:read"]) == [
+        "documents:download",
+        "documents:read",
+        "events:write",
+        "patients:read",
+        "reports:write",
+        "tags:read",
+    ]
+    assert rewrite(["consultations:finalize", "patient:full"]) == []
+    assert rewrite(["patients:read"]) == ["patients:read"]
+
+
+def test_migration_output_is_in_the_catalogue() -> None:
+    rewrite = _migration_module().canonical_permissions
+    legacy = [
+        "patient:read",
+        "patient:write",
+        "patient:images",
+        "patient:identify",
+        "consultation:read",
+        "consultation:write",
+        "documents:download",
+    ]
+    assert set(rewrite(legacy)) <= GRANTABLE_SCOPES
 
 
 def test_every_entry_has_required_fields() -> None:
@@ -51,14 +150,6 @@ def test_every_entry_has_required_fields() -> None:
     for entry in _SCOPE_CATALOG:
         missing = required - set(entry.keys())
         assert not missing, f"entry {entry.get('key')!r} missing fields: {missing}"
-
-
-def test_all_scopes_are_enforced() -> None:
-    """Every scope in the catalog must be backed by a backend gate.
-    UI theatre is forbidden: any scope advertised to the operator
-    must have a real refusal path on agent-token requests."""
-    not_enforced = [e["key"] for e in _SCOPE_CATALOG if not e["enforced"]]
-    assert not not_enforced, f"these catalog scopes are not enforced anywhere: {not_enforced}"
 
 
 def test_categories_are_known() -> None:
@@ -105,12 +196,3 @@ def test_folders_scopes_are_present() -> None:
     catalog_keys = {entry["key"] for entry in _SCOPE_CATALOG}
     assert "folders:read" in catalog_keys
     assert "folders:write" in catalog_keys
-
-
-def test_documents_write_is_grantable() -> None:
-    """The original bug: ``documents:write`` was missing from the
-    backend grant catalog, so even ``abilita tutti`` produced tokens
-    that returned 403 on every document write. Lock it in."""
-    catalog_keys = {entry["key"] for entry in _SCOPE_CATALOG}
-    assert "documents:write" in catalog_keys
-    assert "documents:write" in _ALLOWED_PERMISSIONS

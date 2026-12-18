@@ -327,7 +327,7 @@ async def agent_token(db_session: AsyncSession, make_user):
     ) -> tuple[str, AgentToken, AgentAssistant, User]:
         if owner is None:
             owner = await make_user()
-        scopes = scopes or ["patient:read"]
+        scopes = scopes or ["patients:read"]
         assistant = AgentAssistant(
             id=uuid.uuid4(),
             owner_subject_id=owner.subject_id,

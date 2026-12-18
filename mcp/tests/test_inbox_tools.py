@@ -13,8 +13,9 @@ from __future__ import annotations
 import json
 
 import httpx
+from bvphoenix.auth.agent_scopes import SCOPE_BY_ID
 
-from bvmcp.scopes import SCOPE_BY_ID, TOOL_SCOPE
+from bvmcp.scopes import TOOL_SCOPE
 from bvmcp.server import ALL_TOOLS, call_tool
 from bvmcp.tools import inbox as inbox_tools
 

@@ -149,7 +149,7 @@ async def _patient_for_read(
     ).scalar_one_or_none()
     if patient is None:
         raise HTTPException(status_code=404, detail="patient not found")
-    enforce_agent_patient_scope(request, patient.id, scope="patient:images")
+    enforce_agent_patient_scope(request, patient.id, scope="imaging:read")
     if not await can_patient(db, user=user, action=READ_METADATA, patient=patient):
         raise HTTPException(status_code=404, detail="patient not found")
     return patient

@@ -234,68 +234,17 @@ async def validate_token(token: str) -> Principal:
     return principal
 
 
-_SCOPE_ALIASES: dict[str, frozenset[str]] = {
-    # Two scope catalogs evolved independently: the *backend*
-    # ``ai_assistants`` UI hands out singular legacy names ("patient:read",
-    # "consultation:read", "patient:images") while the MCP catalog
-    # (mcp/src/bvmcp/scopes.py) and the new tool routing expect the
-    # plural / domain-aligned names ("patients:read", "events:read",
-    # "imaging:read"). Bridging them here keeps already-issued tokens
-    # working without a forced re-grant; the canonical fix is to align
-    # both catalogs and migrate the token rows in a follow-up.
-    # ``documents:download`` (binary access, sensitive) is a strict
-    # superset of ``documents:read`` (metadata + OCR text), so anyone
-    # cleared to fetch the bytes is implicitly cleared to read the text.
-    "patient:read": frozenset({"patients:read"}),
-    "patient:write": frozenset({"patients:write"}),
-    "patient:images": frozenset({"imaging:read"}),
-    "consultation:read": frozenset({"events:read", "reports:read"}),
-    "consultation:write": frozenset({"events:write", "reports:write"}),
-    "documents:download": frozenset({"documents:read"}),
-}
-
-
-def expand_scopes(scopes: frozenset[str]) -> frozenset[str]:
-    """Resolve legacy / singular scope names into their MCP-canonical
-    equivalents and add hierarchical implications so callers can
-    compare against a stable surface. Public so the HTTP dispatcher
-    in ``server_http`` can reuse the same logic without reimporting
-    the alias map."""
-    expanded = set(scopes)
-    for s in scopes:
-        if s in _SCOPE_ALIASES:
-            expanded.update(_SCOPE_ALIASES[s])
-    return frozenset(expanded)
-
-
 def has_scope(principal: Principal, scope: str) -> bool:
-    """Return True if ``principal`` carries ``scope`` directly or via
-    an alias / hierarchy expansion. Use this anywhere the dispatch
-    layer would otherwise do a raw ``scope in principal.scope`` check
-    — the raw form misses tokens granted under the legacy singular
-    catalog."""
-    if scope in principal.scope:
-        return True
-    return scope in expand_scopes(principal.scope)
-
-
-def require_scope(principal: Principal, scope: str) -> None:
-    """Raise AuthError(403) when ``principal`` does not carry
-    ``scope``. Tools that mutate state call this before performing
-    their backend call. Honours legacy singular scope names + the
-    download-implies-read hierarchy via ``_SCOPE_ALIASES``."""
-    if has_scope(principal, scope):
-        return
-    raise AuthError(403, f"missing required scope: {scope}")
+    """True when the assistant was granted ``scope``. The catalogue is
+    flat (``bvphoenix.auth.agent_scopes``): no scope implies another."""
+    return scope in principal.scope
 
 
 __all__ = [
     "AuthError",
     "AuthSettings",
     "Principal",
-    "expand_scopes",
     "get_auth_settings",
     "has_scope",
-    "require_scope",
     "validate_token",
 ]

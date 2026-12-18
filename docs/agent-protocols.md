@@ -76,7 +76,7 @@ mcp/
 │   ├── auth.py                  # bearer-hash gate + TTL cache
 │   ├── oauth_shim.py            # MCP-spec OAuth metadata for HTTP clients
 │   ├── _tool_registry.py        # dispatch table, populated from tools/*
-│   ├── scopes.py                # OAuth-style scope catalogue
+│   ├── scopes.py                # tool -> scope it needs (catalogue: bvphoenix.auth.agent_scopes)
 │   ├── feature_flags.py
 │   ├── config.py                # BVP_MCP_BACKEND_BASE_URL, BVP_MCP_USER_TOKEN, ...
 │   └── tools/                   # one module per family (see catalogue below)
@@ -128,8 +128,8 @@ to a different patient resolves to `404`: the composite FK on
 `care_phase` plus per-request scoped queries make cross-patient
 operations unrepresentable end-to-end (DB → service → tool).
 
-**Scopes.** Three new scopes are added to the existing scope catalog
-(`mcp/src/bvmcp/scopes.py`), grantable independently through the
+**Scopes.** Three new scopes are added to the agent scope catalogue
+(`backend/src/bvphoenix/auth/agent_scopes.py`), grantable independently through the
 `/settings/ai-assistants` UI:
 
 - `phases:read`: read phases, material, revisions, rendered timeline.
@@ -431,10 +431,11 @@ Mounted under `/api/ai-assistants` (see
 
 ### Permissions
 
-The whitelist is narrow on purpose:
-`patient:read`, `patient:images`, `consultation:read`,
-`consultation:write`. Unknown verbs are 400'd before any DB write so
-a typo in the caller doesn't silently mint a token nobody understands.
+Permissions are ids of the flat catalogue in
+`backend/src/bvphoenix/auth/agent_scopes.py` (`<resource>:<verb>`, no
+scope implies another). Only grantable ids are accepted: an unknown or
+human-only one is 400'd before any DB write, so a typo in the caller
+does not silently mint a credential nobody understands.
 At runtime the backend resolves `(token → assistant → patient set)`
 once per request and gates every patient-scoped chokepoint via
 `enforce_agent_patient_scope` (set membership, O(1)).

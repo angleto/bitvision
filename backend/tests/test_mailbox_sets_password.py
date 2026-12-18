@@ -302,7 +302,7 @@ async def test_no_credential_of_the_earlier_holder_survives_the_proof(
         id=uuid.uuid4(),
         owner_subject_id=squat.subject_id,
         label="Claude",
-        permissions=["patient:read"],
+        permissions=["patients:read"],
         identifiable_data_acknowledged_at=datetime.now(UTC),
         client_id="cid-" + uuid.uuid4().hex[:12],
         client_secret_hash=hashlib.sha256(secret.encode()).hexdigest(),
@@ -314,7 +314,7 @@ async def test_no_credential_of_the_earlier_holder_survives_the_proof(
     jwt_raw, token_hash = issue_agent_token(
         agent_token_id=token_id,
         owner_subject_id=squat.subject_id,
-        scope=["patient:read"],
+        scope=["patients:read"],
         ttl_seconds=3600,
     )
     db_session.add(

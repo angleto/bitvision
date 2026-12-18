@@ -227,12 +227,12 @@ Write:
 
 ### 7.2 Scopes
 
-Add to `mcp/src/bvmcp/scopes.py`:
+Add to the catalogue in `backend/src/bvphoenix/auth/agent_scopes.py`:
 - `phases:read` — list/get phases + material.
 - `phases:propose` — invoke classifier, dry run only.
 - `phases:write` — apply / create / update / assign / unassign / reorder / restore.
 
-Update tool→scope mapping table in the same file.
+Map each tool to its scope in `mcp/src/bvmcp/scopes.py`.
 
 ## 8. Frontend
 
@@ -348,7 +348,7 @@ Each item is checked off as it lands. No item is dropped or deferred.
 ### 10.8 MCP layer
 - [x] `mcp/src/bvmcp/tools/care_phases.py` 13 tools (read + write + 2 SVG variants)
 - [x] Register in `mcp/src/bvmcp/server.py` `_TOOL_MODULES`
-- [x] Add scopes `phases:read|propose|write` in `mcp/src/bvmcp/scopes.py`
+- [x] Add scopes `phases:read|propose|write` to the agent scope catalogue (`backend/src/bvphoenix/auth/agent_scopes.py`)
 - [x] Tool→scope mapping updated; cross-patient guard tested (`test_no_tool_takes_two_patient_ids`); 17/17 tests passing
 
 ### 10.9 Frontend types & client

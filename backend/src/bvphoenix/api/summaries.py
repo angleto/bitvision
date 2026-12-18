@@ -151,7 +151,7 @@ async def _check_generate_permission(
         if row is None:
             raise HTTPException(status_code=404, detail="series not found")
         _series, study = row
-        enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+        enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
         if not await can(db, user=user, action=RUN_LLM, study=study):
             raise HTTPException(status_code=403, detail="run:llm not permitted")
         return
@@ -161,7 +161,7 @@ async def _check_generate_permission(
         ).scalar_one_or_none()
         if study is None:
             raise HTTPException(status_code=404, detail="study not found")
-        enforce_agent_patient_scope(request, study.patient_id, scope="patient:images")
+        enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
         if not await can(db, user=user, action=RUN_LLM, study=study):
             raise HTTPException(status_code=403, detail="run:llm not permitted")
         return
@@ -171,7 +171,7 @@ async def _check_generate_permission(
         ).scalar_one_or_none()
         if patient is None:
             raise HTTPException(status_code=404, detail="patient not found")
-        enforce_agent_patient_scope(request, patient.id, scope="patient:read")
+        enforce_agent_patient_scope(request, patient.id, scope="patients:read")
         if not await can_patient(db, user=user, action=WRITE_REPORT, patient=patient):
             raise HTTPException(status_code=403, detail="cannot summarise this patient")
         return
@@ -197,7 +197,7 @@ async def _check_read_permission(
         if row is None:
             raise HTTPException(status_code=404, detail="series not found")
         _series, study = row
-        enforce_agent_patient_scope(request, study.patient_id, scope="patient:read")
+        enforce_agent_patient_scope(request, study.patient_id, scope="patients:read")
         if not await can(db, user=user, action=READ_METADATA, study=study):
             raise HTTPException(status_code=404, detail="series not found")
         return
@@ -207,7 +207,7 @@ async def _check_read_permission(
         ).scalar_one_or_none()
         if study is None:
             raise HTTPException(status_code=404, detail="study not found")
-        enforce_agent_patient_scope(request, study.patient_id, scope="patient:read")
+        enforce_agent_patient_scope(request, study.patient_id, scope="patients:read")
         if not await can(db, user=user, action=READ_METADATA, study=study):
             raise HTTPException(status_code=404, detail="study not found")
         return
@@ -217,7 +217,7 @@ async def _check_read_permission(
         ).scalar_one_or_none()
         if patient is None:
             raise HTTPException(status_code=404, detail="patient not found")
-        enforce_agent_patient_scope(request, patient.id, scope="patient:read")
+        enforce_agent_patient_scope(request, patient.id, scope="patients:read")
         if not await can_patient(db, user=user, action=READ_METADATA, patient=patient):
             raise HTTPException(status_code=404, detail="patient not found")
         return

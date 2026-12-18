@@ -16,16 +16,18 @@ import {
   aiAssistantsApi,
 } from "@/lib/api";
 
-// Default-on set for the create form. Legacy read + draft-write
-// scopes are sensible defaults; granular write scopes (tags, study/
-// series metadata) are off by default and the user opts in. ``danger``
-// scopes are NEVER on by default and require a confirmation modal
-// when toggled.
+// Default-on set for the create form: reading the patient, the
+// imaging, the events and the reports, and drafting events and
+// reports. Granular write scopes (tags, study/series metadata) are off
+// by default and the user opts in. ``danger`` scopes are NEVER on by
+// default and require a confirmation modal when toggled.
 const DEFAULT_ON_SCOPES = new Set<string>([
-  "patient:read",
-  "patient:images",
-  "consultation:read",
-  "consultation:write",
+  "patients:read",
+  "imaging:read",
+  "events:read",
+  "reports:read",
+  "events:write",
+  "reports:write",
 ]);
 
 const CATEGORY_ORDER: Array<ScopeCatalogEntry["category"]> = ["read", "write", "danger"];
@@ -298,7 +300,7 @@ function CreateAssistantForm({
       })
       .catch(() => {
         if (cancelled) return;
-        // Fallback: at least the four legacy scopes so the form is
+        // Fallback: at least the default scopes so the form is
         // usable even with the catalog endpoint down.
         const fallback: ScopeCatalogEntry[] = [...DEFAULT_ON_SCOPES].map((k) => ({
           key: k,

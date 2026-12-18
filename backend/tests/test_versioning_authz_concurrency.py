@@ -562,14 +562,14 @@ class TestAgentTokenBoundaries:
         raw, token_hash = issue_agent_token(
             agent_token_id=token_id,
             owner_subject_id=owner.subject_id,
-            scope=["patient:read"],
+            scope=["patients:read"],
             ttl_seconds=3600,
         )
         assistant = AgentAssistant(
             id=uuid.uuid4(),
             owner_subject_id=owner.subject_id,
             label="boundary-test",
-            permissions=["patient:read"],
+            permissions=["patients:read"],
             identifiable_data_acknowledged_at=datetime.now(UTC),
             client_id=f"test-{uuid.uuid4().hex[:12]}",
         )
