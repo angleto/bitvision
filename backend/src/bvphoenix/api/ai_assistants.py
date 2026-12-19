@@ -50,7 +50,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bvphoenix.auth import require_user
+from bvphoenix.auth import require_person
 from bvphoenix.auth.agent_scopes import SCOPE_CATALOG, ScopeDef, is_grantable
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import (
@@ -389,7 +389,7 @@ async def get_scope_catalog() -> list[ScopeCatalogEntry]:
 async def create_assistant(
     request: Request,
     body: AssistantCreateIn,
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[User, Depends(require_person)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AssistantCreatedOut:
     """Create an assistant + mint its first machine-to-machine secret.
@@ -433,7 +433,7 @@ async def create_assistant(
 
 @router.get("", response_model=list[AssistantOut])
 async def list_assistants(
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[User, Depends(require_person)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[AssistantOut]:
     rows = (
@@ -453,7 +453,7 @@ async def list_assistants(
 @router.get("/{assistant_id}", response_model=AssistantOut)
 async def get_assistant(
     assistant_id: uuid.UUID,
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[User, Depends(require_person)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AssistantOut:
     row = await _owned_assistant(db, assistant_id, user)
@@ -464,7 +464,7 @@ async def get_assistant(
 async def update_assistant(
     assistant_id: uuid.UUID,
     body: AssistantUpdateIn,
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[User, Depends(require_person)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AssistantOut:
     row = await _owned_assistant(db, assistant_id, user)
@@ -492,7 +492,7 @@ async def confirm_identifiable_data(
     request: Request,
     assistant_id: uuid.UUID,
     body: ConfirmIdentifiableDataIn,
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[User, Depends(require_person)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AssistantOut:
     """The owner confirms that this assistant receives identifying data.
@@ -526,7 +526,7 @@ async def confirm_identifiable_data(
 @router.delete("/{assistant_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_assistant(
     assistant_id: uuid.UUID,
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[User, Depends(require_person)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
     row = await _owned_assistant(db, assistant_id, user)
@@ -540,7 +540,7 @@ async def delete_assistant(
 )
 async def rotate_secret(
     assistant_id: uuid.UUID,
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[User, Depends(require_person)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AssistantCreatedOut:
     """Mint a fresh ``client_secret`` and invalidate the old one.
@@ -573,7 +573,7 @@ async def rotate_secret(
 )
 async def revoke_assistant(
     assistant_id: uuid.UUID,
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[User, Depends(require_person)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
     """Mark the assistant's secret as compromised.
@@ -610,7 +610,7 @@ async def revoke_assistant(
 @router.get("/{assistant_id}/patients", response_model=list[SharedPatientOut])
 async def list_shared_patients(
     assistant_id: uuid.UUID,
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[User, Depends(require_person)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[SharedPatientOut]:
     await _owned_assistant(db, assistant_id, user)
@@ -636,7 +636,7 @@ async def list_shared_patients(
 async def share_patient(
     assistant_id: uuid.UUID,
     body: PatientShareIn,
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[User, Depends(require_person)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> SharedPatientOut:
     assistant = await _owned_assistant(db, assistant_id, user)
@@ -682,7 +682,7 @@ async def share_patient(
 async def unshare_patient(
     assistant_id: uuid.UUID,
     patient_id: uuid.UUID,
-    user: Annotated[User, Depends(require_user)],
+    user: Annotated[User, Depends(require_person)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
     await _owned_assistant(db, assistant_id, user)

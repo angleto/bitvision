@@ -7,6 +7,7 @@
   ``request.state.agent_token`` is populated with the concrete row so
   downstream scope checks can run.
 - ``require_user`` — 401 if not authenticated (user *or* agent).
+- ``require_person`` — ``require_user``, refusing assistants and share-link guests.
 - ``require_admin`` — 403 if not an admin. Agent tokens never satisfy
   this; admin actions are strictly human-gated.
 - ``require_agent_scope(scope)`` — 403 unless the caller is an agent
@@ -673,6 +674,32 @@ async def require_user(
                 "error": "account_blocked",
                 "reason": getattr(user, "blocked_reason", None),
             },
+        )
+    return user
+
+
+async def require_person(request: Request, user: Annotated[User, Depends(require_user)]) -> User:
+    """A person signed in to an account of their own.
+
+    ``require_user`` answers an assistant's credential with the
+    assistant's owner, and a share link with a synthetic guest. What an
+    assistant may do is decided by neither: an assistant could widen its
+    own permissions, and a guest has no account to own one.
+    """
+    # Local, as at the other refusals here: ``middleware`` imports ``auth``.
+    from bvphoenix.middleware.problem_details import problem
+
+    if getattr(request.state, "is_agent", False):
+        raise problem(
+            status.HTTP_403_FORBIDDEN,
+            "person_required",
+            "an assistant's connection and settings are decided by a person",
+        )
+    if getattr(request.state, "share_grant", None) is not None:
+        raise problem(
+            status.HTTP_403_FORBIDDEN,
+            "account_required",
+            "a shared link cannot own an assistant; sign in to an account",
         )
     return user
 

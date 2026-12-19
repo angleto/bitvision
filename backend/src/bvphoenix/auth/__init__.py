@@ -16,6 +16,7 @@ from bvphoenix.auth.deps import (
     require_admin,
     require_admin_or_scoped_agent,
     require_agent_scope,
+    require_person,
     require_scope_if_agent,
     require_user,
 )
@@ -34,6 +35,7 @@ __all__ = [
     "require_admin",
     "require_admin_or_scoped_agent",
     "require_agent_scope",
+    "require_person",
     "require_scope_if_agent",
     "require_user",
     "verify_password",

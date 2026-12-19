@@ -14,8 +14,8 @@ Unauthenticated routes, and what protects each one instead:
   without the PKCE verifier only the client that asked for it holds.
 
 The consent routes (``/oauth/requests/...``) need a person's session:
-an assistant's bearer is refused there, whatever it holds, because an
-assistant must not approve assistants. The session cookie is
+an assistant's bearer and a share-link guest are refused there
+(``auth.require_person``). The session cookie is
 ``SameSite=Lax``, so a page on another site cannot submit an approval
 with it.
 """
@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
-from bvphoenix.auth import require_user
+from bvphoenix.auth import require_person
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import User
 from bvphoenix.db.session import get_db
@@ -72,16 +72,6 @@ async def _form_or_json(request: Request) -> dict[str, str]:
         return {str(k): str(v) for k, v in body.items() if isinstance(v, str)}
     form = await request.form()
     return {k: v for k, v in form.items() if isinstance(v, str)}
-
-
-async def require_person(request: Request, user: Annotated[User, Depends(require_user)]) -> User:
-    if getattr(request.state, "is_agent", False):
-        raise problem(
-            status.HTTP_403_FORBIDDEN,
-            "person_required",
-            "connecting an assistant is decided by a person, not by an assistant",
-        )
-    return user
 
 
 # ---------- registration ----------
@@ -306,4 +296,4 @@ async def deny_request(
     return ConsentDecisionOut(redirect_to=target)
 
 
-__all__ = ["require_person", "router"]
+__all__ = ["router"]
