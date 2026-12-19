@@ -70,7 +70,7 @@ async def list_patient_contacts(
 ) -> list[PatientContact]:
     """Return every contact attached to a patient.
 
-    Read-only, ``patient:read`` scope (or human visibility on the
+    Read-only, ``patients:read`` scope (or human visibility on the
     fascicolo) is enough. Primary contact appears first.
     """
     patient = await _get_patient_or_404(db, patient_id, user, request)

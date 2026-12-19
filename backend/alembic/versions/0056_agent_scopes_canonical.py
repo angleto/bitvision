@@ -18,9 +18,12 @@ in catalogue names, so the alias maps can go:
   anywhere names them, so they granted nothing.
 
 Each rewrite gives the assistant exactly what the alias maps resolved
-its permissions to, no more and no less. It is safe to run before the
-code that stops reading legacy names is rolled out: that older code
-accepts catalogue names too.
+its permissions to, no more and no less. Until the code that stops
+reading legacy names is rolled out, the older code accepts catalogue
+names too, with one exception: its proposal reads ask for
+``consultation:read`` by that name, so a rewritten assistant gets 403
+there until the rollout ends. It loses a read for minutes and gains
+nothing.
 
 The downgrade does nothing. Which names were legacy is not recoverable,
 and the older code reads catalogue names, so nothing needs restoring.

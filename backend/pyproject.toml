@@ -7,15 +7,6 @@ requires-python = ">=3.12"
 license = { text = "AGPL-3.0-or-later" }
 authors = [{ name = "bitvision phoenix contributors" }]
 dependencies = [
-    # The MCP scope catalog (mcp/src/bvmcp/scopes.py) is the single
-    # source of truth for granular agent permissions. Importing it
-    # here keeps the /settings/ai-assistants UI grant catalog in lockstep
-    # with the runtime gate; before this dependency the two catalogs
-    # drifted (UI exposed 10 legacy keys, MCP enforced 24 canonical
-    # ones), so "abilita tutti" produced tokens missing documents:write
-    # and friends. The import is data-only (frozen dataclasses) — no
-    # runtime side effects, no transport / starlette / mcp deps loaded.
-    "bvmcp",
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
     "pydantic[email]>=2.9.0",

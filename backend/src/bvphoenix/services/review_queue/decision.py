@@ -5,8 +5,7 @@ The two consumers sit at opposite ends of the gate:
 * patient inbox → ``agent_capable``: the patient's own assistant may
   triage their inbox (with full provenance, ``author_kind='agent'``);
 * public contribution → ``human_only`` + mandatory reason: publishing
-  to the OpenData library is a human-accountable act, same rule as
-  ``consultations:finalize``.
+  to the OpenData library is a human-accountable act.
 
 ``system`` actors can never decide: the auto-check sweep flags, it does
 not judge. The optional ``can_decide`` hook is where the consumer plugs

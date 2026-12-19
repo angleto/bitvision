@@ -51,7 +51,7 @@ router = APIRouter(prefix="/embeddings", tags=["embeddings-admin"])
 
 # Operator-grantable (sensitive) scope that lets an agent token drive this
 # surface; the owner must be a platform admin either way. Mirrors the
-# catalog entry in ``mcp/src/bvmcp/scopes.py``.
+# catalog entry in ``auth/agent_scopes.py``.
 ADMIN_EMBEDDINGS_SCOPE = "admin:embeddings"
 
 _gate = require_admin_or_scoped_agent(ADMIN_EMBEDDINGS_SCOPE)

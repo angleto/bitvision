@@ -10,14 +10,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Install uv
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
-# Workspace setup. The backend pyproject pulls bvmcp from the
-# workspace (single source of truth for the MCP scope catalog
-# consumed by /api/ai-assistants), so the build context needs the
-# workspace root + both members. Without mcp/ uv sync fails with
-# "Failed to parse entry: bvmcp".
+# Workspace setup: the root manifest and lock, and the backend member.
 COPY pyproject.toml uv.lock /app/
 COPY backend /app/backend
-COPY mcp /app/mcp
 
 WORKDIR /app/backend
 # ``--extra ai`` pulls torch + sentence-transformers so chunk_search can
@@ -149,8 +144,7 @@ RUN groupadd --system --gid 1000 bvp && \
     useradd --system --uid 1000 --gid bvp --home-dir /app --shell /usr/sbin/nologin bvp
 
 WORKDIR /app/backend
-# Bring the whole workspace (venv + backend + mcp source) so the
-# entrypoint can resolve both bvphoenix and bvmcp imports.
+# The virtualenv and the backend source it installs editable.
 COPY --from=builder --chown=bvp:bvp /app /app
 
 # Drop root before runtime.

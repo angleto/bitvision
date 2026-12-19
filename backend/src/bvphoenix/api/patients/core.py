@@ -294,7 +294,7 @@ async def update_patient(
 
     Mutating contract (mirrors document update):
 
-    * Agent tokens require the ``patient:write`` scope. Human users go
+    * Assistants require the ``patients:write`` scope. Human users go
       through the standard ownership / grant check.
     * ``If-Match`` (optional): when present, must equal the current
       ``etag`` of the patient's main branch; otherwise 412.

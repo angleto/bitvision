@@ -61,9 +61,7 @@ class AgentAssistant(Base):
     model_id: Mapped[str | None] = mapped_column(String(128))
     notes: Mapped[str | None] = mapped_column(Text)
     # Capabilities the assistant can exercise on every patient it has
-    # been granted. Same vocabulary as before — patient:read, patient:images,
-    # consultation:read, consultation:write — but applied per-assistant
-    # rather than per-token-per-patient.
+    # been granted: ids of the catalogue in ``auth/agent_scopes.py``.
     permissions: Mapped[list[str]] = mapped_column(
         JSONB,
         nullable=False,

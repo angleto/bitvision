@@ -2,10 +2,10 @@
 
 Companion to :mod:`bvmcp.tools.patients`, which is read-only. The
 backend gates the ``PATCH /api/patients/{id}`` endpoint behind the
-``patient:write`` scope (see ``backend/src/bvphoenix/api/ai_assistants.py``
-scope catalog), so an assistant can only modify the patients it has
-been explicitly granted access to *and* whose owner ticked the
-``patient:write`` checkbox at token-mint time.
+``patients:write`` scope (see ``backend/src/bvphoenix/auth/agent_scopes.py``),
+so an assistant can only modify the patients it has been granted, and
+only if its owner ticked ``patients:write`` in the settings or on the
+consent page.
 
 Mutating contract is the one shared with document / consultation
 writes:
@@ -67,7 +67,7 @@ TOOLS: list[Tool] = [
             "prior get_patient response) to require optimistic-concurrency "
             "matching: a stale etag returns 412. Pass ``idempotency_key`` to "
             "make the call replay-safe for 24h. Scope: most fields require "
-            "``patient:write`` (canonical: ``patients:write``). Identifier "
+            "``patients:write``. Identifier "
             "fields ``tax_id`` and ``external_id`` write into the cross-cutting "
             "external_identifiers store and additionally require the granular "
             "``patients:identify`` scope; without it the call returns 403 "
@@ -237,7 +237,7 @@ TOOLS: list[Tool] = [
             "``id`` to the new entry. Pass ``dry_run=true`` to "
             "preview, ``etag`` for optimistic concurrency, "
             "``idempotency_key`` for replay safety. Requires the "
-            "``patient:write`` scope."
+            "``patients:write`` scope."
         ),
         inputSchema={
             "type": "object",
@@ -261,7 +261,7 @@ TOOLS: list[Tool] = [
             "Remove a single contact (identified by ``contact_id``) "
             "from a patient's contacts list. The contact id is "
             "returned by ``get_patient`` on each contact entry. "
-            "Requires the ``patient:write`` scope. Answers 404 "
+            "Requires the ``patients:write`` scope. Answers 404 "
             "``not_found`` for an id that is not on this patient. "
             "NOTE: a contact holding a LIVE delegation is refused "
             "with 409 ``delegation_active`` — the human operator must "
@@ -269,8 +269,7 @@ TOOLS: list[Tool] = [
             "/api/patients/{id}/contacts/{cid}/delegate``, or delete "
             "both at once from the fascicolo UI. Neither is reachable "
             "from MCP on purpose: revoking somebody's access to a "
-            "health record is a human decision, like "
-            "``consultations:finalize``. A delegation that was already "
+            "health record is a human decision. A delegation that was already "
             "revoked no longer blocks the removal — stale pointers are "
             "cleared by the datastore since alembic 0048."
         ),

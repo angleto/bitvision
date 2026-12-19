@@ -40681,7 +40681,7 @@
         "summary": "Get Patient"
       },
       "patch": {
-        "description": "Edit a patient's anagrafica (demographics).\n\nMutating contract (mirrors document update):\n\n* Agent tokens require the ``patient:write`` scope. Human users go\n  through the standard ownership / grant check.\n* ``If-Match`` (optional): when present, must equal the current\n  ``etag`` of the patient's main branch; otherwise 412.\n* ``Idempotency-Key`` (optional): replays the captured response for\n  24h. Same key + different body returns 422.\n* ``?dry_run=true``: returns the diff without committing or\n  auditing.",
+        "description": "Edit a patient's anagrafica (demographics).\n\nMutating contract (mirrors document update):\n\n* Assistants require the ``patients:write`` scope. Human users go\n  through the standard ownership / grant check.\n* ``If-Match`` (optional): when present, must equal the current\n  ``etag`` of the patient's main branch; otherwise 412.\n* ``Idempotency-Key`` (optional): replays the captured response for\n  24h. Same key + different body returns 422.\n* ``?dry_run=true``: returns the diff without committing or\n  auditing.",
         "operationId": "update_patient_api_patients__patient_id__patch",
         "parameters": [
           {
@@ -42414,7 +42414,7 @@
     },
     "/api/patients/{patient_id}/contacts": {
       "get": {
-        "description": "Return every contact attached to a patient.\n\nRead-only, ``patient:read`` scope (or human visibility on the\nfascicolo) is enough. Primary contact appears first.",
+        "description": "Return every contact attached to a patient.\n\nRead-only, ``patients:read`` scope (or human visibility on the\nfascicolo) is enough. Primary contact appears first.",
         "operationId": "list_patient_contacts_api_patients__patient_id__contacts_get",
         "parameters": [
           {

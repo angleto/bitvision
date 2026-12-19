@@ -16,11 +16,6 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 # member resolves), then the workers tree.
 COPY pyproject.toml uv.lock /app/
 COPY backend /app/backend
-# Backend pulls bvmcp from the workspace (single source of truth for
-# the MCP scope catalog consumed by /api/ai-assistants). The mcp tree
-# must be present even when workers don't import bvmcp directly,
-# otherwise uv sync fails to resolve the workspace member.
-COPY mcp /app/mcp
 
 WORKDIR /app/workers
 COPY workers/pyproject.toml workers/README.md ./
