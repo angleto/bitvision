@@ -6,11 +6,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react
 
 import { useModal } from "@/components/ModalHost";
 import { PatientPicker } from "@/components/ai-assistants/PatientPicker";
-import {
-  DEFAULT_ON_SCOPES,
-  ScopeSelector,
-  useScopeSelection,
-} from "@/components/ai-assistants/ScopeSelector";
+import { ScopeSelector, useScopeSelection } from "@/components/ai-assistants/ScopeSelector";
 import {
   type AiAssistant,
   type AiAssistantCreateInput,
@@ -21,6 +17,7 @@ import {
   type ScopeCatalogEntry,
   aiAssistantsApi,
 } from "@/lib/api";
+import { DEFAULT_ON_SCOPES } from "@/lib/assistantScopes";
 
 export default function AiAssistantsPage() {
   const t = useTranslations("aiShare");

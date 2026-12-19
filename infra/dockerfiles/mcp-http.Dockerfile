@@ -1,4 +1,4 @@
-# Production image for the remote MCP HTTP server (ADR 0019).
+# Production image for the remote MCP HTTP server (ADR 0024).
 #
 # Built and tagged via the same CI matrix as the other services (see
 # .github/workflows/ci.yml `docker-images` job). Reuses the bvmcp

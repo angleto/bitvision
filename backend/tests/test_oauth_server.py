@@ -11,14 +11,16 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import json
 import secrets
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from bvphoenix.auth.agent_scopes import GRANTABLE_SCOPES
 from bvphoenix.auth.tokens import issue_access_token
@@ -32,7 +34,7 @@ from bvphoenix.db.models import (
     User,
 )
 from bvphoenix.db.session import SessionFactory
-from bvphoenix.services import oauth_server
+from bvphoenix.services import agent_access, oauth_server, rate_limit
 from tests.conftest import client_as_bearer, public_client, skip_if_no_db
 
 REDIRECT = "https://claude.ai/api/mcp/auth_callback"
@@ -102,7 +104,7 @@ async def _approve(db_session, person: User, request_id: str, **overrides) -> di
     return parse_qs(urlsplit(r.json()["redirect_to"]).query)
 
 
-async def _redeem(db_session, client_id: str, code: str, verifier: str):
+async def _redeem(db_session, client_id: str, code: str, verifier: str, /, **overrides):
     async with public_client(db_session) as c:
         return await c.post(
             "/api/oauth/token",
@@ -113,8 +115,27 @@ async def _redeem(db_session, client_id: str, code: str, verifier: str):
                 "client_id": client_id,
                 "redirect_uri": REDIRECT,
                 "resource": get_settings().mcp_public_url,
+                **overrides,
             },
         )
+
+
+async def _code(db_session, oauth_clients, person: User) -> tuple[str, str, str, str]:
+    """An approved, unredeemed code: ``(client_id, request_id, code, verifier)``."""
+    client_id = (await _register(db_session, oauth_clients))["client_id"]
+    verifier, challenge = _pkce()
+    request_id = await _authorize(db_session, client_id, challenge)
+    code = (await _approve(db_session, person, request_id))["code"][0]
+    return client_id, request_id, code, verifier
+
+
+async def _expire(db_session, model, row_id: uuid.UUID) -> None:
+    await db_session.execute(
+        update(model)
+        .where(model.id == row_id)
+        .values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+    )
+    await db_session.commit()
 
 
 async def _connect(db_session, oauth_clients, person: User, **approve) -> tuple[str, str]:
@@ -160,6 +181,10 @@ async def test_metadata_lists_the_scopes_and_the_endpoints(db_session):
         "https:///cb",
         "https://example.com/cb#frag",
         "javascript:alert(1)",
+        # A browser goes to evil.example, ``urlsplit`` says claude.ai.
+        "https://evil.example\\@claude.ai/cb",
+        "https://example.com/c\x00b",
+        "https://example.com/c b",
         "",
     ],
 )
@@ -258,6 +283,9 @@ async def test_an_unregistered_redirect_is_answered_here(db_session, oauth_clien
     [
         ({"code_challenge_method": "plain"}, "invalid_request"),
         ({"code_challenge": ""}, "invalid_request"),
+        ({"code_challenge": "a"}, "invalid_request"),
+        # A 500 before the format was checked: longer than its column.
+        ({"code_challenge": "a" * 129}, "invalid_request"),
         ({"response_type": "token"}, "unsupported_response_type"),
         ({"resource": "https://elsewhere.example/mcp"}, "invalid_target"),
     ],
@@ -581,3 +609,177 @@ async def test_revoking_the_assistant_stops_its_token(db_session, oauth_clients,
         .all()
     )
     assert len(tokens) == 1
+
+
+# ---------- malformed input from anybody ----------
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_malformed_registrations_are_refused(db_session):
+    """Observed as 500s on 72a4bef: Postgres refuses NUL and surrogates."""
+    bodies = [
+        {"redirect_uris": [REDIRECT], "client_name": "a\x00b"},
+        {"redirect_uris": [REDIRECT], "client_name": "a\ud800b"},
+        {"redirect_uris": [REDIRECT + "\x00"]},
+    ]
+    async with public_client(db_session) as c:
+        answers = [
+            await c.post(
+                "/api/oauth/register",
+                content=json.dumps(body),
+                headers={"content-type": "application/json"},
+            )
+            for body in bodies
+        ]
+    assert [r.status_code for r in answers] == [400, 400, 400]
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_a_nul_in_an_authorize_request_is_refused(db_session, oauth_clients):
+    """Observed as 500s on 72a4bef."""
+    client_id = (await _register(db_session, oauth_clients))["client_id"]
+    params = {
+        "response_type": "code",
+        "client_id": client_id,
+        "redirect_uri": REDIRECT,
+        "code_challenge": _pkce()[1],
+        "code_challenge_method": "S256",
+    }
+    async with public_client(db_session) as c:
+        client = await c.get("/api/oauth/authorize", params={**params, "client_id": "a\x00"})
+        state = await c.get("/api/oauth/authorize", params={**params, "state": "a\x00"})
+    assert client.status_code == 400
+    assert state.status_code == 302
+    query = parse_qs(urlsplit(state.headers["location"]).query)
+    assert query["error"] == ["invalid_request"]
+    assert "state" not in query
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_a_redemption_with_unencodable_values_is_refused(
+    db_session, oauth_clients, make_user
+):
+    person = await make_user()
+    client_id, _, code, verifier = await _code(db_session, oauth_clients, person)
+    form = {"grant_type": "authorization_code", "code_verifier": verifier}
+    async with public_client(db_session) as c:
+        answers = [
+            await c.post(
+                "/api/oauth/token",
+                content=json.dumps({**form, **values}),
+                headers={"content-type": "application/json"},
+            )
+            for values in (
+                {"code": "\ud800", "client_id": client_id},
+                {"code": code, "client_id": "\u00e9"},
+            )
+        ]
+    assert [r.status_code for r in answers] == [400, 400]
+    assert {r.json()["error"] for r in answers} == {"invalid_grant"}
+
+
+# ---------- each binding and each expiry, alone ----------
+#
+# Every check below was removed on 72a4bef with the suite staying green.
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+@pytest.mark.parametrize(
+    ("override", "error"),
+    [
+        ({"client_id": "bvp_cli_somebody_else"}, "invalid_grant"),
+        ({"redirect_uri": "https://claude.ai/other"}, "invalid_grant"),
+        ({"resource": "https://elsewhere.example/mcp"}, "invalid_target"),
+    ],
+)
+async def test_a_code_is_bound_to_what_asked_for_it(
+    db_session, oauth_clients, make_user, override, error
+):
+    person = await make_user()
+    client_id, _, code, verifier = await _code(db_session, oauth_clients, person)
+    r = await _redeem(db_session, client_id, code, verifier, **override)
+    assert r.status_code == 400, r.text
+    assert r.json()["error"] == error
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_an_expired_code_is_refused(db_session, oauth_clients, make_user):
+    person = await make_user()
+    client_id, request_id, code, verifier = await _code(db_session, oauth_clients, person)
+    await _expire(db_session, OAuthAuthorization, uuid.UUID(request_id))
+    r = await _redeem(db_session, client_id, code, verifier)
+    assert r.status_code == 400, r.text
+    assert r.json()["error"] == "invalid_grant"
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_an_expired_request_cannot_be_seen_or_approved(db_session, oauth_clients, make_user):
+    person = await make_user()
+    client_id = (await _register(db_session, oauth_clients))["client_id"]
+    request_id = await _authorize(db_session, client_id, _pkce()[1])
+    await _expire(db_session, OAuthAuthorization, uuid.UUID(request_id))
+    async with client_as_bearer(db_session, _person_bearer(person)) as c:
+        shown = await c.get(f"/api/oauth/requests/{request_id}")
+        approved = await c.post(
+            f"/api/oauth/requests/{request_id}/approve",
+            json={
+                "label": "Claude",
+                "scopes": ["patients:read"],
+                "acknowledges_identifiable_data": True,
+            },
+        )
+    assert [shown.status_code, approved.status_code] == [404, 404]
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_an_expired_access_token_is_refused(db_session, oauth_clients, make_user):
+    person = await make_user()
+    _, token = await _connect(db_session, oauth_clients, person)
+    row = await agent_access.live_token(db_session, token)
+    assert row is not None
+    await _expire(db_session, AgentToken, row.id)
+    async with client_as_bearer(db_session, token) as agent:
+        r = await agent.get("/api/me/scopes")
+    assert r.status_code == 401
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_a_replay_after_the_code_expired_still_revokes(db_session, oauth_clients, make_user):
+    """Observed failing on 72a4bef: the next request pruned the expired
+    authorization, and with it the link from the code to its token."""
+    person = await make_user()
+    client_id, request_id, code, verifier = await _code(db_session, oauth_clients, person)
+    token = (await _redeem(db_session, client_id, code, verifier)).json()["access_token"]
+    await _expire(db_session, OAuthAuthorization, uuid.UUID(request_id))
+    await _authorize(db_session, client_id, _pkce()[1])  # prunes
+    replay = await _redeem(db_session, client_id, code, verifier)
+    assert replay.json()["error"] == "invalid_grant"
+    async with client_as_bearer(db_session, token) as agent:
+        r = await agent.get("/api/me/scopes")
+    assert r.status_code == 401
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_registration_is_rate_limited(db_session, monkeypatch):
+    """The suite runs with the limiter off; here it is on, over an empty
+    in-memory store."""
+    fresh = rate_limit.build_limiter("memory://")
+    for attr in ("_storage", "_limiter", "_storage_dead"):
+        monkeypatch.setattr(rate_limit.limiter, attr, getattr(fresh, attr))
+    monkeypatch.setattr(rate_limit.limiter, "enabled", True)
+    budget = int(rate_limit.OAUTH_REGISTER_LIMIT.split("/")[0])
+    async with public_client(db_session) as c:
+        # Refused bodies, so nothing is stored: the budget is spent first.
+        codes = [
+            (await c.post("/api/oauth/register", json={})).status_code for _ in range(budget + 1)
+        ]
+    assert codes == [400] * budget + [429]

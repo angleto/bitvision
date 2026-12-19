@@ -12,20 +12,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useModal } from "@/components/ModalHost";
 import { type ScopeCatalogEntry, aiAssistantsApi } from "@/lib/api";
 
-// Default-on set for a new assistant: reading the patient, the imaging,
-// the events and the reports, and drafting events and reports. Granular
-// write scopes (tags, study/series metadata) are off by default and the
-// person opts in. ``danger`` scopes are never on by default and need a
-// confirmation when switched on.
-export const DEFAULT_ON_SCOPES: ReadonlySet<string> = new Set([
-  "patients:read",
-  "imaging:read",
-  "events:read",
-  "reports:read",
-  "events:write",
-  "reports:write",
-]);
-
 const CATEGORY_ORDER: Array<ScopeCatalogEntry["category"]> = ["read", "write", "danger"];
 
 const CATEGORY_ACCENT: Record<ScopeCatalogEntry["category"], string> = {

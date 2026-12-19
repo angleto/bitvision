@@ -50,7 +50,11 @@ consent page where the logged-in person chooses what the host may do.
    person sees the host's name and where the browser will return,
    chooses the label, the permissions and the patients, confirms that
    the assistant receives identifying data, and approves or refuses.
-   An assistant's credential is refused on the consent routes.
+   A first connection starts from the default permissions, narrowed by
+   what the host asked for: hosts ask for every scope the server
+   advertises, so a request never switches anything on by itself.
+   An assistant's credential and a share-link guest are refused on the
+   consent routes and on every route that configures an assistant.
 3. **Approving configures an assistant.** The approval creates, or on a
    reconnection from the same host reconfigures, one `AgentAssistant`
    for that person, linked to the registered client
@@ -63,7 +67,8 @@ consent page where the logged-in person chooses what the host may do.
    change in the settings, a pause or a revocation applies on the next
    call. A new token revokes the assistant's earlier ones; a code
    redeemed twice revokes the token the first redemption issued (RFC
-   6749 s4.1.2). Redemption is one `UPDATE ... RETURNING`.
+   6749 s4.1.2), for as long as that token lives. Redemption is one
+   `UPDATE ... RETURNING`.
 5. **mcp-http is a resource server and nothing more.** It serves RFC
    9728 metadata naming the authorization server, answers 401 with
    `WWW-Authenticate: Bearer resource_metadata="..."`, and learns who is

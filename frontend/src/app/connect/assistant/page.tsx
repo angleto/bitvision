@@ -17,11 +17,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, Suspense, useEffect, useMemo, useState } from "react";
 
 import { PatientPicker } from "@/components/ai-assistants/PatientPicker";
-import {
-  DEFAULT_ON_SCOPES,
-  ScopeSelector,
-  useScopeSelection,
-} from "@/components/ai-assistants/ScopeSelector";
+import { ScopeSelector, useScopeSelection } from "@/components/ai-assistants/ScopeSelector";
 import {
   ApiError,
   type OAuthConsentRequest,
@@ -29,6 +25,7 @@ import {
   oauthConsentApi,
   patientsApi,
 } from "@/lib/api";
+import { initialConsentScopes } from "@/lib/assistantScopes";
 
 export default function ConnectAssistantPage() {
   return (
@@ -109,13 +106,10 @@ function ConsentForm({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  // A reconnection starts from what this person already granted; a
-  // first connection from what the host asked for, or the defaults.
-  const initial = useMemo(() => {
-    if (request.assistant) return new Set(request.assistant.permissions);
-    if (request.requested_scopes.length > 0) return new Set(request.requested_scopes);
-    return DEFAULT_ON_SCOPES;
-  }, [request]);
+  const initial = useMemo(
+    () => initialConsentScopes(request.assistant?.permissions ?? null, request.requested_scopes),
+    [request],
+  );
   const scopes = useScopeSelection(initial);
 
   useEffect(() => {

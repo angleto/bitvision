@@ -33,6 +33,7 @@ import base64
 import enum
 import hashlib
 import ipaddress
+import re
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -47,6 +48,7 @@ from bvphoenix.config import Settings
 from bvphoenix.db.models import (
     AgentAssistant,
     AgentAssistantPatient,
+    AgentToken,
     OAuthAuthorization,
     OAuthClient,
     Patient,
@@ -63,6 +65,14 @@ _MAX_URI_LENGTH = 2000
 _MAX_CLIENT_NAME = 255
 # Registrations nobody connected within this window are deleted.
 _UNUSED_CLIENT_RETENTION = timedelta(days=1)
+
+# The characters RFC 3986 allows in a URI, minus ``#`` (no fragment).
+# A backslash matters most: ``https://evil.example\\@claude.ai/`` has host
+# claude.ai for ``urlsplit`` and evil.example for a browser, so the
+# consent page would name the wrong site.
+_URI = re.compile(r"[A-Za-z0-9\-._~:/?\[\]@!$&'()*+,;=%]+")
+# RFC 7636 s4.2: an S256 challenge is the base64url of 32 bytes.
+_S256_CHALLENGE = re.compile(r"[A-Za-z0-9_-]{43}")
 
 
 class OAuthErrorCode(enum.StrEnum):
@@ -140,9 +150,9 @@ def _with_query(uri: str, params: dict[str, str | None]) -> str:
 def acceptable_redirect_uri(uri: str) -> bool:
     """HTTPS anywhere, or HTTP on a loopback address with any port
     (RFC 8252 s7.3). Parsed, never prefix-matched: ``http://localhost.evil``
-    and ``https://`` with no host are refused, and a fragment is refused
-    (RFC 6749 s3.1.2)."""
-    if len(uri) > _MAX_URI_LENGTH:
+    and ``https://`` with no host are refused, and so are a fragment
+    (RFC 6749 s3.1.2) and any character a URI cannot hold."""
+    if len(uri) > _MAX_URI_LENGTH or not _URI.fullmatch(uri):
         return False
     try:
         parts = urlsplit(uri)
@@ -232,6 +242,10 @@ async def register_client(db: AsyncSession, metadata: dict) -> RegisteredClient:
     if not isinstance(response_types, list) or "code" not in response_types:
         raise OAuthError(OAuthErrorCode.INVALID_CLIENT_METADATA, "response_types must include code")
     name = metadata.get("client_name")
+    if isinstance(name, str) and not name.isprintable():
+        # Shown to the person who decides: no control, bidirectional or
+        # surrogate character (Postgres refuses NUL and surrogates too).
+        raise OAuthError(OAuthErrorCode.INVALID_CLIENT_METADATA, "client_name must be printable")
     client_name = (name if isinstance(name, str) and name.strip() else "MCP client")[
         :_MAX_CLIENT_NAME
     ]
@@ -254,9 +268,19 @@ async def register_client(db: AsyncSession, metadata: dict) -> RegisteredClient:
 
 async def _prune(db: AsyncSession) -> None:
     """Delete expired authorizations, and registrations older than a day
-    that no assistant and no authorization refers to."""
+    that no assistant and no authorization refers to.
+
+    An authorization whose token is still live is kept past its expiry:
+    it is what links a replayed code to the token to revoke."""
     now = datetime.now(UTC)
-    await db.execute(delete(OAuthAuthorization).where(OAuthAuthorization.expires_at < now))
+    live_token = exists().where(
+        AgentToken.id == OAuthAuthorization.token_id,
+        AgentToken.revoked_at.is_(None),
+        AgentToken.expires_at > now,
+    )
+    await db.execute(
+        delete(OAuthAuthorization).where(OAuthAuthorization.expires_at < now, ~live_token)
+    )
     referenced = exists().where(AgentAssistant.oauth_client_id == OAuthClient.client_id)
     pending = exists().where(OAuthAuthorization.client_id == OAuthClient.client_id)
     await db.execute(
@@ -276,7 +300,9 @@ async def open_authorization(
     page. Raises :class:`OAuthError`; its ``redirect_uri`` is set only
     when the client and the URI have been verified."""
     client_id = params.get("client_id", "")
-    client = await db.get(OAuthClient, client_id) if client_id else None
+    # A NUL cannot be in a stored id, and Postgres raises on one.
+    known = client_id and "\x00" not in client_id
+    client = await db.get(OAuthClient, client_id) if known else None
     if client is None:
         raise OAuthError(OAuthErrorCode.INVALID_REQUEST, "unknown client_id")
 
@@ -289,6 +315,11 @@ async def open_authorization(
         )
 
     state = params.get("state")
+    if state is not None and "\x00" in state:
+        # Refused without echoing it: it cannot be stored.
+        raise OAuthError(
+            OAuthErrorCode.INVALID_REQUEST, "state holds a NUL", redirect_uri=redirect_uri
+        )
 
     def refuse(code: OAuthErrorCode, description: str) -> OAuthError:
         return OAuthError(code, description, redirect_uri=redirect_uri, state=state)
@@ -296,9 +327,10 @@ async def open_authorization(
     if params.get("response_type") != "code":
         raise refuse(OAuthErrorCode.UNSUPPORTED_RESPONSE_TYPE, "response_type must be code")
     challenge = params.get("code_challenge", "")
-    if not challenge or params.get("code_challenge_method") != "S256":
+    if params.get("code_challenge_method") != "S256" or not _S256_CHALLENGE.fullmatch(challenge):
         raise refuse(
-            OAuthErrorCode.INVALID_REQUEST, "PKCE is required: code_challenge with method S256"
+            OAuthErrorCode.INVALID_REQUEST,
+            "PKCE is required: code_challenge with method S256, 43 base64url characters",
         )
     resource = params.get("resource") or settings.mcp_public_url
     if resource.rstrip("/") != settings.mcp_public_url.rstrip("/"):
@@ -524,6 +556,8 @@ async def redeem_code(db: AsyncSession, settings: Settings, form: dict[str, str]
         raise OAuthError(
             OAuthErrorCode.INVALID_REQUEST, "code, code_verifier and client_id are required"
         )
+    if not code.isascii():
+        raise OAuthError(OAuthErrorCode.INVALID_GRANT, "code unknown, expired or already used")
 
     now = datetime.now(UTC)
     code_hash = agent_access.hash_token(code)
@@ -553,10 +587,11 @@ async def redeem_code(db: AsyncSession, settings: Settings, form: dict[str, str]
             await agent_access.revoke_token(db, spent.token_id)
         raise OAuthError(OAuthErrorCode.INVALID_GRANT, "code unknown, expired or already used")
 
-    if not secrets.compare_digest(row.client_id, client_id):
+    # Neither value is secret, and ``compare_digest`` raises on non-ASCII.
+    if row.client_id != client_id:
         raise OAuthError(OAuthErrorCode.INVALID_GRANT, "code was issued to another client")
     redirect_uri = form.get("redirect_uri")
-    if redirect_uri is not None and not secrets.compare_digest(row.redirect_uri, redirect_uri):
+    if redirect_uri is not None and row.redirect_uri != redirect_uri:
         raise OAuthError(OAuthErrorCode.INVALID_GRANT, "redirect_uri does not match")
     try:
         verified = _pkce_matches(verifier, row.code_challenge)
