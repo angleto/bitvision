@@ -82,7 +82,11 @@ from bvphoenix.services.invitations import (
     reconcile_invitations_for_user,
     transfer_link_to_account,
 )
-from bvphoenix.services.permissions import SHARED_DOWNLOAD
+from bvphoenix.services.permissions import (
+    SHARED_DOWNLOAD,
+    grant_within_assistant_reach,
+    grants_within_assistant_reach,
+)
 from bvphoenix.services.rate_limit import (
     SHARE_CLAIM_LIMIT,
     SHARE_DOWNLOAD_LIMIT,
@@ -1058,6 +1062,8 @@ async def update_share_link(
     grant = (await db.execute(select(Grant).where(Grant.id == link.grant_id))).scalar_one()
     if not (user.is_admin or grant.grantor_subject_id == user.subject_id):
         raise HTTPException(status_code=403, detail="only the grantor can edit")
+    if not await grant_within_assistant_reach(db, user, grant):
+        raise HTTPException(status_code=404, detail="share link not found")
     if grant.revoked_at is not None:
         raise HTTPException(
             status_code=409,
@@ -1152,6 +1158,9 @@ async def list_my_share_links(
         .outerjoin(Job, Job.id == ShareLink.prepared_job_id)
         .where(Grant.grantor_subject_id == user.subject_id)
     )
+    reach = grants_within_assistant_reach(user)
+    if reach is not None:
+        q = q.where(reach)
     if not include_revoked:
         q = q.where(Grant.revoked_at.is_(None))
     if not include_expired:
@@ -2221,6 +2230,8 @@ async def delete_share_link(
     grant = (await db.execute(select(Grant).where(Grant.id == link.grant_id))).scalar_one()
     if not (user.is_admin or grant.grantor_subject_id == user.subject_id):
         raise HTTPException(status_code=403, detail="only the grantor can revoke")
+    if not await grant_within_assistant_reach(db, user, grant):
+        raise HTTPException(status_code=404, detail="share link not found")
 
     if purge:
         if grant.revoked_at is None:

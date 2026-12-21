@@ -27,6 +27,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth import enforce_agent_patient_scope, require_user
+from bvphoenix.auth.assistant_reach import assistant_patients, within_assistant_reach
 from bvphoenix.db.models import Document, Folder, FolderItem, Grant, Patient, User
 from bvphoenix.db.models.folders import FOLDER_ITEM_KINDS
 from bvphoenix.db.session import get_db
@@ -165,6 +166,8 @@ async def _load_owned_folder(
     folder = (await db.execute(select(Folder).where(Folder.id == folder_id))).scalar_one_or_none()
     if folder is None or not (user.is_admin or folder.owner_subject_id == user.subject_id):
         raise HTTPException(status_code=404, detail="folder not found")
+    if not within_assistant_reach(user, folder.patient_id):
+        raise HTTPException(status_code=404, detail="folder not found")
     # Agent token scope: when the folder is patient-scoped, refuse
     # the operation if the agent's token is bound to a different
     # patient. No-op for human callers and for user-owned folders
@@ -216,6 +219,8 @@ async def create_folder(
                 ),
             )
 
+    if not within_assistant_reach(user, effective_patient_id):
+        raise HTTPException(status_code=404, detail="patient not found")
     # When creating inside a patient fascicolo, the caller must either
     # manage the patient or be the patient themselves. Admins bypass.
     if effective_patient_id is not None:
@@ -263,6 +268,9 @@ async def list_folders(
     stmt = select(Folder).where(Folder.owner_subject_id == user.subject_id)
     if patient_id is not None:
         stmt = stmt.where(Folder.patient_id == patient_id)
+    reach = assistant_patients(user)
+    if reach is not None:
+        stmt = stmt.where(Folder.patient_id.in_(reach))
     stmt = stmt.order_by(Folder.name)
     rows = (await db.execute(stmt)).scalars().all()
     return [_folder_out(f) for f in rows]

@@ -33,6 +33,7 @@ from bvphoenix.db.models.jobs import JOB_ACTIVE_STATUSES, Job
 from bvphoenix.db.session import get_db
 from bvphoenix.services import jobs as jobs_service
 from bvphoenix.services.download_tokens import resolve_download_user
+from bvphoenix.services.permissions import job_within_assistant_reach
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -214,7 +215,9 @@ async def get_job(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": "job_not_found"},
         ) from e
-    if not _is_owner_or_admin(user=user, owner_subject_id=job.owner_subject_id):
+    if not _is_owner_or_admin(
+        user=user, owner_subject_id=job.owner_subject_id
+    ) or not await job_within_assistant_reach(db, user, job):
         # Mask non-owner reads as 404, not 403, to avoid disclosing
         # job existence.
         raise HTTPException(
@@ -295,7 +298,9 @@ async def download_job_result(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": "job_not_found"},
         ) from exc
-    if not _is_owner_or_admin(user=user, owner_subject_id=job.owner_subject_id):
+    if not _is_owner_or_admin(
+        user=user, owner_subject_id=job.owner_subject_id
+    ) or not await job_within_assistant_reach(db, user, job):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": "job_not_found"},

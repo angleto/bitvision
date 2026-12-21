@@ -42,7 +42,16 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bvphoenix.db.models import Folder, Job, Patient, Subject, UploadSession, UploadSessionFile
+from bvphoenix.auth.assistant_reach import within_assistant_reach
+from bvphoenix.db.models import (
+    Folder,
+    Job,
+    Patient,
+    Subject,
+    UploadSession,
+    UploadSessionFile,
+    User,
+)
 from bvphoenix.db.models.upload_sessions import UPLOAD_SESSION_ACTIVE_STATUSES
 from bvphoenix.services import jobs as jobs_service
 from bvphoenix.storage.s3 import S3Storage
@@ -286,10 +295,16 @@ async def create_session(
 
 
 async def get_session_for_owner(
-    db: AsyncSession, *, session_id: uuid.UUID, owner_subject_id: uuid.UUID
+    db: AsyncSession, *, session_id: uuid.UUID, user: User
 ) -> UploadSession:
+    """The session, if ``user`` owns it and, when an assistant acts for
+    ``user``, it uploads into one of the assistant's patients."""
     session = await db.get(UploadSession, session_id)
-    if session is None or session.owner_subject_id != owner_subject_id:
+    if (
+        session is None
+        or session.owner_subject_id != user.subject_id
+        or not within_assistant_reach(user, session.patient_id)
+    ):
         raise HTTPException(status_code=404, detail="upload session not found")
     return session
 

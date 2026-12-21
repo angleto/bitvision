@@ -18,8 +18,10 @@ found").
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from collections import Counter
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.routing import APIRoute
@@ -28,19 +30,30 @@ from sqlalchemy import delete
 from bvphoenix.auth import require_admin, require_person
 from bvphoenix.auth.agent_routes import AGENT_ROUTE_ENTRIES, AGENT_ROUTES
 from bvphoenix.auth.agent_scopes import SCOPE_CATALOG
-from bvphoenix.auth.assistant_reach import assistant_patients
+from bvphoenix.auth.assistant_reach import assistant_patients, narrow_to_assistant_patients
 from bvphoenix.auth.deps import (
     optional_user,
     public_user,
     require_user,
     require_user_or_enrolment,
 )
-from bvphoenix.db.models import Document, Folder, FolderItem, Patient
+from bvphoenix.db.models import (
+    Document,
+    Folder,
+    FolderItem,
+    Grant,
+    Job,
+    Patient,
+    UploadSession,
+    User,
+)
+from bvphoenix.db.models.sharing import PUBLIC_SUBJECT_ID, ShareLink
 from bvphoenix.main import app
 from bvphoenix.services.download_tokens import (
     consume_download_token,
     issue_download_token,
 )
+from bvphoenix.services.permissions import job_within_assistant_reach
 from tests.conftest import client_as_bearer, skip_if_no_db
 
 _CREDENTIAL_DEPS = {require_user, optional_user, public_user, require_user_or_enrolment}
@@ -219,3 +232,119 @@ def test_a_person_is_not_narrowed() -> None:
         pass
 
     assert assistant_patients(_User()) is None  # type: ignore[arg-type]  # duck-typed: only the attribute is read
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_what_the_owner_made_for_another_patient_is_out_of_reach(
+    db_session, make_user, agent_token
+):
+    """Routes that check ownership by hand rather than through
+    ``services.permissions``. Found by the verification of 7b19ca9: the
+    assistant listed and unlocked a share link of patient B (token,
+    password removed), read B's export job, listed B's folder and a
+    folder with no patient."""
+    owner = await make_user()
+    shared = Patient(display_name="Shared", managed_by_subject_id=owner.subject_id)
+    other = Patient(display_name="Not shared", managed_by_subject_id=owner.subject_id)
+    db_session.add_all([shared, other])
+    await db_session.flush()
+    theirs = Folder(
+        id=uuid.uuid4(), name="theirs", owner_subject_id=owner.subject_id, patient_id=other.id
+    )
+    personal = Folder(id=uuid.uuid4(), name="personal", owner_subject_id=owner.subject_id)
+    grant = Grant(
+        id=uuid.uuid4(),
+        resource_kind="patient",
+        resource_id=other.id,
+        grantor_subject_id=owner.subject_id,
+        grantee_subject_id=PUBLIC_SUBJECT_ID,
+        permissions=["read:metadata"],
+        valid_until=datetime.now(UTC) + timedelta(hours=1),
+    )
+    job = Job(
+        id=uuid.uuid4(),
+        kind="patient_export",
+        owner_subject_id=owner.subject_id,
+        idempotency_key=f"reach-{uuid.uuid4()}",
+        status="succeeded",
+        input={},
+        expires_at=datetime.now(UTC) + timedelta(days=1),
+        scope_ids=[other.id],
+    )
+    upload = UploadSession(
+        id=uuid.uuid4(),
+        owner_subject_id=owner.subject_id,
+        patient_id=other.id,
+        expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+    db_session.add_all([theirs, personal, grant, job, upload])
+    await db_session.flush()
+    link = ShareLink(
+        id=uuid.uuid4(), grant_id=grant.id, token=secrets.token_urlsafe(24), password_hash="x" * 60
+    )
+    db_session.add(link)
+    await db_session.commit()
+    scopes = ["patients:read", "sharing:write", "folders:read", "folders:write"]
+    scopes += ["fascicolo:export", "documents:ingest", "health_record:export", "consent:read"]
+    raw, _, _, _ = await agent_token(owner=owner, scopes=scopes, patient_ids=[shared.id])
+
+    async with client_as_bearer(db_session, raw) as agent:
+        links = await agent.get("/api/share-links")
+        unlock = await agent.patch(f"/api/share-links/{link.id}", json={"password": ""})
+        revoke = await agent.delete(f"/api/share-links/{link.id}")
+        read_job = await agent.get(f"/api/jobs/{job.id}")
+        folders = await agent.get("/api/folders")
+        personal_folder = await agent.get(f"/api/folders/{personal.id}")
+        new_personal = await agent.post("/api/folders", json={"name": "loose"})
+        session = await agent.get(f"/api/upload/sessions/{upload.id}")
+        gdpr = await agent.post("/api/gdpr/export")
+
+    await db_session.refresh(link)
+    assert link.password_hash == "x" * 60
+    assert links.status_code == 200
+    assert str(link.id) not in links.text
+    assert [unlock.status_code, revoke.status_code] == [404, 404]
+    assert read_job.status_code == 404
+    listed = {row["id"] for row in folders.json()}
+    assert {str(theirs.id), str(personal.id)} & listed == set()
+    assert [personal_folder.status_code, new_personal.status_code] == [404, 404]
+    assert session.status_code == 404
+    assert gdpr.json()["type"].endswith("/assistant_route_not_open")
+
+    await db_session.execute(delete(ShareLink).where(ShareLink.id == link.id))
+    await db_session.execute(delete(Grant).where(Grant.id == grant.id))
+    await db_session.execute(delete(Job).where(Job.id == job.id))
+    await db_session.execute(delete(UploadSession).where(UploadSession.id == upload.id))
+    await db_session.execute(delete(Folder).where(Folder.id.in_([theirs.id, personal.id])))
+    await db_session.commit()
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_a_download_token_for_a_job_is_narrowed_too(db_session, make_user):
+    """The verification of 7b19ca9 consumed a job_result token of patient
+    B anonymously and passed the ownership gate."""
+    owner = await make_user()
+    other = Patient(display_name="Not shared", managed_by_subject_id=owner.subject_id)
+    db_session.add(other)
+    await db_session.flush()
+    job = Job(
+        id=uuid.uuid4(),
+        kind="patient_export",
+        owner_subject_id=owner.subject_id,
+        idempotency_key=f"reach-{uuid.uuid4()}",
+        status="succeeded",
+        input={},
+        expires_at=datetime.now(UTC) + timedelta(days=1),
+        scope_ids=[other.id],
+    )
+    db_session.add(job)
+    await db_session.commit()
+    narrowed = User(subject_id=owner.subject_id, email="a@example.com")
+    narrow_to_assistant_patients(narrowed, {uuid.uuid4()})
+    assert not await job_within_assistant_reach(db_session, narrowed, job)
+    person = User(subject_id=owner.subject_id, email="p@example.com")
+    assert await job_within_assistant_reach(db_session, person, job)
+    await db_session.execute(delete(Job).where(Job.id == job.id))
+    await db_session.commit()

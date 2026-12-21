@@ -60,6 +60,12 @@ _CALLS_TO_NO_ROUTE = {
     "get_dataset_citation",
 }
 
+# Tools over the owner's whole account, which the backend refuses to
+# every assistant because an assistant is bound to a set of patients
+# (ADR 0025). Listed so a new account-wide call is noticed; whether
+# to keep offering these tools is tracked in Mycelium.
+_ACCOUNT_WIDE = {"export_health_record_bundle", "get_consent_ledger"}
+
 _ID = str(uuid.UUID(int=1))
 
 
@@ -148,6 +154,8 @@ async def test_every_call_a_tool_makes_is_open_to_its_scope() -> None:
             if not calls:
                 silent.add(tool.name)
             refused = {c for c in calls if not _admits(c[0], c[1], TOOL_SCOPE[tool.name])}
+            if tool.name in _ACCOUNT_WIDE:
+                refused = {c for c in refused if not c[1].startswith("/api/gdpr/")}
             if tool.name in _CALLS_TO_NO_ROUTE:
                 # Only a call to a path the map has no route for is excused.
                 refused = {c for c in refused if _matches_any(*c)}

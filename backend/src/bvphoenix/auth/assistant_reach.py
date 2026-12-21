@@ -34,3 +34,17 @@ def narrow_to_assistant_patients(user: User, patient_ids: set[uuid.UUID]) -> Non
     """Pin the patient set of the assistant acting for ``user`` for the
     rest of the request (see :func:`assistant_patients`)."""
     user._assistant_patients = frozenset(patient_ids)  # type: ignore[attr-defined]  # transient, per request, as _share_grant
+
+
+def within_assistant_reach(user: User | None, patient_id: uuid.UUID | None) -> bool:
+    """Whether an object of ``patient_id`` is within reach of the
+    assistant acting for ``user``; always true for a person.
+
+    An object of no patient (a personal folder, an upload session or a
+    job with no patient, an account-wide export) belongs to the owner's
+    account, not to any patient granted to the assistant, so it is out
+    of reach. For routes that check ownership by hand rather than
+    through ``services.permissions``.
+    """
+    reach = assistant_patients(user)
+    return reach is None or (patient_id is not None and patient_id in reach)

@@ -42,8 +42,17 @@ leaves the next route open.
    before the admin and ownership shortcuts, for patients, studies and
    folders, in the single checks and in the list filters. A download
    token minted by an assistant carries that set, because it is consumed
-   without the assistant's credential.
-3. **The map follows the MCP tools.** Its entries were collected by
+   without the assistant's credential. Routes that check ownership by
+   hand instead (share links, jobs, the folder list, upload sessions)
+   ask the same question through `within_assistant_reach`,
+   `grants_within_assistant_reach` and `job_within_assistant_reach`.
+   An object of no patient (a personal folder, an account-wide job) is
+   out of reach: it belongs to the owner's account, not to a patient
+   granted to the assistant.
+3. **What spans the whole account is not in the map**: the GDPR export
+   of every patient and the account's consent ledger. An assistant is
+   always bound to a set of patients.
+4. **The map follows the MCP tools.** Its entries were collected by
    replaying every MCP tool against a recording transport and reading
    the sources for the calls the replay does not reach.
    `mcp/tests/test_agent_route_map.py` replays the tools in the suite
@@ -60,6 +69,13 @@ leaves the next route open.
 * A tool whose backend call the replay cannot reach, and which was
   missed when reading the sources, answers 403 until its entry is
   added. The refusal is logged with the method and the route template.
+* The independent verification of the first version (7b19ca9) found
+  the routes that checked ownership by hand: with `sharing:write` the
+  assistant listed a share link of a patient not granted to it, with
+  its token, and removed its password; with `fascicolo:export` it read
+  that patient's export job and could download its result. They are
+  covered by item 2, and `backend/tests/test_agent_route_map.py` holds
+  the probes.
 * The narrowing is application-side: row-level security still sees the
   owner. Moving it into the database is the stronger form and is left
   open.

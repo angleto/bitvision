@@ -28,14 +28,24 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, Request
-from sqlalchemy import Select, and_, or_, select
+from sqlalchemy import ColumnElement, Select, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 from bvphoenix.auth.assistant_reach import assistant_patients
 from bvphoenix.auth.deps import enforce_agent_patient_scope
 from bvphoenix.config import get_settings
-from bvphoenix.db.models import Folder, Grant, ImagingStudy, Membership, Patient, Subject, User
+from bvphoenix.db.models import (
+    Document,
+    Folder,
+    Grant,
+    ImagingStudy,
+    Job,
+    Membership,
+    Patient,
+    Subject,
+    User,
+)
 
 
 def platform_owner_subject_id() -> uuid.UUID:
@@ -561,3 +571,65 @@ async def can_access_folder(db: AsyncSession, *, user: User | None, folder_id: u
         if patient_grant.first() is not None:
             return True
     return False
+
+
+# ---- What an AI assistant reaches, for checks made by hand ----
+
+
+def grants_within_assistant_reach(user: User | None) -> ColumnElement[bool] | None:
+    """A condition on ``Grant`` keeping the grants (and so the share
+    links) whose resource belongs to a patient of the assistant acting
+    for ``user``; ``None`` for a person. A grant on a patient, a study
+    of that patient or a folder of that patient is in reach; any other
+    kind is not."""
+    reach = assistant_patients(user)
+    if reach is None:
+        return None
+    return or_(
+        and_(Grant.resource_kind == "patient", Grant.resource_id.in_(reach)),
+        and_(
+            Grant.resource_kind == "study",
+            Grant.resource_id.in_(
+                select(ImagingStudy.id).where(ImagingStudy.patient_id.in_(reach))
+            ),
+        ),
+        and_(
+            Grant.resource_kind == "folder",
+            Grant.resource_id.in_(select(Folder.id).where(Folder.patient_id.in_(reach))),
+        ),
+    )
+
+
+async def grant_within_assistant_reach(db: AsyncSession, user: User | None, grant: Grant) -> bool:
+    condition = grants_within_assistant_reach(user)
+    if condition is None:
+        return True
+    hit = await db.execute(select(Grant.id).where(Grant.id == grant.id, condition))
+    return hit.first() is not None
+
+
+async def job_within_assistant_reach(db: AsyncSession, user: User | None, job: Job) -> bool:
+    """Whether every resource a job was scoped to belongs to a patient
+    of the assistant acting for ``user``; always true for a person.
+
+    A job's ``scope_ids`` name patients, studies or documents depending
+    on its kind. Anything else (a lesion track, the owner's account for
+    a GDPR export) or no scope at all is out of reach.
+    """
+    reach = assistant_patients(user)
+    if reach is None:
+        return True
+    ids = {uuid.UUID(str(i)) for i in (job.scope_ids or [])}
+    if not ids:
+        return False
+    rest = ids - reach
+    if not rest:
+        return True
+    studies = await db.execute(
+        select(ImagingStudy.id, ImagingStudy.patient_id).where(ImagingStudy.id.in_(rest))
+    )
+    documents = await db.execute(
+        select(Document.id, Document.patient_id).where(Document.id.in_(rest))
+    )
+    owned = dict([*studies.all(), *documents.all()])
+    return all(rid in owned and owned[rid] in reach for rid in rest)

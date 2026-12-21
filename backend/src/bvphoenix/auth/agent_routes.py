@@ -10,6 +10,11 @@ that around: ``auth.deps`` checks it once, at the door every assistant
 comes in through, and a route with no entry here is refused to every
 assistant whatever it holds (403 ``assistant_route_not_open``).
 
+Not in the map on purpose: what spans the owner's whole account rather
+than the patients granted to the assistant (the GDPR export of every
+patient, the consent ledger of the account), because an assistant is
+always bound to a set of patients.
+
 An entry names one or more scopes of ``auth.agent_scopes``; holding any
 one of them admits the call (a route read by tools of two families, such
 as a clinical event read both by the event tools and by the care-phase
@@ -179,9 +184,6 @@ AGENT_ROUTE_ENTRIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("PATCH", "/api/folders/{folder_id}", ("folders:write",)),
     ("POST", "/api/folders/{folder_id}/items", ("folders:write",)),
     ("DELETE", "/api/folders/{folder_id}/items/{resource_kind}/{resource_id}", ("folders:write",)),
-    # --- api.gdpr ---
-    ("GET", "/api/gdpr/consent-ledger", ("consent:read",)),
-    ("POST", "/api/gdpr/export", ("health_record:export",)),
     # --- api.inbox ---
     ("GET", "/api/patients/{patient_id}/inbox/addresses", ("inbox:manage",)),
     ("POST", "/api/patients/{patient_id}/inbox/addresses", ("inbox:manage",)),

@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bvphoenix.api._upload_common import resolve_folder, resolve_owner_subject, resolve_patient
 from bvphoenix.api.jobs import JobOut, _job_to_out
 from bvphoenix.auth import require_user
+from bvphoenix.auth.assistant_reach import within_assistant_reach
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import User
 from bvphoenix.db.session import get_db
@@ -116,6 +117,8 @@ async def create_upload_session(
     """Open a durable upload session BEFORE any bytes. The same owner / patient
     / folder resolution + WRITE gate as the legacy endpoint."""
     owner = await resolve_owner_subject(db, user)
+    if not within_assistant_reach(user, body.patient_id):
+        raise HTTPException(status_code=404, detail="patient not found")
     patient = await resolve_patient(db, user, body.patient_id, request)
     folder = await resolve_folder(db, user, body.folder_id)
 
@@ -154,9 +157,7 @@ async def append_session_chunk(
     """Append one chunk at ``Upload-Offset`` to a file. The raw request body is
     the chunk. Idempotent on the offset; a gap returns 409 with the expected
     offset so the client resyncs."""
-    session = await svc.get_session_for_owner(
-        db, session_id=session_id, owner_subject_id=user.subject_id
-    )
+    session = await svc.get_session_for_owner(db, session_id=session_id, user=user)
     chunk = await request.body()
     storage = get_s3_storage()
     settings = get_settings()
@@ -187,9 +188,7 @@ async def get_upload_session(
 ) -> SessionOut:
     """Read the session + per-file authoritative offsets so the client can
     resume after a disconnect / tab reopen."""
-    session = await svc.get_session_for_owner(
-        db, session_id=session_id, owner_subject_id=user.subject_id
-    )
+    session = await svc.get_session_for_owner(db, session_id=session_id, user=user)
     files = await svc.list_session_files(db, session_id=session.id)
     return _session_out(session, files)
 
@@ -202,9 +201,7 @@ async def commit_upload_session(
 ) -> JobOut:
     """Hand a fully-staged session off to the ingest worker. Idempotent: a
     re-commit returns the already-linked job (no second ingest)."""
-    session = await svc.get_session_for_owner(
-        db, session_id=session_id, owner_subject_id=user.subject_id
-    )
+    session = await svc.get_session_for_owner(db, session_id=session_id, user=user)
     result = await svc.commit_session(db, session=session, is_admin=bool(user.is_admin))
 
     # Mirror the legacy enqueue tail: only fire arq for a freshly-created job;
@@ -244,9 +241,7 @@ async def abort_upload_session(
 ) -> Response:
     """Abort an in-flight session: drop every open S3 multipart upload + delete
     staged objects. A committed session cannot be aborted (the job owns it)."""
-    session = await svc.get_session_for_owner(
-        db, session_id=session_id, owner_subject_id=user.subject_id
-    )
+    session = await svc.get_session_for_owner(db, session_id=session_id, user=user)
     if session.status == "committed":
         raise HTTPException(
             status_code=409,
