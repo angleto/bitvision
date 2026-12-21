@@ -347,7 +347,10 @@ async def test_agent_scope_and_patient_gate(two_fascicoli) -> None:
                 await c.get(base, headers={"Authorization": f"Bearer {jwt_read}"})
             ).status_code == 200
 
-        # 2. calendar:subscribe but NOT granted patient_a -> patient gate 403
+        # 2. calendar:subscribe but NOT granted patient_a -> refused. 404 since
+        # 4.4.121 (ADR 0025): outside its patients the assistant sees no
+        # patient at all, as a person does one they cannot see, so the answer
+        # no longer says the patient exists. It was 403 from the inline gate.
         jwt_nopat = await _mint_agent(
             db, user_a, scopes=["calendar:subscribe"], patient_ids=[patient_b.id]
         )
@@ -357,7 +360,7 @@ async def test_agent_scope_and_patient_gate(two_fascicoli) -> None:
                 json={},
                 headers={**_idem(), "Authorization": f"Bearer {jwt_nopat}"},
             )
-            assert r.status_code == 403, r.text
+            assert r.status_code == 404, r.text
 
         # 3. calendar:subscribe + patient grant -> 201, author_kind=agent
         jwt_ok = await _mint_agent(
