@@ -37,6 +37,7 @@ Stati possibili:
 | [0022](0022-session-lifetime-and-devices.md) | Durata della sessione scelta dall'utente, e sessioni come oggetti revocabili | Accepted |
 | [0023](0023-admin-mfa-enrolment-by-mailed-link.md) | L'admin attiva il secondo fattore dal browser, con un link via mail | Accepted |
 | [0024](0024-oauth-authorization-server-with-consent.md) | The backend is the OAuth authorization server for MCP hosts, with a person's consent | Accepted |
+| [0025](0025-assistants-refused-on-routes-not-opened-to-them.md) | An AI assistant is refused on every route not opened to it, and reaches only its patients | Accepted |
 
 ## Convention
 

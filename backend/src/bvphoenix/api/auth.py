@@ -28,6 +28,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth import require_user
+from bvphoenix.auth.assistant_reach import assistant_patients
 from bvphoenix.auth.deps import (
     clear_session_cookie,
     open_browser_session,
@@ -1167,6 +1168,8 @@ async def issue_download_token_endpoint(
     don't duplicate the rules here — minting an unscoped token for a
     resource the user can't read still 404s on consume. Keeping the
     issuer thin avoids drift between two parallel permission gates.
+    A token an assistant mints carries the patients it reaches, so the
+    consume-time check narrows to them as the assistant's own call would.
     """
     from arq import create_pool
 
@@ -1182,6 +1185,7 @@ async def issue_download_token_endpoint(
             resource_kind=body.resource_kind,
             resource_id=body.resource_id,
             child_id=body.child_id,
+            assistant_patients=assistant_patients(user),
         )
     finally:
         await redis.close()

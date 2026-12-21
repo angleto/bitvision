@@ -73,7 +73,7 @@ async def test_an_assistant_cannot_change_any_assistant(db_session, make_user):
             await agent.get("/api/ai-assistants"),
         ]
     assert [r.status_code for r in answers] == [403] * 4
-    assert answers[0].json()["type"].endswith("/person_required")
+    assert answers[0].json()["type"].endswith("/assistant_route_not_open")
     await db_session.refresh(assistant)
     assert assistant.permissions == ["patients:read"]
 

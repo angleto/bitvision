@@ -74,7 +74,7 @@ async def test_issue_then_consume_returns_subject() -> None:
         resource_kind="document",
         resource_id=rid,
     )
-    assert consumed == sid
+    assert consumed is not None and consumed.subject_id == sid
 
 
 async def test_consume_is_single_use() -> None:
@@ -91,7 +91,7 @@ async def test_consume_is_single_use() -> None:
 
     first = await consume_download_token(redis, token, resource_kind="document", resource_id=rid)
     second = await consume_download_token(redis, token, resource_kind="document", resource_id=rid)
-    assert first == sid
+    assert first is not None and first.subject_id == sid
     assert second is None
 
 
@@ -220,4 +220,4 @@ async def test_job_result_kind_round_trip() -> None:
     consumed = await consume_download_token(
         redis, token, resource_kind="job_result", resource_id=job_id
     )
-    assert consumed == sid
+    assert consumed is not None and consumed.subject_id == sid

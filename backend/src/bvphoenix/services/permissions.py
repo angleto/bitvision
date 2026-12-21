@@ -32,6 +32,7 @@ from sqlalchemy import Select, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
+from bvphoenix.auth.assistant_reach import assistant_patients
 from bvphoenix.auth.deps import enforce_agent_patient_scope
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import Folder, Grant, ImagingStudy, Membership, Patient, Subject, User
@@ -176,6 +177,9 @@ async def effective_permissions_on_study(
     is_opendata = study.owner_subject_id == platform_owner_subject_id()
     if user is None:
         return frozenset(perms)
+    reach = assistant_patients(user)
+    if reach is not None and (study.patient_id is None or study.patient_id not in reach):
+        return frozenset()
     if is_opendata and not is_platform_owner(user):
         # Read-only access to OpenData for all authenticated users.
         perms |= PUBLIC_READ_PERMS
@@ -260,6 +264,9 @@ async def visible_studies_filter(db: AsyncSession, user: User | None) -> Select:
     base = select(ImagingStudy)
     if user is None:
         return base.where(ImagingStudy.is_public.is_(True))
+    reach = assistant_patients(user)
+    if reach is not None:
+        base = base.where(ImagingStudy.patient_id.in_(reach))
     if user.is_admin:
         return base
     # Share-link session: strictly scope to the resource of the grant
@@ -367,6 +374,9 @@ async def effective_permissions_on_patient(
 ) -> frozenset[str]:
     if user is None:
         return frozenset()
+    reach = assistant_patients(user)
+    if reach is not None and patient.id not in reach:
+        return frozenset()
     if user.is_admin:
         return ALL_PERMS
     # OpenData patient: read-only for any authenticated user; full
@@ -454,6 +464,9 @@ async def visible_patients_filter(db: AsyncSession, user: User | None) -> Select
     if user is None:
         # Patients are never anonymous-accessible
         return base.where(Patient.id.is_(None))
+    reach = assistant_patients(user)
+    if reach is not None:
+        base = base.where(Patient.id.in_(reach))
     if user.is_admin:
         return base
     share = _share_scope(user)
@@ -501,6 +514,9 @@ async def can_access_folder(db: AsyncSession, *, user: User | None, folder_id: u
         return False
     folder = (await db.execute(select(Folder).where(Folder.id == folder_id))).scalar_one_or_none()
     if folder is None:
+        return False
+    reach = assistant_patients(user)
+    if reach is not None and (folder.patient_id is None or folder.patient_id not in reach):
         return False
     if user.is_admin or folder.owner_subject_id == user.subject_id:
         return True

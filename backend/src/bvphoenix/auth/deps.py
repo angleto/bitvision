@@ -33,6 +33,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bvphoenix.auth.agent_routes import scopes_for_route
+from bvphoenix.auth.assistant_reach import narrow_to_assistant_patients
 from bvphoenix.auth.tokens import decode_token, issue_access_token
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import (
@@ -336,6 +338,41 @@ def _is_power_of_ten(n: int) -> bool:
 # The ways an assistant authenticates, as recorded on a refusal.
 AssistantDoor = Literal["secret", "access_token"]
 
+ASSISTANT_ROUTE_NOT_OPEN = "assistant_route_not_open"
+
+
+def admit_assistant_on_route(request: Request, permissions: list[str]) -> None:
+    """Refuse an assistant on a route ``auth.agent_routes`` does not open
+    to it, or opens only to a scope it does not hold.
+
+    Runs at the door every assistant comes in through, so a route is
+    closed to assistants unless its entry says otherwise: a new route is
+    refused until someone decides which permission it needs. A request
+    that matched no route has none to check and is refused too.
+    """
+    from bvphoenix.middleware.problem_details import problem
+
+    route = request.scope.get("route")
+    path = getattr(route, "path", None)
+    required = scopes_for_route(request.method, path) if path is not None else None
+    if required is None:
+        logger.warning(
+            "assistant refused on a route not open to assistants: %s %s", request.method, path
+        )
+        raise problem(
+            status.HTTP_403_FORBIDDEN,
+            ASSISTANT_ROUTE_NOT_OPEN,
+            "this operation is reserved to a person and is not open to AI assistants",
+            extra={"method": request.method, "route": path},
+        )
+    if required and required.isdisjoint(permissions):
+        raise problem(
+            status.HTTP_403_FORBIDDEN,
+            "missing_scope",
+            "the assistant has not been granted a permission this operation needs",
+            extra={"required_scope": sorted(required)},
+        )
+
 
 async def refuse_unconfirmed_assistant(
     row: AgentAssistant, *, via: AssistantDoor, request: Request | None = None
@@ -408,6 +445,7 @@ async def _enter_as_assistant(
     if not assistant.is_active or assistant.revoked_at is not None:
         return None
     await refuse_unconfirmed_assistant(assistant, via=via, request=request)
+    admit_assistant_on_route(request, assistant.permissions or [])
     owner = (
         await db.execute(select(User).where(User.subject_id == assistant.owner_subject_id))
     ).scalar_one_or_none()
@@ -425,6 +463,7 @@ async def _enter_as_assistant(
     request.state.agent_patient_ids = {pid for (pid,) in allowed_patient_rows}
     request.state.agent_scope = list(assistant.permissions or [])
     request.state.is_agent = True
+    narrow_to_assistant_patients(owner, request.state.agent_patient_ids)
     await set_current_subject(db, str(owner.subject_id))
     return owner
 
@@ -681,20 +720,15 @@ async def require_user(
 async def require_person(request: Request, user: Annotated[User, Depends(require_user)]) -> User:
     """A person signed in to an account of their own.
 
-    ``require_user`` answers an assistant's credential with the
-    assistant's owner, and a share link with a synthetic guest. What an
-    assistant may do is decided by neither: an assistant could widen its
-    own permissions, and a guest has no account to own one.
+    ``require_user`` answers a share link with a synthetic guest, and a
+    guest has no account to own an assistant. An assistant never gets
+    this far: a route that takes this dependency is not open to
+    assistants in ``auth.agent_routes`` (``tests/test_agent_route_map.py``
+    keeps it so), and the door refuses it first.
     """
     # Local, as at the other refusals here: ``middleware`` imports ``auth``.
     from bvphoenix.middleware.problem_details import problem
 
-    if getattr(request.state, "is_agent", False):
-        raise problem(
-            status.HTTP_403_FORBIDDEN,
-            "person_required",
-            "an assistant's connection and settings are decided by a person",
-        )
     if getattr(request.state, "share_grant", None) is not None:
         raise problem(
             status.HTTP_403_FORBIDDEN,
