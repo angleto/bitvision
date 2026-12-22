@@ -131,10 +131,17 @@ async def test_reingest_after_committed_link_is_noop(db_session: AsyncSession, m
     assert await _folder_item_count(db_session, root.id, "study", study_id) == 1
 
 
-async def test_add_item_to_folder_endpoint_idempotent(db_session: AsyncSession, make_user) -> None:
+async def test_add_item_to_folder_endpoint_idempotent(
+    db_session: AsyncSession, make_user, make_study
+) -> None:
     """The ``POST /folders/{id}/items`` endpoint must not 500 on a repeat
-    add (double-click / retry); it returns ``already_present`` instead."""
+    add (double-click / retry); it returns ``already_present`` instead.
+
+    The study is a real one of the owner: since 4.4.122 filing checks
+    that the item exists and that the caller can read it, and a random
+    id answers 404."""
     owner = await make_user()
+    study, _ = await make_study(owner)
     folder = Folder(
         id=uuid.uuid4(),
         name="Esami TAC",
@@ -143,7 +150,7 @@ async def test_add_item_to_folder_endpoint_idempotent(db_session: AsyncSession, 
     )
     db_session.add(folder)
     await db_session.commit()
-    study_id = uuid.uuid4()
+    study_id = study.id
     body = {"resource_kind": "study", "resource_id": str(study_id)}
 
     try:

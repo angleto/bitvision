@@ -75,7 +75,12 @@ leaves the next route open.
   its token, and removed its password; with `fascicolo:export` it read
   that patient's export job and could download its result. They are
   covered by item 2, and `backend/tests/test_agent_route_map.py` holds
-  the probes.
+  the probes. Its second round (ade3cfd) found that filing an item into
+  a folder checked only the folder: a study of a patient not granted
+  to the assistant went into a folder of one that was, and a share link
+  on the folder published it. Filing now requires the item to belong to
+  the folder's patient and to be readable by the caller, person or
+  assistant.
 * The narrowing is application-side: row-level security still sees the
   owner. Moving it into the database is the stronger form and is left
   open.

@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.routing import APIRoute
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from bvphoenix.auth import require_admin, require_person
 from bvphoenix.auth.agent_routes import AGENT_ROUTE_ENTRIES, AGENT_ROUTES
@@ -47,14 +47,16 @@ from bvphoenix.db.models import (
     UploadSession,
     User,
 )
+from bvphoenix.db.models.folders import FOLDER_ITEM_KINDS
 from bvphoenix.db.models.sharing import PUBLIC_SUBJECT_ID, ShareLink
 from bvphoenix.main import app
 from bvphoenix.services.download_tokens import (
     consume_download_token,
     issue_download_token,
 )
+from bvphoenix.services.folders import _PATIENT_OF_ITEM
 from bvphoenix.services.permissions import job_within_assistant_reach
-from tests.conftest import client_as_bearer, skip_if_no_db
+from tests.conftest import client_as, client_as_bearer, skip_if_no_db
 
 _CREDENTIAL_DEPS = {require_user, optional_user, public_user, require_user_or_enrolment}
 _PERSON_DEPS = {require_person, require_admin}
@@ -348,3 +350,84 @@ async def test_a_download_token_for_a_job_is_narrowed_too(db_session, make_user)
     assert await job_within_assistant_reach(db_session, person, job)
     await db_session.execute(delete(Job).where(Job.id == job.id))
     await db_session.commit()
+
+
+def test_every_folder_item_kind_resolves_to_a_patient() -> None:
+    assert set(_PATIENT_OF_ITEM) == set(FOLDER_ITEM_KINDS)
+
+
+@pytest.mark.asyncio
+@skip_if_no_db
+async def test_a_folder_takes_only_items_of_its_patient_the_caller_can_read(
+    db_session, make_user, make_study, agent_token
+):
+    """Found by the verification of ade3cfd: an assistant granted patient
+    A filed a study of patient B into a folder of A (201), and a share
+    link on that folder made the study public. Observed failing with the
+    check in ``add_item_to_folder`` removed: the foreign study was filed
+    (201)."""
+    owner = await make_user()
+    shared = Patient(display_name="Shared", managed_by_subject_id=owner.subject_id)
+    other = Patient(display_name="Not shared", managed_by_subject_id=owner.subject_id)
+    db_session.add_all([shared, other])
+    await db_session.flush()
+    study_b, _ = await make_study(owner, patient=other)
+    study_a, _ = await make_study(owner, patient=shared)
+    folder_a = Folder(
+        id=uuid.uuid4(), name="a", owner_subject_id=owner.subject_id, patient_id=shared.id
+    )
+    db_session.add(folder_a)
+    await db_session.commit()
+    raw, _, _, _ = await agent_token(
+        owner=owner,
+        scopes=["patients:read", "folders:write", "folders:read"],
+        patient_ids=[shared.id],
+    )
+    stranger = await make_user()
+    stranger_folder = Folder(id=uuid.uuid4(), name="mine", owner_subject_id=stranger.subject_id)
+    db_session.add(stranger_folder)
+    await db_session.commit()
+
+    item = "/api/folders/{}/items"
+    # People first: the test shares one DB session across requests, and the
+    # door pins the assistant's patients on the owner's row in it. In
+    # production each request has a session of its own.
+    async with client_as(db_session, owner) as person:
+        wrong_patient = await person.post(
+            item.format(folder_a.id),
+            json={"resource_kind": "study", "resource_id": str(study_b.id)},
+        )
+    async with client_as(db_session, stranger) as outsider:
+        unreadable = await outsider.post(
+            item.format(stranger_folder.id),
+            json={"resource_kind": "study", "resource_id": str(study_a.id)},
+        )
+
+    async with client_as_bearer(db_session, raw) as agent:
+        foreign = await agent.post(
+            item.format(folder_a.id),
+            json={"resource_kind": "study", "resource_id": str(study_b.id)},
+        )
+        own = await agent.post(
+            item.format(folder_a.id),
+            json={"resource_kind": "study", "resource_id": str(study_a.id)},
+        )
+    filed = set(
+        (
+            await db_session.execute(
+                select(FolderItem.resource_id).where(
+                    FolderItem.folder_id.in_([folder_a.id, stranger_folder.id])
+                )
+            )
+        ).scalars()
+    )
+    await db_session.execute(
+        delete(FolderItem).where(FolderItem.folder_id.in_([folder_a.id, stranger_folder.id]))
+    )
+    await db_session.execute(delete(Folder).where(Folder.id.in_([folder_a.id, stranger_folder.id])))
+    await db_session.commit()
+    assert foreign.status_code == 404
+    assert own.status_code == 201
+    assert wrong_patient.status_code == 422
+    assert unreadable.status_code == 404
+    assert filed == {study_a.id}

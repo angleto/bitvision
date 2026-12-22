@@ -28,11 +28,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth import enforce_agent_patient_scope, require_user
 from bvphoenix.auth.assistant_reach import assistant_patients, within_assistant_reach
-from bvphoenix.db.models import Document, Folder, FolderItem, Grant, Patient, User
+from bvphoenix.db.models import Document, Folder, FolderItem, Grant, ImagingStudy, Patient, User
 from bvphoenix.db.models.folders import FOLDER_ITEM_KINDS
 from bvphoenix.db.session import get_db
 from bvphoenix.services.access_levels import level_to_permissions
-from bvphoenix.services.folders import link_resource_to_folder
+from bvphoenix.services.folders import (
+    ItemNotFoundError,
+    link_resource_to_folder,
+    patient_of_folder_item,
+)
+from bvphoenix.services.permissions import READ_METADATA, can, can_patient
 
 router = APIRouter(prefix="/folders", tags=["folders"])
 
@@ -533,6 +538,55 @@ async def update_folder(
     return _folder_out(folder)
 
 
+async def _refuse_item_out_of_place(
+    db: AsyncSession,
+    folder: Folder,
+    resource_kind: str,
+    resource_id: uuid.UUID,
+    user: User,
+) -> None:
+    """Refuse to file what the caller cannot read, or what belongs to a
+    patient other than the folder's.
+
+    A folder is shared as a whole (``POST /folders/{id}/share-link`` fans
+    a grant out to every item), so filing decides who else will see the
+    item. Found by the verification of ade3cfd: an assistant granted
+    patient A filed a study of patient B into a folder of A and made it
+    public with a share link. The same held for a person filing a
+    resource they could not read.
+    """
+    not_found = HTTPException(status_code=404, detail="item not found")
+    try:
+        patient_id = await patient_of_folder_item(
+            db, resource_kind=resource_kind, resource_id=resource_id
+        )
+    except ItemNotFoundError:
+        raise not_found from None
+    if not within_assistant_reach(user, patient_id):
+        raise not_found
+    if folder.patient_id is not None and patient_id != folder.patient_id:
+        raise HTTPException(
+            status_code=422,
+            detail="the item belongs to another patient than the folder",
+        )
+    if patient_id is not None:
+        patient = await db.get(Patient, patient_id)
+        if patient is None or not await can_patient(
+            db, user=user, action=READ_METADATA, patient=patient
+        ):
+            raise not_found
+    elif resource_kind == "subfolder":
+        sub = await db.get(Folder, resource_id)
+        if sub is None or not (user.is_admin or sub.owner_subject_id == user.subject_id):
+            raise not_found
+    elif resource_kind == "study":
+        study = await db.get(ImagingStudy, resource_id)
+        if study is None or not await can(db, user=user, action=READ_METADATA, study=study):
+            raise not_found
+    else:
+        raise not_found
+
+
 @router.post("/{folder_id}/items", status_code=status.HTTP_201_CREATED)
 async def add_item_to_folder(
     request: Request,
@@ -542,6 +596,7 @@ async def add_item_to_folder(
     user: Annotated[User, Depends(require_user)],
 ) -> dict:
     folder = await _load_owned_folder(db, folder_id, user, request)
+    await _refuse_item_out_of_place(db, folder, body.resource_kind, body.resource_id, user)
     # Idempotent: filing an already-filed resource into the same folder
     # is a no-op, mirroring ``remove_item_from_folder`` which 204s when
     # the link is already absent. Avoids a 500 on the common

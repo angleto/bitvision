@@ -26,6 +26,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bvphoenix.db.models import ClinicalEvent, Document, ImagingStudy, Marker, ReportContent, Series
 from bvphoenix.db.models.folders import Folder, FolderItem
 from bvphoenix.db.models.patients import Patient
 
@@ -134,3 +135,41 @@ async def link_resource_to_folder(
     )
     row = (await db.execute(stmt)).first()
     return row is not None
+
+
+_PATIENT_OF_ITEM = {
+    "study": lambda rid: select(ImagingStudy.patient_id).where(ImagingStudy.id == rid),
+    "series": lambda rid: (
+        select(ImagingStudy.patient_id)
+        .join(Series, Series.study_id == ImagingStudy.id)
+        .where(Series.id == rid)
+    ),
+    "document": lambda rid: select(Document.patient_id).where(Document.id == rid),
+    "subfolder": lambda rid: select(Folder.patient_id).where(Folder.id == rid),
+    "annotation": lambda rid: select(Marker.patient_id).where(Marker.id == rid),
+    "consultation": lambda rid: select(ClinicalEvent.patient_id).where(ClinicalEvent.id == rid),
+    "report": lambda rid: (
+        select(ClinicalEvent.patient_id)
+        .join(ReportContent, ReportContent.clinical_event_id == ClinicalEvent.id)
+        .where(ReportContent.id == rid)
+    ),
+}
+
+
+class ItemNotFoundError(LookupError):
+    """The resource a folder item would point at does not exist."""
+
+
+async def patient_of_folder_item(
+    db: AsyncSession, *, resource_kind: str, resource_id: uuid.UUID
+) -> uuid.UUID | None:
+    """The patient a resource that can be filed in a folder belongs to,
+    ``None`` for one of no patient (a personal study or folder).
+
+    Raises :class:`ItemNotFoundError` when the resource does not exist,
+    and ``KeyError`` for a kind outside ``FOLDER_ITEM_KINDS``.
+    """
+    row = (await db.execute(_PATIENT_OF_ITEM[resource_kind](resource_id))).first()
+    if row is None:
+        raise ItemNotFoundError(resource_kind)
+    return row[0]
