@@ -149,9 +149,12 @@ class ProvenanceEvent(Base):
     # The assistant, whichever credential it presented: an assistant's
     # own secret has no row in ``agent_tokens``, so ``agent_token_id`` is
     # NULL for it and only an OAuth access token sets it.
+    # RESTRICT, not SET NULL: nulling it would leave an agent's event
+    # naming no one, which ck_provenance_events_agent_identified refuses.
+    # Assistants are retired with ``deleted_at``, never removed.
     agent_assistant_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("agent_assistants.id", ondelete="SET NULL"),
+        ForeignKey("agent_assistants.id", ondelete="RESTRICT"),
     )
     source_kind: Mapped[str | None] = mapped_column(String(32))
     source_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True))

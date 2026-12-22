@@ -47,7 +47,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth import require_person
@@ -56,6 +56,7 @@ from bvphoenix.config import get_settings
 from bvphoenix.db.models import (
     AgentAssistant,
     AgentAssistantPatient,
+    AgentToken,
     Patient,
     User,
 )
@@ -284,7 +285,7 @@ async def _owned_assistant(db: AsyncSession, assistant_id: uuid.UUID, user: User
     row = (
         await db.execute(select(AgentAssistant).where(AgentAssistant.id == assistant_id))
     ).scalar_one_or_none()
-    if row is None:
+    if row is None or row.deleted_at is not None:
         raise HTTPException(status_code=404, detail="assistant not found")
     if row.owner_subject_id != user.subject_id and not user.is_admin:
         raise HTTPException(status_code=404, detail="assistant not found")
@@ -440,7 +441,10 @@ async def list_assistants(
         (
             await db.execute(
                 select(AgentAssistant)
-                .where(AgentAssistant.owner_subject_id == user.subject_id)
+                .where(
+                    AgentAssistant.owner_subject_id == user.subject_id,
+                    AgentAssistant.deleted_at.is_(None),
+                )
                 .order_by(AgentAssistant.created_at.desc())
             )
         )
@@ -525,13 +529,45 @@ async def confirm_identifiable_data(
 
 @router.delete("/{assistant_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_assistant(
+    request: Request,
     assistant_id: uuid.UUID,
     user: Annotated[User, Depends(require_person)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
+    """Retire the assistant for good: out of the owner's list, every
+    credential refused, its patients unshared.
+
+    The row stays. Removing it failed with a 500 in production
+    (2026-12-22): the provenance events it wrote would have lost the
+    assistant that acted, and ck_provenance_events_agent_identified
+    refuses an agent's event that names no one. Retiring keeps that
+    history attributed; a reconnection through OAuth creates a new
+    assistant, because a retired one is never matched again.
+    """
     row = await _owned_assistant(db, assistant_id, user)
-    await db.delete(row)
+    now = datetime.now(UTC)
+    row.client_secret_hash = None
+    row.client_secret_prefix = None
+    row.is_active = False
+    row.revoked_at = row.revoked_at or now
+    row.deleted_at = now
+    row.updated_at = now
+    await db.execute(
+        update(AgentToken)
+        .where(AgentToken.assistant_id == row.id, AgentToken.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+    await db.execute(
+        delete(AgentAssistantPatient).where(AgentAssistantPatient.assistant_id == row.id)
+    )
     await db.commit()
+    await log_action(
+        actor_subject_id=user.subject_id,
+        action="ai_assistant.deleted",
+        resource_kind="ai_assistant",
+        resource_id=row.id,
+        request=request,
+    )
 
 
 @router.post(

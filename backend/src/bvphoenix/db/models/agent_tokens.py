@@ -111,6 +111,13 @@ class AgentAssistant(Base):
     # operator hit revoke" state — even flipping ``is_active`` back
     # to True can't re-authorise the leaked plaintext.
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set when the owner deletes the assistant. The row is kept, not
+    # removed: provenance events, annotations, report contents and
+    # versions name the assistant that acted, and
+    # ``ck_provenance_events_agent_identified`` requires an agent's event
+    # to keep naming it. A deleted assistant is out of every list, its
+    # credentials are revoked, and it cannot be configured again.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

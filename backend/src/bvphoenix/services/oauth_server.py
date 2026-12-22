@@ -394,6 +394,7 @@ async def _existing_assistant(
                 AgentAssistant.owner_subject_id == owner.subject_id,
                 AgentAssistant.oauth_client_id == client_id,
                 AgentAssistant.revoked_at.is_(None),
+                AgentAssistant.deleted_at.is_(None),
             )
             .order_by(AgentAssistant.created_at.desc())
             .limit(1)
