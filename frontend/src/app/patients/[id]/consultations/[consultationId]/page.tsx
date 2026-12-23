@@ -15,16 +15,14 @@ import {
   type ConsultationDetail,
   type ProposalOut,
   consultationsApi,
-  patientsApi,
   proposalsApi,
 } from "@/lib/api";
-import { useAuth } from "@/lib/auth-context";
+import { useRecordPowers } from "@/lib/useRecordPowers";
 
 type Tab = "summary" | "findings" | "recommendations" | "citations";
 
 export default function ConsultationDetailPage() {
   const params = useParams<{ id: string; consultationId: string }>();
-  const { user } = useAuth();
   const tA = useTranslations("actions");
   const tC = useTranslations("consultationDetail");
   const tCp = useTranslations("consultationDetailPage");
@@ -32,7 +30,7 @@ export default function ConsultationDetailPage() {
   const [data, setData] = useState<ConsultationDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("summary");
-  const [isOwner, setIsOwner] = useState(false);
+  const canWrite = useRecordPowers(params.id)?.canWrite ?? false;
 
   const [showSign, setShowSign] = useState(false);
   const [showReject, setShowReject] = useState(false);
@@ -74,28 +72,6 @@ export default function ConsultationDetailPage() {
   useEffect(() => {
     refresh();
   }, [refresh]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!user) {
-      setIsOwner(false);
-      return;
-    }
-    patientsApi
-      .detail(params.id)
-      .then((p) => {
-        if (cancelled) return;
-        setIsOwner(
-          user.is_admin ||
-            user.subject_id === p.managed_by_subject_id ||
-            user.subject_id === p.self_user_subject_id,
-        );
-      })
-      .catch(() => !cancelled && setIsOwner(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [params.id, user]);
 
   async function handleSign() {
     setBusy(true);
@@ -144,7 +120,7 @@ export default function ConsultationDetailPage() {
       </main>
     );
 
-  const canAct = isOwner && data.status === "submitted";
+  const canAct = canWrite && data.status === "submitted";
 
   return (
     <main>
@@ -241,7 +217,7 @@ export default function ConsultationDetailPage() {
         </div>
       )}
 
-      {proposal && proposal.status === "open" && isOwner && (
+      {proposal && proposal.status === "open" && canWrite && (
         <div className="card" style={{ marginTop: "1rem" }}>
           <h3 style={{ marginTop: 0 }}>{tCp("proposalChanges")}</h3>
           <p className="meta" style={{ fontSize: "0.78rem", marginBottom: "0.6rem" }}>

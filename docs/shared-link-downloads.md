@@ -136,18 +136,12 @@ audit signal of how often the link was exercised.
 
 ## 5. Frontend
 
-`frontend/src/app/shared/[token]/page.tsx` fetches `/artifacts`
-alongside `/info` on load. When `can_download` is true and there is at
-least one report or document, a **Downloads** card appears under the
-study metadata with one button per artifact. Password-protected links
-show a hint telling the user to unlock the link before the buttons
-work; the session JWT returned by `/verify` is kept in component state
-and forwarded in the `Authorization` header for each download fetch,
-then piped into an anchor click to save the blob.
-
-Passwordless links skip the fetch-and-save dance and open the endpoint
-in a new tab — the 307 redirect to the presigned URL streams the bytes
-straight from the browser.
+`frontend/src/app/shared/[token]/info/page.tsx` is the page a recipient
+lands on. Opening the link starts the guest session, and reports and
+documents are then read and downloaded inside the study or the record
+itself. `frontend/src/app/shared/[token]/page.tsx` only redirects older
+links there; its own Downloads card, which used the endpoints above, was
+removed once nothing linked to it. The endpoints remain for API clients.
 
 ---
 
@@ -158,6 +152,4 @@ straight from the browser.
   `_load_valid_link` helper.
 - `backend/src/bvphoenix/services/permissions.py` — `SHARED_DOWNLOAD`
   alias.
-- `frontend/src/app/shared/[token]/page.tsx` — Downloads card and per-
-  artifact buttons.
 - `docs/shared-link-downloads.md` — this document.

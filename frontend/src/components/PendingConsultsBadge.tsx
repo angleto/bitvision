@@ -1,10 +1,10 @@
 "use client";
 
 // Small pill shown in the patient header when one or more proposals
-// (consultation reviews) are awaiting the owner's decision. Clickable:
+// (consultation reviews) are awaiting a decision. Clickable:
 // navigates to the consultations list where the reviewer can drill in
 // and approve / reject. Hidden when there is nothing pending or when
-// the viewer is not the patient owner.
+// the viewer may not decide.
 
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -14,15 +14,15 @@ import { ApiError, proposalsApi } from "@/lib/api";
 
 interface Props {
   patientId: string;
-  isOwner: boolean;
+  canWrite: boolean;
 }
 
-export default function PendingConsultsBadge({ patientId, isOwner }: Props) {
+export default function PendingConsultsBadge({ patientId, canWrite }: Props) {
   const tH = useTranslations("historyPage");
   const [count, setCount] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!isOwner) {
+    if (!canWrite) {
       setCount(null);
       return;
     }
@@ -42,9 +42,9 @@ export default function PendingConsultsBadge({ patientId, isOwner }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [patientId, isOwner]);
+  }, [patientId, canWrite]);
 
-  if (!isOwner || !count || count <= 0) return null;
+  if (!canWrite || !count || count <= 0) return null;
 
   return (
     <Link

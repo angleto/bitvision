@@ -23,18 +23,16 @@ export type ClaimBody = { display_name?: string; email?: string };
 
 export function ShareClaimForm({
   emailNeeded,
-  defaultName,
   submit,
 }: {
   /** The link names no addressee, so the person gives their own. */
   emailNeeded: boolean;
-  defaultName?: string;
   /** The session route or the token route; both answer 202. */
   submit: (body: ClaimBody) => Promise<unknown>;
 }) {
   const t = useTranslations("shareClaim");
   const [email, setEmail] = useState("");
-  const [name, setName] = useState(defaultName ?? "");
+  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [err, setErr] = useState<string | null>(null);

@@ -28,6 +28,7 @@
 //     or shows the auth gate (verified).
 
 import { type Page, type Route, expect, test } from "@playwright/test";
+import { POWERS } from "./_fixtures/powers";
 
 const PATIENT_ID = "00000000-0000-0000-0000-000000000001";
 const STUDY_ID = "33333333-3333-3333-3333-333333333333";
@@ -70,6 +71,7 @@ const PATIENT = {
   contacts: [],
   managed_by_subject_id: ME.subject_id,
   self_user_subject_id: null,
+  my_permissions: POWERS.holder,
   origin: "mine" as const,
   created_at: "2025-01-01T00:00:00Z",
   etag: "etag-pat-1",
@@ -92,6 +94,7 @@ const STUDY = {
   study_date: "2025-04-01",
   modalities: ["CT"],
   created_at: "2025-04-01T10:00:00Z",
+  my_permissions: POWERS.holder,
   series: [
     {
       id: SERIES_ID,

@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
+import HeaderMenu from "@/components/HeaderMenu";
 import NativeDialog from "@/components/NativeDialog";
 import {
   ApiError,
@@ -10,8 +11,22 @@ import {
   type NotifyShareLinkResult,
   type Patient,
   type PatientContact,
+  errorCode,
   patientsApi,
 } from "@/lib/api";
+import { initials } from "@/lib/initials";
+import type { RecordPowers } from "@/lib/recordPowers";
+
+const HOLDER_ERRORS = [
+  "contact_has_no_account",
+  "record_has_a_patient_account",
+  "account_is_another_patient",
+  "record_needs_a_holder",
+] as const;
+
+function isHolderError(code: string): code is (typeof HOLDER_ERRORS)[number] {
+  return (HOLDER_ERRORS as readonly string[]).includes(code);
+}
 
 /** What the promote flow produced: the delegation, plus the outcome of
  *  the invitation email when one was sent. ``delivery === null`` means
@@ -23,7 +38,7 @@ type DelegationOutcome = ContactDelegateResponse & {
 
 interface Props {
   patient: Patient;
-  isOwner: boolean;
+  powers: RecordPowers;
   /** Called after a successful promote / revoke so the parent can
    *  refresh the patient row and pick up the new ``delegation_*``
    *  fields on the contact. */
@@ -41,11 +56,12 @@ interface Props {
  * list of "people connected to this fascicolo" rather than two
  * disjoint sections (the older "Other contacts" + "Shares" split).
  */
-export default function PatientContactsPanel({ patient, isOwner, onChanged }: Props) {
+export default function PatientContactsPanel({ patient, powers, onChanged }: Props) {
   const t = useTranslations("patient");
   const [openDialogFor, setOpenDialogFor] = useState<string | null>(null);
   const [openChannelsFor, setOpenChannelsFor] = useState<string | null>(null);
   const [confirmDeleteFor, setConfirmDeleteFor] = useState<string | null>(null);
+  const [confirmHolderFor, setConfirmHolderFor] = useState<string | null>(null);
   const [pendingResult, setPendingResult] = useState<DelegationOutcome | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
 
@@ -77,32 +93,61 @@ export default function PatientContactsPanel({ patient, isOwner, onChanged }: Pr
     }
   };
 
+  const handleHolder = async (contactId: string | null) => {
+    setActionErr(null);
+    try {
+      if (contactId) await patientsApi.nameHolder(patient.id, contactId);
+      else await patientsApi.withdrawHolder(patient.id);
+      setConfirmHolderFor(null);
+      onChanged();
+    } catch (e) {
+      const code = errorCode(e);
+      setConfirmHolderFor(null);
+      setActionErr(
+        code && isHolderError(code) ? t(`holder.error.${code}`) : t("delegation.errorGeneric"),
+      );
+    }
+  };
+
+  // Who can open the record comes first and apart: a relative kept as a phone
+  // number and a doctor who reads everything are not the same kind of entry.
+  const withAccess = patient.contacts.filter((c) => c.delegation_share_link_id);
+  const withoutAccess = patient.contacts.filter((c) => !c.delegation_share_link_id);
+  const row = (c: PatientContact) => (
+    <ContactRow
+      key={c.id ?? `${c.label}-${c.email ?? ""}`}
+      contact={c}
+      canManage={powers.canManagePeople}
+      canNameHolder={powers.canNameHolder && !patient.self_user_subject_id}
+      canWithdrawHolder={powers.canNameHolder}
+      isPatient={
+        !!patient.self_user_subject_id && c.delegation_subject_id === patient.self_user_subject_id
+      }
+      onNameHolder={() => c.id && setConfirmHolderFor(c.id)}
+      onWithdrawHolder={() => handleHolder(null)}
+      onPromote={() => c.id && setOpenDialogFor(c.id)}
+      onRevoke={() => c.id && handleRevoke(c.id)}
+      onOpenChannels={() => c.id && setOpenChannelsFor(c.id)}
+      onDelete={() => c.id && setConfirmDeleteFor(c.id)}
+    />
+  );
+
   return (
-    <div style={{ marginTop: "0.75rem" }}>
-      <p className="meta" style={{ marginBottom: "0.35rem", fontSize: "0.78rem" }}>
-        {t("otherContacts")}
-      </p>
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: "0.5rem",
-        }}
-      >
-        {patient.contacts.map((c) => (
-          <ContactChip
-            key={c.id ?? `${c.label}-${c.email ?? ""}`}
-            contact={c}
-            isOwner={isOwner}
-            onPromote={() => c.id && setOpenDialogFor(c.id)}
-            onRevoke={() => c.id && handleRevoke(c.id)}
-            onOpenChannels={() => c.id && setOpenChannelsFor(c.id)}
-            onDelete={() => c.id && setConfirmDeleteFor(c.id)}
-          />
-        ))}
-      </div>
+    <div className="people">
+      {withAccess.length > 0 && (
+        <section>
+          <h2>{t("peopleWithAccess")}</h2>
+          <ul>{withAccess.map(row)}</ul>
+        </section>
+      )}
+      {withoutAccess.length > 0 && (
+        <section>
+          <h2>{t("peopleWithoutAccess")}</h2>
+          <ul>{withoutAccess.map(row)}</ul>
+        </section>
+      )}
       {actionErr && (
-        <p style={{ color: "var(--bv-error, #cf6e6e)", fontSize: "0.8rem", marginTop: "0.4rem" }}>
+        <p className="error" role="alert">
           {actionErr}
         </p>
       )}
@@ -129,6 +174,13 @@ export default function PatientContactsPanel({ patient, isOwner, onChanged }: Pr
           onChanged={onChanged}
         />
       )}
+      {confirmHolderFor && (
+        <NameHolderDialog
+          contact={patient.contacts.find((c) => c.id === confirmHolderFor) ?? null}
+          onCancel={() => setConfirmHolderFor(null)}
+          onConfirm={() => handleHolder(confirmHolderFor)}
+        />
+      )}
       {confirmDeleteFor && (
         <DeleteContactDialog
           contact={patient.contacts.find((c) => c.id === confirmDeleteFor) ?? null}
@@ -140,150 +192,109 @@ export default function PatientContactsPanel({ patient, isOwner, onChanged }: Pr
   );
 }
 
-// --- Per-contact chip --------------------------------------------------
+// --- One person --------------------------------------------------------
 
-function ContactChip({
+function ContactRow({
   contact,
-  isOwner,
+  canManage,
+  canNameHolder,
+  canWithdrawHolder,
+  isPatient,
   onPromote,
   onRevoke,
   onOpenChannels,
   onDelete,
+  onNameHolder,
+  onWithdrawHolder,
 }: {
   contact: PatientContact;
-  isOwner: boolean;
+  canManage: boolean;
+  canNameHolder: boolean;
+  canWithdrawHolder: boolean;
+  /** This contact is the person the record is about, with their own account. */
+  isPatient: boolean;
   onPromote: () => void;
   onRevoke: () => void;
   onOpenChannels: () => void;
   onDelete: () => void;
+  onNameHolder: () => void;
+  onWithdrawHolder: () => void;
 }) {
   const t = useTranslations("patient");
   const isDelegated = !!contact.delegation_share_link_id;
   const level = contact.delegation_level;
 
   return (
-    <div
-      style={{
-        padding: "0.4rem 0.65rem",
-        background: isDelegated
-          ? "color-mix(in srgb, var(--bv-accent, #e96b1f) 8%, var(--bv-card-bg))"
-          : "var(--bv-card-bg)",
-        border: isDelegated
-          ? "1px solid color-mix(in srgb, var(--bv-accent, #e96b1f) 35%, transparent)"
-          : "1px solid var(--bv-card-border)",
-        borderRadius: "var(--bv-r-sm)",
-        fontSize: "0.85rem",
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "0.5rem",
-        flexWrap: "wrap",
-      }}
-    >
-      <strong>{contact.label}</strong>
-      {contact.relationship && (
-        <span className="meta" style={{ fontSize: "0.78rem" }}>
-          ({contact.relationship})
+    <li className="person">
+      <span aria-hidden className="avatar avatar--sm">
+        {initials(contact.label)}
+      </span>
+      <div className="person__who">
+        <strong>{contact.label}</strong>
+        {contact.relationship && <span className="meta"> {contact.relationship}</span>}
+        <div className="person__reach">
+          {contact.phone && <a href={`tel:${contact.phone}`}>{contact.phone}</a>}
+          {contact.email && <a href={`mailto:${contact.email}`}>{contact.email}</a>}
+        </div>
+        <span className="badges">
+          {isPatient && (
+            <span className="badge badge--patient" title={t("holder.badgeTitle")}>
+              {t("holder.badge")}
+            </span>
+          )}
+          {isDelegated && level && !isPatient && (
+            <span className="badge" title={t(`delegation.levelTitle.${level}` as const)}>
+              {t(`delegation.levelBadge.${level}` as const)}
+            </span>
+          )}
+          {contact.telegram_chat_id && (
+            <span className="badge badge--public">{t("telegramLinked")}</span>
+          )}
+          {contact.email_delivery_state === "bounced" && (
+            <span className="badge badge--llm">{t("emailBounced")}</span>
+          )}
         </span>
-      )}
-      {contact.phone && (
-        <a href={`tel:${contact.phone}`} style={{ fontSize: "0.82rem" }}>
-          {contact.phone}
-        </a>
-      )}
-      {contact.email && (
-        <a href={`mailto:${contact.email}`} style={{ fontSize: "0.82rem" }}>
-          {contact.email}
-        </a>
-      )}
-      {isDelegated && level && (
-        <span
-          style={{
-            fontSize: "0.72rem",
-            padding: "1px 6px",
-            borderRadius: 4,
-            background: "var(--bv-accent, #e96b1f)",
-            color: "#fff",
-            letterSpacing: "0.02em",
-            textTransform: "uppercase",
-          }}
-          title={t(`delegation.levelTitle.${level}` as const)}
+      </div>
+      {canManage && contact.id && (
+        <HeaderMenu
+          label={
+            <>
+              {t("personManage")}
+              <span className="visually-hidden"> {contact.label}</span>
+            </>
+          }
         >
-          {t(`delegation.levelBadge.${level}` as const)}
-        </span>
-      )}
-      {contact.telegram_chat_id && (
-        <span
-          title="Telegram collegato"
-          style={{
-            fontSize: "0.7rem",
-            padding: "1px 6px",
-            borderRadius: 4,
-            background: "var(--bv-info-soft, #eef4ff)",
-            color: "var(--bv-info, #1e40af)",
-          }}
-        >
-          ✈ TG
-        </span>
-      )}
-      {contact.email_delivery_state === "bounced" && (
-        <span
-          title="Email bounced — controlla l'indirizzo"
-          style={{
-            fontSize: "0.7rem",
-            padding: "1px 6px",
-            borderRadius: 4,
-            background: "var(--bv-danger-soft, #fef2f2)",
-            color: "var(--bv-danger, #b91c1c)",
-          }}
-        >
-          ⚠ Bounce
-        </span>
-      )}
-      {isOwner && contact.id && (
-        <>
-          <button
-            type="button"
-            className="ghost"
-            onClick={onOpenChannels}
-            style={{
-              fontSize: "0.74rem",
-              padding: "2px 8px",
-              marginLeft: "0.25rem",
-            }}
-            title={t("channels.openTitle")}
-          >
+          {!isDelegated && (
+            <button type="button" onClick={onPromote}>
+              {t("delegation.promoteAction")}
+            </button>
+          )}
+          <button type="button" onClick={onOpenChannels}>
             {t("channels.openAction")}
           </button>
-          <button
-            type="button"
-            className="ghost"
-            onClick={isDelegated ? onRevoke : onPromote}
-            style={{
-              fontSize: "0.74rem",
-              padding: "2px 8px",
-            }}
-            title={isDelegated ? t("delegation.revokeTitle") : t("delegation.promoteTitle")}
-          >
-            {isDelegated ? t("delegation.revokeAction") : t("delegation.promoteAction")}
-          </button>
-          <button
-            type="button"
-            className="ghost"
-            onClick={onDelete}
-            style={{
-              fontSize: "0.74rem",
-              padding: "2px 8px",
-              // --bv-danger is a foreground red; used as a background it
-              // renders dark-on-dark in the dark theme.
-              color: "var(--bv-danger)",
-            }}
-            title={t("contactDelete.title", { name: contact.label })}
-          >
-            {t("contactDelete.action")}
-          </button>
-        </>
+          {isDelegated && canNameHolder && (
+            <button type="button" onClick={onNameHolder}>
+              {t("holder.nameAction")}
+            </button>
+          )}
+          {isPatient && canWithdrawHolder && (
+            <button type="button" onClick={onWithdrawHolder}>
+              {t("holder.withdrawAction")}
+            </button>
+          )}
+          {isDelegated && !isPatient && (
+            <button type="button" className="danger-text" onClick={onRevoke}>
+              {t("delegation.revokeAction")}
+            </button>
+          )}
+          {!isPatient && (
+            <button type="button" className="danger-text" onClick={onDelete}>
+              {t("contactDelete.action")}
+            </button>
+          )}
+        </HeaderMenu>
       )}
-    </div>
+    </li>
   );
 }
 
@@ -363,6 +374,47 @@ function DeleteContactDialog({
               : isDelegated
                 ? t("contactDelete.confirmWithRevoke")
                 : t("contactDelete.confirm")}
+          </button>
+        </div>
+      </div>
+    </NativeDialog>
+  );
+}
+
+/**
+ * Confirms that a contact is the patient. It gives them everything on their
+ * own record, erasing it included, so it says so before it is done.
+ */
+function NameHolderDialog({
+  contact,
+  onCancel,
+  onConfirm,
+}: {
+  contact: PatientContact | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const t = useTranslations("patient");
+  const [busy, setBusy] = useState(false);
+  if (!contact) return null;
+  return (
+    <NativeDialog open onClose={onCancel} className="bv-dialog">
+      <div className="dialog-body">
+        <h3>{t("holder.dialogTitle", { name: contact.label })}</h3>
+        <p>{t("holder.dialogText", { name: contact.label })}</p>
+        <div className="dialog-body__actions">
+          <button type="button" className="ghost" onClick={onCancel} disabled={busy}>
+            {t("contactDelete.cancel")}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setBusy(true);
+              onConfirm();
+            }}
+            disabled={busy}
+          >
+            {t("holder.confirm")}
           </button>
         </div>
       </div>

@@ -32,7 +32,7 @@ import type { EventStatus, PatientTask, TaskStatus, TimelineEvent } from "@/lib/
 
 interface Props {
   patientId: string;
-  isOwner?: boolean;
+  canWrite?: boolean;
 }
 
 type SortDir = "desc" | "asc";
@@ -86,7 +86,7 @@ function parseStatusParam<S extends string>(
   return out;
 }
 
-export default function MergedTimelineView({ patientId, isOwner = false }: Props) {
+export default function MergedTimelineView({ patientId, canWrite = false }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const t = useTranslations("timeline");
@@ -373,7 +373,7 @@ export default function MergedTimelineView({ patientId, isOwner = false }: Props
       {selectedEventId && (
         <EventDrawer
           eventId={selectedEventId}
-          isOwner={isOwner}
+          canWrite={canWrite}
           onClose={() => setSelectedEventId(null)}
           onChanged={() => {
             setSelectedEventId(null);
@@ -384,7 +384,7 @@ export default function MergedTimelineView({ patientId, isOwner = false }: Props
       {selectedTaskId && (
         <TaskDrawer
           taskId={selectedTaskId}
-          isOwner={isOwner}
+          canWrite={canWrite}
           onClose={() => setSelectedTaskId(null)}
           onChanged={() => {
             setSelectedTaskId(null);

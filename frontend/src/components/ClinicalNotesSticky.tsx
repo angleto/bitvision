@@ -27,7 +27,7 @@ import { ApiError, type Patient, patientsApi } from "@/lib/api";
 
 interface Props {
   patient: Patient;
-  isOwner: boolean;
+  canWrite: boolean;
   /** Called after a successful save so the parent can refresh its
    *  ``patient`` snapshot (etag, updated_at). */
   onUpdated: () => void | Promise<void>;
@@ -97,7 +97,7 @@ function writePersistedExpanded(patientId: string, value: boolean): void {
   }
 }
 
-export default function ClinicalNotesSticky({ patient, isOwner, onUpdated }: Props) {
+export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Props) {
   const t = useTranslations("clinicalNotesSticky");
   const sectionRef = useRef<HTMLElement | null>(null);
   // Initialiser runs once on mount; thereafter the persistence
@@ -388,7 +388,7 @@ export default function ClinicalNotesSticky({ patient, isOwner, onUpdated }: Pro
               {expanded ? "▾" : "▸"} {expanded ? t("collapse") : t("expand")}
             </button>
           )}
-          {isOwner && !editing && (
+          {canWrite && !editing && (
             <button
               type="button"
               className="ghost"
@@ -523,7 +523,7 @@ export default function ClinicalNotesSticky({ patient, isOwner, onUpdated }: Pro
             fontStyle: "italic",
           }}
         >
-          {isOwner ? t("empty") : t("emptyReadOnly")}
+          {canWrite ? t("empty") : t("emptyReadOnly")}
         </p>
       )}
     </section>

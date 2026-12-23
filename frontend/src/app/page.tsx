@@ -29,8 +29,8 @@ function Icon({
         width: 56,
         height: 56,
         borderRadius: 12,
-        background: "var(--bv-card-bg-soft, rgba(0, 122, 204, 0.08))",
-        color: "var(--bv-accent, #0a84ff)",
+        background: "var(--bv-accent-soft)",
+        color: "var(--bv-accent)",
         marginBottom: "0.6rem",
       }}
     >
@@ -119,10 +119,10 @@ interface Capability {
 }
 
 const CAPABILITIES: Capability[] = [
-  { iconKey: "viewer", titleKey: "viewerTitle", bodyKey: "viewerBody" },
   { iconKey: "fascicolo", titleKey: "fascicoloTitle", bodyKey: "fascicoloBody" },
-  { iconKey: "ai", titleKey: "aiTitle", bodyKey: "aiBody" },
   { iconKey: "sharing", titleKey: "sharingTitle", bodyKey: "sharingBody" },
+  { iconKey: "viewer", titleKey: "viewerTitle", bodyKey: "viewerBody" },
+  { iconKey: "ai", titleKey: "aiTitle", bodyKey: "aiBody" },
   { iconKey: "openData", titleKey: "openDataTitle", bodyKey: "openDataBody" },
   { iconKey: "openSource", titleKey: "openSourceTitle", bodyKey: "openSourceBody" },
 ];
@@ -138,36 +138,21 @@ export default async function HomePage() {
         padding: "2.5rem 1.25rem 3rem",
       }}
     >
-      <section style={{ textAlign: "center", marginBottom: "2.75rem" }}>
-        <h1 style={{ marginBottom: "0.6rem", fontSize: "2.2rem", lineHeight: 1.15 }}>
-          {t("headline")}
-        </h1>
-        <p
-          className="meta"
-          style={{
-            maxWidth: 640,
-            margin: "0 auto",
-            fontSize: "1.02rem",
-            lineHeight: 1.5,
-          }}
-        >
-          {t("tagline")}
-        </p>
+      <section className="hero">
+        <h1>{t("headline")}</h1>
+        <p>{t("tagline")}</p>
+        <div className="hero__actions">
+          <Link href="/register" className="button-link">
+            {t("ctaStart")}
+          </Link>
+          <Link href="/login" className="button-link button-link--soft">
+            {t("ctaLogin")}
+          </Link>
+        </div>
       </section>
 
       <section aria-labelledby="capabilities-title">
-        <h2
-          id="capabilities-title"
-          style={{
-            textAlign: "center",
-            fontSize: "0.9rem",
-            textTransform: "uppercase",
-            letterSpacing: "0.08em",
-            color: "var(--bv-muted, #6b7280)",
-            marginBottom: "1.5rem",
-            fontWeight: 600,
-          }}
-        >
+        <h2 id="capabilities-title" style={{ textAlign: "center" }}>
           {t("capabilitiesTitle")}
         </h2>
         <div

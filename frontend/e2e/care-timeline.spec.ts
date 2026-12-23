@@ -35,6 +35,7 @@ import {
   revisionsForFirstPhase,
   svgExport,
 } from "./_fixtures/care_timeline_responses";
+import { POWERS } from "./_fixtures/powers";
 
 // ---------------------------------------------------------------------
 // Configuration
@@ -212,6 +213,7 @@ async function installMocks(page: Page, state: State) {
       // documentation; with the admin user above this field is unused).
       managed_by_subject_id: "00000000-0000-0000-0000-0000000000aa",
       self_user_subject_id: null,
+      my_permissions: POWERS.holder,
       origin: "mine",
     }),
   );

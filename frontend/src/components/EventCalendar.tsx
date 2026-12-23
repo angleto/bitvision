@@ -26,7 +26,7 @@ interface Props {
   patientIds?: string[];
   patientLabels?: Record<string, string>; // for global aggregator
   initialView?: CalendarView;
-  isOwner?: boolean;
+  canWrite?: boolean;
 }
 
 const DEFAULT_VISIBLE_STATUSES: ReadonlySet<EventStatus> = new Set([
@@ -41,7 +41,7 @@ export default function EventCalendar({
   patientIds,
   patientLabels,
   initialView = "week",
-  isOwner = false,
+  canWrite = false,
 }: Props) {
   const [view, setView] = useState<CalendarView>(initialView);
   const [anchorDate, setAnchorDate] = useState<Date>(() => {
@@ -210,7 +210,7 @@ export default function EventCalendar({
       {selected && (
         <EventDrawer
           eventId={selected.event_id}
-          isOwner={isOwner}
+          canWrite={canWrite}
           onClose={() => setSelected(null)}
           onChanged={() => {
             refresh();

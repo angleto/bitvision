@@ -32,8 +32,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import SearchSidebar, { EMPTY_FILTERS, type SearchFilters } from "@/components/SearchSidebar";
-import { useAuth } from "@/lib/auth-context";
 import { ApiError, type HybridSearchOut, type Paginated, type Study, searchApi } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 
 type Mode = "studies" | "metadata";
 

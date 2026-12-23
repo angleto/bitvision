@@ -31,7 +31,7 @@ import { eventStatusStyle } from "@/lib/event_status_style";
 
 interface Props {
   eventId: string;
-  isOwner: boolean;
+  canWrite: boolean;
   onClose: () => void;
   onChanged: () => void;
 }
@@ -45,7 +45,7 @@ const ALLOWED_FROM: Record<EventStatus, ActionKind[]> = {
   rescheduled: [],
 };
 
-export default function EventDrawer({ eventId, isOwner, onClose, onChanged }: Props) {
+export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: Props) {
   const t = useTranslations("eventActions");
   const tStatus = useTranslations("eventStatus");
   const locale = useLocale();
@@ -263,7 +263,7 @@ export default function EventDrawer({ eventId, isOwner, onClose, onChanged }: Pr
               <h4 style={sectionHeading}>{t("phaseLabel")}</h4>
               {phases === null ? (
                 <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--bv-fg-soft)" }}>…</p>
-              ) : isOwner ? (
+              ) : canWrite ? (
                 <>
                   <select
                     value={currentPhaseId ?? ""}
@@ -350,7 +350,7 @@ export default function EventDrawer({ eventId, isOwner, onClose, onChanged }: Pr
               <h4 style={sectionHeading}>{t("attachmentsLabel")}</h4>
               <AttachmentsManager eventId={event.id} patientId={event.patient_id} />
             </section>
-            {isOwner && (
+            {canWrite && (
               <div
                 style={{
                   display: "flex",

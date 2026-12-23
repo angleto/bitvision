@@ -25,10 +25,11 @@ import {
   foldersApi,
   patientTreeApi,
 } from "@/lib/api";
+import type { RecordPowers } from "@/lib/recordPowers";
 
 interface Props {
   patientId: string;
-  isOwner: boolean;
+  powers: RecordPowers;
 }
 
 const VIEW_MODE_KEYS: ReadonlyArray<
@@ -79,7 +80,8 @@ const BULK_KINDS: ReadonlySet<ItemKind> = new Set([
   "consultation",
 ]);
 
-export default function FascicoloDriveLayout({ patientId, isOwner }: Props) {
+export default function FascicoloDriveLayout({ patientId, powers }: Props) {
+  const { canWrite, canDelete, canShare } = powers;
   const tFasc = useTranslations("fascicolo");
   const tExport = useTranslations("export");
   // Initial folder path comes from ``?path=`` in the URL so deep-links
@@ -804,7 +806,7 @@ export default function FascicoloDriveLayout({ patientId, isOwner }: Props) {
           <Breadcrumb
             segments={breadcrumb}
             onNavigate={navigate}
-            onDropOnSegment={isOwner ? handleDropOnBreadcrumb : undefined}
+            onDropOnSegment={canWrite ? handleDropOnBreadcrumb : undefined}
             draggingId={draggingNodeId}
           />
 
@@ -864,7 +866,7 @@ export default function FascicoloDriveLayout({ patientId, isOwner }: Props) {
                 }
               />
             ))}
-            {isOwner && (
+            {canWrite && (
               <button
                 type="button"
                 className="ghost"
@@ -896,7 +898,7 @@ export default function FascicoloDriveLayout({ patientId, isOwner }: Props) {
           </div>
         </div>
 
-        {newFolderOpen && isOwner && (
+        {newFolderOpen && canWrite && (
           <form
             onSubmit={handleCreateFolder}
             className="card"
@@ -957,7 +959,7 @@ export default function FascicoloDriveLayout({ patientId, isOwner }: Props) {
             >
               {tFasc("batch.clearSelection")}
             </button>
-            {isOwner && (
+            {canWrite && (
               <>
                 <button
                   type="button"
@@ -968,27 +970,31 @@ export default function FascicoloDriveLayout({ patientId, isOwner }: Props) {
                 >
                   {tFasc("batch.moveInFolder")}
                 </button>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() => setReassignOpen(true)}
-                  style={{ fontSize: "0.85rem" }}
-                  title={tFasc("batch.moveToOtherPatientTitle")}
-                >
-                  {tFasc("batch.moveToOtherPatient")}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleBatchDelete}
-                  style={{
-                    background: "var(--bv-danger, #b42318)",
-                    color: "#fff",
-                    border: "1px solid var(--bv-danger, #b42318)",
-                    fontSize: "0.85rem",
-                  }}
-                >
-                  {tFasc("batch.deleteSelected")}
-                </button>
+                {canDelete && (
+                  <>
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() => setReassignOpen(true)}
+                      style={{ fontSize: "0.85rem" }}
+                      title={tFasc("batch.moveToOtherPatientTitle")}
+                    >
+                      {tFasc("batch.moveToOtherPatient")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleBatchDelete}
+                      style={{
+                        background: "var(--bv-danger, #b42318)",
+                        color: "#fff",
+                        border: "1px solid var(--bv-danger, #b42318)",
+                        fontSize: "0.85rem",
+                      }}
+                    >
+                      {tFasc("batch.deleteSelected")}
+                    </button>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -1005,19 +1011,20 @@ export default function FascicoloDriveLayout({ patientId, isOwner }: Props) {
               nodes={sortedNodes}
               viewMode={viewMode}
               onNavigate={navigate}
-              onDeleteFolder={isOwner ? handleDeleteFolder : undefined}
-              selectedIds={isOwner ? new Set(selectedNodes.keys()) : null}
-              onToggleSelection={isOwner ? toggleSelection : undefined}
-              onSetSelection={isOwner ? setSelection : undefined}
-              onDropOnNode={isOwner ? handleDropOnNode : undefined}
+              onDeleteFolder={canDelete ? handleDeleteFolder : undefined}
+              selectedIds={canWrite ? new Set(selectedNodes.keys()) : null}
+              onToggleSelection={canWrite ? toggleSelection : undefined}
+              onSetSelection={canWrite ? setSelection : undefined}
+              onDropOnNode={canWrite ? handleDropOnNode : undefined}
               onDragStartId={setDraggingNodeId}
               onDragEnd={() => setDraggingNodeId(null)}
-              onRenameItem={isOwner ? handleRenameItem : undefined}
+              onRenameItem={canWrite ? handleRenameItem : undefined}
               parentNavigation={parentNavigation}
-              onDropOnParent={isOwner ? handleDropOnParent : undefined}
-              onHardlinkItem={isOwner ? (n) => setHardlinkTarget(n) : undefined}
-              onHardlinkOnNode={isOwner ? handleHardlinkOnNode : undefined}
-              onHardlinkOnParent={isOwner ? handleHardlinkOnParent : undefined}
+              onDropOnParent={canWrite ? handleDropOnParent : undefined}
+              canShare={canShare}
+              onHardlinkItem={canWrite ? (n) => setHardlinkTarget(n) : undefined}
+              onHardlinkOnNode={canWrite ? handleHardlinkOnNode : undefined}
+              onHardlinkOnParent={canWrite ? handleHardlinkOnParent : undefined}
             />
           </div>
         )}

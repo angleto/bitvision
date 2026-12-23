@@ -19,7 +19,7 @@
 // strongest possible "they actually opened it" signal for the grantor),
 // so there is no separate, confusing "I received it" button.
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useParams, useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -128,6 +128,7 @@ function resourceHref(info: ShareInfo | null): string {
 
 export default function SharedInfoPage() {
   const t = useTranslations("sharedLanding");
+  const locale = useLocale();
   const tAttach = useTranslations("shareAttach");
   const params = useParams<{ token: string }>();
   const router = useRouter();
@@ -250,36 +251,14 @@ export default function SharedInfoPage() {
     return (
       <main>
         <BrandedShell brandTag={t("brandTag")}>
-          <div
-            aria-live="polite"
-            style={{
-              border: "1px solid var(--bv-success, #047857)",
-              background: "var(--bv-success-soft, #ecfdf5)",
-              borderRadius: 8,
-              padding: "0.9rem 1rem",
-              marginBottom: "1rem",
-            }}
-          >
-            <strong style={{ fontSize: "1.05rem" }}>✓ {t("accessGranted")}</strong>
-            <div className="meta" style={{ marginTop: "0.25rem" }}>
-              {t("receiptAuto")}
-            </div>
+          <div aria-live="polite" className="shared-page__note shared-page__note--ok">
+            <strong>{t("accessGranted")}</strong> {t("receiptAuto")}
           </div>
 
           <button
             type="button"
             onClick={() => router.push(resourceHref(info))}
-            style={{
-              width: "100%",
-              background: "#111",
-              color: "#fff",
-              border: "none",
-              borderRadius: 8,
-              padding: "0.8rem 1rem",
-              fontSize: "1.05rem",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
+            className="shared-page__main-action"
           >
             {goLabel} →
           </button>
@@ -287,18 +266,9 @@ export default function SharedInfoPage() {
           {/* Keep-access card. Hidden once the link is already on an
               account (neither claimable nor bindable). */}
           {(info.claimable || info.bindable) && (
-            <div
-              className="card"
-              style={{
-                marginTop: "1rem",
-                borderColor: "var(--bv-accent, #2563eb)",
-                background: "var(--bv-accent-soft, #eff6ff)",
-              }}
-            >
-              <h3 style={{ marginTop: 0, marginBottom: "0.25rem" }}>{t("keepAccessTitle")}</h3>
-              <p className="meta" style={{ fontSize: "0.9rem", marginTop: 0 }}>
-                {t("keepAccessBody")}
-              </p>
+            <div className="card shared-page__keep">
+              <h2>{t("keepAccessTitle")}</h2>
+              <p className="meta">{t("keepAccessBody")}</p>
 
               {/* Existing account → sign in here and keep the access. */}
               {(info.bindable || attachOpen) && (
@@ -310,28 +280,10 @@ export default function SharedInfoPage() {
                 !attachOpen &&
                 (!regOpen ? (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => setRegOpen(true)}
-                      style={{
-                        width: "100%",
-                        marginTop: "0.5rem",
-                        background: "var(--bv-accent, #2563eb)",
-                        color: "#fff",
-                        border: "none",
-                        borderRadius: 6,
-                        padding: "0.55rem 0.9rem",
-                        fontWeight: 500,
-                        cursor: "pointer",
-                      }}
-                    >
+                    <button type="button" onClick={() => setRegOpen(true)}>
                       {t("createAccountCta")}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setAttachOpen(true)}
-                      style={{ width: "100%", marginTop: "0.5rem" }}
-                    >
+                    <button type="button" className="ghost" onClick={() => setAttachOpen(true)}>
                       {tAttach("toggle")}
                     </button>
                   </>
@@ -343,23 +295,11 @@ export default function SharedInfoPage() {
                     submit={(body) => authApi.shareSessionClaim(body)}
                   />
                 ))}
+              <p className="meta">{t("skipForNow")}</p>
             </div>
           )}
 
-          <p className="meta" style={{ marginTop: "0.75rem", fontSize: "0.8rem" }}>
-            {t("skipForNow")}
-          </p>
-          <footer
-            style={{
-              marginTop: "1rem",
-              paddingTop: "0.75rem",
-              borderTop: "1px solid var(--border, #e5e7eb)",
-              fontSize: "0.78rem",
-              opacity: 0.7,
-            }}
-          >
-            {t("footerAuditNote")}
-          </footer>
+          <footer className="shared-page__footer">{t("footerAuditNote")}</footer>
         </BrandedShell>
       </main>
     );
@@ -374,57 +314,36 @@ export default function SharedInfoPage() {
           <p className="meta">{t("sharedBy", { grantor })}</p>
         </header>
 
-        {info.deidentified ? (
-          <div
-            role="note"
-            style={{
-              border: "1px solid var(--bv-success, #047857)",
-              background: "var(--bv-success-soft, #ecfdf5)",
-              borderRadius: 6,
-              padding: "0.5rem 0.75rem",
-              marginBottom: "0.75rem",
-              fontSize: "0.85rem",
-            }}
-          >
-            <strong>{t("deidentifiedBannerTitle")}</strong> {t("deidentifiedBannerBody")}
-          </div>
-        ) : (
-          <div
-            role="note"
-            style={{
-              border: "1px solid var(--bv-warning, #b45309)",
-              background: "var(--bv-warning-soft, #fef3c7)",
-              borderRadius: 6,
-              padding: "0.5rem 0.75rem",
-              marginBottom: "0.75rem",
-              fontSize: "0.85rem",
-            }}
-          >
-            <strong>{t("originalBannerTitle")}</strong> {t("originalBannerBody")}
-          </div>
-        )}
+        <p className="shared-page__note">{t(info.deidentified ? "nameHidden" : "nameVisible")}</p>
 
         <div className="card">
-          <div className="badges" style={{ marginBottom: "0.5rem" }}>
-            {info.modalities.map((m) => (
-              <span key={m} className="badge">
-                {m}
-              </span>
-            ))}
-          </div>
+          {info.modalities.length > 0 && (
+            <div className="badges" style={{ marginBottom: "0.5rem" }}>
+              {info.modalities.map((m) => (
+                <span key={m} className="badge">
+                  {m}
+                </span>
+              ))}
+            </div>
+          )}
           {info.study_date && (
             <div className="meta">
               {t("studyDate")}: {info.study_date}
             </div>
           )}
-          {(info.total_files != null || info.total_bytes != null) && (
+          {Boolean(info.total_files) && (
             <div className="meta" style={{ marginTop: "0.35rem" }}>
               {t("contentSummary", { files: info.total_files ?? 0, size: sizeSuffix })}
             </div>
           )}
           {expiresAt && (
             <div className="meta" style={{ marginTop: "0.35rem" }}>
-              {isExpired ? t("expiredOn") : t("expiresOn")}: {expiresAt.toLocaleString()}
+              {isExpired ? t("expiredOn") : t("expiresOn")}:{" "}
+              {expiresAt.toLocaleDateString(locale, {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })}
             </div>
           )}
           {info.max_uses !== null && (
@@ -443,7 +362,7 @@ export default function SharedInfoPage() {
                   width: "100%",
                   height: 6,
                   borderRadius: 3,
-                  background: "var(--bv-card-border, #e5e7eb)",
+                  background: "var(--bv-card-border)",
                   overflow: "hidden",
                   position: "relative",
                 }}
@@ -453,7 +372,7 @@ export default function SharedInfoPage() {
                     position: "absolute",
                     inset: 0,
                     width: prepPct != null ? `${prepPct}%` : "30%",
-                    background: "var(--bv-accent, #2563eb)",
+                    background: "var(--bv-accent)",
                     transition: "width 0.4s ease",
                   }}
                 />
@@ -461,11 +380,8 @@ export default function SharedInfoPage() {
             </div>
           )}
           {prepFailed && (
-            <div
-              className="meta"
-              style={{ marginTop: "0.5rem", color: "var(--bv-danger, #b91c1c)" }}
-            >
-              ⚠ {t("prepFailed")}
+            <div className="meta" style={{ marginTop: "0.5rem", color: "var(--bv-danger)" }}>
+              {t("prepFailed")}
             </div>
           )}
         </div>
@@ -476,33 +392,21 @@ export default function SharedInfoPage() {
           </p>
         ) : info.requires_password ? (
           <form onSubmit={(e) => void handleSubmitPassword(e)} style={{ marginTop: "0.9rem" }}>
-            <label style={{ display: "block", marginBottom: "0.5rem" }}>
-              <span className="meta">{t("passwordRequired")}</span>
+            <label className="shared-page__password">
+              <span>{t("passwordRequired", { grantor })}</span>
               <input
                 ref={passwordInputRef}
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={openBusy}
-                placeholder={t("passwordPlaceholder")}
-                style={{ width: "100%", marginTop: "0.3rem" }}
+                autoComplete="off"
               />
             </label>
             <button
               type="submit"
               disabled={openBusy || !password}
-              style={{
-                width: "100%",
-                background: "#111",
-                color: "#fff",
-                border: "none",
-                borderRadius: 8,
-                padding: "0.8rem 1rem",
-                fontSize: "1.05rem",
-                fontWeight: 600,
-                cursor: openBusy || !password ? "not-allowed" : "pointer",
-                opacity: !password ? 0.6 : 1,
-              }}
+              className="shared-page__main-action"
             >
               {openBusy ? t("opening") : t("openButton")}
             </button>
@@ -512,45 +416,23 @@ export default function SharedInfoPage() {
             type="button"
             onClick={() => void runVerify(null)}
             disabled={openBusy}
-            style={{
-              width: "100%",
-              marginTop: "0.9rem",
-              background: "#111",
-              color: "#fff",
-              border: "none",
-              borderRadius: 8,
-              padding: "0.8rem 1rem",
-              fontSize: "1.1rem",
-              fontWeight: 600,
-              cursor: openBusy ? "wait" : "pointer",
-            }}
+            className="shared-page__main-action"
           >
             {openBusy ? t("opening") : t("openButton")}
           </button>
         )}
 
-        {/* Secondary: direct ZIP download (no-password links only). */}
-        {!info.requires_password && !isExpired && !noUsesLeft && (
+        {/* Secondary: direct ZIP download (no-password links only), shown
+            only when an archive is being or has been prepared: a whole
+            record has none, and the button stayed disabled forever. */}
+        {prepStatus !== null && !info.requires_password && !isExpired && !noUsesLeft && (
           <a
             href={canDirectDownload ? directDownloadUrl : undefined}
             aria-disabled={!canDirectDownload}
             onClick={(e) => {
               if (!canDirectDownload) e.preventDefault();
             }}
-            style={{
-              display: "block",
-              textAlign: "center",
-              marginTop: "0.5rem",
-              padding: "0.5rem 0.9rem",
-              borderRadius: 6,
-              border: "1px solid var(--bv-card-border, #e5e7eb)",
-              background: "var(--bv-card-bg, #fff)",
-              color: "var(--bv-fg-soft, #475569)",
-              textDecoration: "none",
-              cursor: canDirectDownload ? "pointer" : "not-allowed",
-              opacity: canDirectDownload ? 1 : 0.6,
-              fontSize: "0.9rem",
-            }}
+            className="button-link button-link--soft shared-page__download"
           >
             {prepReady
               ? t("downloadDicomButton")
@@ -563,22 +445,12 @@ export default function SharedInfoPage() {
         )}
 
         {verifyErr && (
-          <p className="error" style={{ fontSize: "0.85rem", marginTop: "0.5rem" }}>
+          <p className="error" role="alert">
             {verifyErr}
           </p>
         )}
 
-        <footer
-          style={{
-            marginTop: "1.25rem",
-            paddingTop: "0.75rem",
-            borderTop: "1px solid var(--border, #e5e7eb)",
-            fontSize: "0.78rem",
-            opacity: 0.7,
-          }}
-        >
-          {t("footerAuditNote")}
-        </footer>
+        <footer className="shared-page__footer">{t("footerAuditNote")}</footer>
       </BrandedShell>
     </main>
   );
@@ -592,18 +464,8 @@ function BrandedShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="form" style={{ maxWidth: 640 }}>
-      <div
-        style={{
-          fontSize: "0.78rem",
-          opacity: 0.6,
-          letterSpacing: "0.05em",
-          marginBottom: "0.5rem",
-          textTransform: "uppercase",
-        }}
-      >
-        {brandTag}
-      </div>
+    <div className="form shared-page">
+      <p className="shared-page__brand">{brandTag}</p>
       {children}
     </div>
   );

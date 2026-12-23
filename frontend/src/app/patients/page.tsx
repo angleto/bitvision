@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -9,6 +9,7 @@ import { useModal } from "@/components/ModalHost";
 import SendIcon from "@/components/icons/SendIcon";
 import { ApiError, type Paginated, type Patient, type PatientScope, patientsApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { initials } from "@/lib/initials";
 
 // Map each scope to the i18n keys for its label + tooltip. Resolved
 // once at render time via ``useTranslations("patientsList")`` so the
@@ -36,11 +37,12 @@ function isPatientScope(value: string | null): value is PatientScope {
 }
 
 export default function PatientsPage() {
+  const tPatients = useTranslations("patientsList");
   return (
     <Suspense
       fallback={
         <main>
-          <p className="meta">Loading...</p>
+          <p className="meta">{tPatients("loading")}</p>
         </main>
       }
     >
@@ -71,9 +73,9 @@ function PatientsList() {
       });
       setData(resp);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "load failed");
+      setErr(e instanceof ApiError ? e.message : tPatients("loadFailed"));
     }
-  }, [q, scope, tag]);
+  }, [q, scope, tag, tPatients]);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,14 +90,14 @@ function PatientsList() {
         });
         if (!cancelled) setData(resp);
       } catch (e) {
-        if (!cancelled) setErr(e instanceof ApiError ? e.message : "load failed");
+        if (!cancelled) setErr(e instanceof ApiError ? e.message : tPatients("loadFailed"));
       }
     };
     run();
     return () => {
       cancelled = true;
     };
-  }, [q, scope, tag]);
+  }, [q, scope, tag, tPatients]);
 
   const clearTag = useCallback(() => {
     const params = new URLSearchParams();
@@ -118,7 +120,7 @@ function PatientsList() {
         await patientsApi.remove(patient.id);
         await reload();
       } catch (e) {
-        setErr(e instanceof ApiError ? e.message : "delete failed");
+        setErr(e instanceof ApiError ? e.message : tPatients("deleteFailed"));
       }
     },
     [modal, reload, tPatients],
@@ -140,98 +142,59 @@ function PatientsList() {
 
   return (
     <main>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "baseline",
-          justifyContent: "space-between",
-          gap: "1rem",
-        }}
-      >
-        <h1>
-          Patients
-          {q ? (
-            <span className="meta" style={{ marginLeft: "0.5rem" }}>
-              · search &quot;{q}&quot;
-            </span>
-          ) : null}
-        </h1>
-        <Link href="/patients/new">
-          <button type="button">+ New patient</button>
+      <header className="page-head">
+        <h1>{q ? tPatients("titleSearch", { q }) : tPatients("title")}</h1>
+        <Link href="/patients/new" className="button-link">
+          {tPatients("newPatient")}
         </Link>
-      </div>
+      </header>
 
       <ScopeBar scope={scope} onChange={setScope} />
 
       {tag && (
-        <div
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.5rem",
-            marginBottom: "1rem",
-            padding: "0.3rem 0.7rem",
-            border: "1px solid var(--bv-card-border, #e5e7eb)",
-            borderRadius: 999,
-            background: "#fff7ef",
-            fontSize: "0.85rem",
-          }}
-        >
-          <span className="meta" style={{ fontSize: "0.75rem" }}>
-            tag:
-          </span>
-          <strong>{tag}</strong>
-          <button
-            type="button"
-            className="ghost"
-            onClick={clearTag}
-            title={tPatients("tagFilterRemove")}
-            aria-label={tPatients("tagFilterRemove")}
-            style={{
-              padding: "0 0.35rem",
-              border: "none",
-              fontSize: "0.95rem",
-              lineHeight: 1,
-              color: "var(--bv-fg-soft, #475569)",
-            }}
-          >
-            ×
+        <p>
+          <button type="button" className="ghost" onClick={clearTag}>
+            {tPatients("tagFilter", { tag })}
+            <span aria-hidden>×</span>
+            <span className="visually-hidden">{tPatients("tagFilterRemove")}</span>
           </button>
-        </div>
-      )}
-
-      {err && <p className="error">{err}</p>}
-      {!data && !err && <p className="meta">Loading...</p>}
-
-      {data?.items.length === 0 && (
-        <p className="meta">
-          {scope === DEFAULT_SCOPE ? (
-            <>
-              No patients in this view.{" "}
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => setScope("public")}
-                style={{ padding: "0.1rem 0.5rem", fontSize: "0.85rem" }}
-              >
-                Browse public datasets
-              </button>{" "}
-              or <Link href="/patients/new">create a new Health Record</Link>.
-            </>
-          ) : (
-            <>
-              No patients found. <Link href="/patients">Reset filters</Link>.
-            </>
-          )}
         </p>
       )}
 
+      {err && (
+        <p className="error" role="alert">
+          {err}
+        </p>
+      )}
+      {!data && !err && <p className="meta">{tPatients("loading")}</p>}
+
+      {data?.items.length === 0 && (
+        <section className="empty-state">
+          {scope === DEFAULT_SCOPE && !q && !tag ? (
+            <>
+              <h2>{tPatients("emptyTitle")}</h2>
+              <p>{tPatients("emptyBody")}</p>
+              <div className="empty-state__actions">
+                <Link href="/patients/new" className="button-link">
+                  {tPatients("newPatient")}
+                </Link>
+                <button type="button" className="ghost" onClick={() => setScope("public")}>
+                  {tPatients("browsePublic")}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2>{tPatients("noMatchTitle")}</h2>
+              <Link href="/patients">{tPatients("resetFilters")}</Link>
+            </>
+          )}
+        </section>
+      )}
+
       {data?.items.map((p) => {
-        const canDelete =
-          !!user &&
-          (user.is_admin ||
-            user.subject_id === p.managed_by_subject_id ||
-            user.subject_id === p.self_user_subject_id);
+        // Erasing a whole record belongs to whoever holds it.
+        const canDelete = !!user && (user.is_admin || p.origin === "mine");
         return (
           <PatientCard
             key={p.id}
@@ -246,7 +209,7 @@ function PatientsList() {
 
       {data && data.total > data.items.length ? (
         <p className="meta">
-          Showing {data.items.length} of {data.total}.
+          {tPatients("showing", { shown: data.items.length, total: data.total })}
         </p>
       ) : null}
     </main>
@@ -262,47 +225,28 @@ function ScopeBar({
 }) {
   const tPatients = useTranslations("patientsList");
   return (
-    <div
-      role="tablist"
-      aria-label="Patient scope"
-      style={{
-        display: "inline-flex",
-        gap: 4,
-        margin: "0.75rem 0 1rem",
-        padding: 3,
-        border: "1px solid var(--bv-card-border, #e5e7eb)",
-        borderRadius: 999,
-        background: "var(--bv-card-bg, #fff)",
-        flexWrap: "wrap",
-      }}
-    >
-      {SCOPES.map(([value, suffix]) => {
-        const active = value === scope;
-        return (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            title={tPatients(`scope${suffix}Title`)}
-            onClick={() => onChange(value)}
-            style={{
-              fontSize: "0.82rem",
-              padding: "0.25rem 0.75rem",
-              border: "1px solid transparent",
-              borderRadius: 999,
-              background: active ? "#e96b1f" : "transparent",
-              color: active ? "#fff" : "inherit",
-              cursor: "pointer",
-            }}
-          >
-            {tPatients(`scope${suffix}Label`)}
-          </button>
-        );
-      })}
-    </div>
+    <fieldset className="segmented">
+      <legend className="visually-hidden">{tPatients("scopeGroup")}</legend>
+      {SCOPES.map(([value, suffix]) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={value === scope}
+          title={tPatients(`scope${suffix}Title`)}
+          onClick={() => onChange(value)}
+        >
+          {tPatients(`scope${suffix}Label`)}
+        </button>
+      ))}
+    </fieldset>
   );
 }
+
+const ORIGIN = {
+  mine: { key: "originMine", className: "badge" },
+  shared: { key: "originShared", className: "badge badge--llm" },
+  public: { key: "originPublic", className: "badge badge--public" },
+} as const;
 
 function PatientCard({
   patient,
@@ -314,121 +258,57 @@ function PatientCard({
   onDelete?: () => void;
 }) {
   const tPatients = useTranslations("patientsList");
-  const router = useRouter();
-  const showShare = patient.origin === "mine";
-  const shareRight = onDelete ? 44 : 8;
-  const cardPaddingRight = (showShare ? 96 : 0) + (onDelete ? 36 : 0);
+  const format = useFormatter();
+  const origin = showOrigin && patient.origin ? ORIGIN[patient.origin] : null;
+  // A birth date is a calendar day: read and shown in UTC, or a reader west
+  // of Greenwich sees the day before.
+  const birth = patient.birth_date
+    ? tPatients("bornOn", {
+        date: format.dateTime(new Date(`${patient.birth_date}T00:00:00Z`), {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        }),
+      })
+    : tPatients("birthDateUnknown");
   return (
-    <div style={{ position: "relative" }}>
-      <Link
-        href={`/patients/${patient.id}`}
-        className="card"
-        style={{
-          display: "block",
-          color: "inherit",
-          paddingRight: cardPaddingRight || undefined,
-        }}
-      >
-        <h3>
-          {patient.display_name}
-          <span className="badges">
-            {showOrigin && patient.origin && <OriginBadge origin={patient.origin} />}
-            {patient.sex && <span className="badge">{patient.sex}</span>}
-            {patient.blood_type && <span className="badge">{patient.blood_type}</span>}
+    <div className="card patient-row">
+      <Link href={`/patients/${patient.id}`} className="patient-row__link">
+        <span aria-hidden className="avatar">
+          {initials(patient.display_name)}
+        </span>
+        <span>
+          <h2>
+            {patient.display_name}
+            {origin && (
+              <span className="badges">
+                <span className={origin.className}>{tPatients(origin.key)}</span>
+              </span>
+            )}
+          </h2>
+          <span className="meta">
+            {birth}
+            {patient.tax_id ? ` · ${tPatients("taxId", { id: patient.tax_id })}` : ""}
           </span>
-        </h3>
-        <div className="meta">
-          {patient.birth_date ?? "birth date unknown"}
-          {patient.tax_id ? ` · CF ${patient.tax_id}` : ""}
-          {patient.external_id ? ` · ID ${patient.external_id}` : ""}
-        </div>
+        </span>
       </Link>
-      {showShare && (
-        <button
-          type="button"
-          className="ghost"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            router.push(`/patients/${patient.id}?dialog=share`);
-          }}
-          title={tPatients("sharePatient")}
-          aria-label={tPatients("sharePatient")}
-          style={{
-            position: "absolute",
-            top: 8,
-            right: shareRight,
-            height: 28,
-            padding: "0 10px",
-            borderRadius: 6,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            fontSize: "0.78rem",
-            fontWeight: 500,
-            color: "var(--bv-brand, #e96b1f)",
-            border: "1px solid var(--bv-card-border, #e5e7eb)",
-            background: "var(--bv-card-bg, #fff)",
-            cursor: "pointer",
-          }}
+      {patient.origin === "mine" && (
+        <Link
+          href={`/patients/${patient.id}?dialog=share`}
+          className="button-link button-link--soft"
         >
-          <SendIcon size={13} />
-          <span>{tPatients("shareButtonLabel")}</span>
-        </button>
+          <SendIcon size={15} />
+          {tPatients("shareButtonLabel")}
+          <span className="visually-hidden"> {patient.display_name}</span>
+        </Link>
       )}
       {onDelete && (
-        <button
-          type="button"
-          className="ghost"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onDelete();
-          }}
-          title={tPatients("deletePatient")}
-          aria-label={tPatients("deletePatient")}
-          style={{
-            position: "absolute",
-            top: 8,
-            right: 8,
-            width: 28,
-            height: 28,
-            padding: 0,
-            borderRadius: 6,
-            color: "var(--bv-danger, #b42318)",
-            fontSize: "1rem",
-            lineHeight: 1,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          ×
+        <button type="button" className="ghost ghost--danger" onClick={onDelete}>
+          {tPatients("deleteConfirm")}
+          <span className="visually-hidden"> {patient.display_name}</span>
         </button>
       )}
     </div>
-  );
-}
-
-function OriginBadge({ origin }: { origin: "mine" | "shared" | "public" }) {
-  const cfg: Record<typeof origin, { label: string; bg: string; fg: string }> = {
-    mine: { label: "mine", bg: "#e0f2fe", fg: "#075985" },
-    shared: { label: "shared", bg: "#fef3c7", fg: "#854d0e" },
-    public: { label: "public", bg: "#dcfce7", fg: "#166534" },
-  };
-  const { label, bg, fg } = cfg[origin];
-  return (
-    <span
-      className="badge"
-      style={{
-        background: bg,
-        color: fg,
-        fontSize: "0.7rem",
-        textTransform: "uppercase",
-        letterSpacing: "0.04em",
-      }}
-    >
-      {label}
-    </span>
   );
 }

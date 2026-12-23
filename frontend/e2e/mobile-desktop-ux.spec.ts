@@ -24,6 +24,7 @@
 // stubbed to a 504 so the rest of the page renders the error card).
 
 import { type Page, type Route, expect, test } from "@playwright/test";
+import { POWERS } from "./_fixtures/powers";
 
 const PATIENT_ID = "00000000-0000-0000-0000-000000000001";
 const DOC_ID = "11111111-1111-1111-1111-111111111111";
@@ -102,6 +103,7 @@ const PATIENT = {
   contacts: [],
   managed_by_subject_id: "00000000-0000-0000-0000-0000000000aa",
   self_user_subject_id: null,
+  my_permissions: POWERS.holder,
   origin: "mine" as const,
   created_at: "2025-01-01T00:00:00Z",
   etag: "etag-mock-1",

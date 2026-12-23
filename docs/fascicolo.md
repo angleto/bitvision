@@ -234,7 +234,7 @@ the scopes the current token actually holds.
 - `/patients`, patient list with search by name or tax ID
 - `/patients/{id}`, Fascicolo page (see [§ Patient page layout](#patient-page-layout) below for the current vertical structure and deep-link contract)
 - `/patients/{id}/care-phases/{slug}`, per-phase detail (header, narrative, sub-tabs for studies, documents, reports / consultations, annotations)
-- `PatientShareDialog`, component for patient-level sharing
+- `SendStudyDialog`, the one share dialog, for a whole record, a study or a folder
 
 ### Patient page layout
 

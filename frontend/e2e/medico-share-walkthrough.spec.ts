@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { type Page, type Route, expect, test } from "@playwright/test";
+import { POWERS } from "./_fixtures/powers";
 
 const PATIENT_ID = "00000000-0000-0000-0000-000000000099";
 const STUDY_ID = "00000000-0000-0000-0000-0000000000aa";
@@ -69,6 +70,7 @@ const PATIENT = {
   ],
   managed_by_subject_id: ME.subject_id,
   self_user_subject_id: null,
+  my_permissions: POWERS.holder,
   origin: "mine" as const,
   created_at: "2026-01-01T00:00:00Z",
   etag: "etag-pat-99",
@@ -87,6 +89,7 @@ const STUDY = {
   study_date: "2026-04-12",
   modalities: ["CT"],
   created_at: "2026-04-12T10:00:00Z",
+  my_permissions: POWERS.holder,
   series: [
     {
       id: SERIES_ID,
@@ -265,11 +268,9 @@ test.describe("Medico mittente: dalla home al 'link da copiare'", () => {
     await snap(page, "01-patients-list");
 
     // Dopo P0a: la PatientCard espone un bottone "Invia" inline
-    // (aria-label "Condividi questo paziente con un collega"). Conta
+    // (link "Condividi <nome>"). Conta
     // sulla pagina i bottoni di share visibili — il pre-fix aveva 0.
-    const inlineShareButtons = await page
-      .getByRole("button", { name: /Condividi questo paziente/i })
-      .count();
+    const inlineShareButtons = await page.getByRole("link", { name: /^Condividi/ }).count();
     record(
       "1. Patient list",
       clicks,
@@ -282,7 +283,7 @@ test.describe("Medico mittente: dalla home al 'link da copiare'", () => {
     // ``?dialog=share``. Salta il "scroll cerca study card cerca ✉".
     if (inlineShareButtons > 0) {
       await page
-        .getByRole("button", { name: /Condividi questo paziente/i })
+        .getByRole("link", { name: /^Condividi/ })
         .first()
         .click();
       clicks++;
@@ -316,14 +317,16 @@ test.describe("Medico mittente: dalla home al 'link da copiare'", () => {
     await page.waitForURL(new RegExp(`/patients/${PATIENT_ID}(\\?|$)`));
     await snap(page, "03-patient-detail-loaded");
 
-    const sendButtons = await page.getByRole("button", { name: /Invia studio/i }).count();
+    const sendButtons = await page
+      .getByRole("button", { name: /Condividi questo studio/i })
+      .count();
     record(
       "3. Patient detail (percorso lungo)",
       clicks,
-      `Bottoni 'Invia studio' (study card ✉ → SendIcon dopo P0b): ${sendButtons}`,
+      `Bottoni 'Condividi questo studio' (study card ✉ → SendIcon dopo P0b): ${sendButtons}`,
     );
 
-    const firstSend = page.getByRole("button", { name: /Invia studio/i }).first();
+    const firstSend = page.getByRole("button", { name: /Condividi questo studio/i }).first();
     await firstSend.click();
     clicks++;
     const dialog = page.getByRole("dialog");
@@ -331,15 +334,11 @@ test.describe("Medico mittente: dalla home al 'link da copiare'", () => {
     await snap(page, "04-send-study-dialog-opened");
 
     // ---- Step 4: scelgo "copia link" + submit ----
-    const copyMode = dialog.getByRole("radio", {
-      name: /Copia il link|Copia link/i,
-    });
-    if (await copyMode.count()) {
-      await copyMode.first().click();
-      clicks++;
-    }
+    // Nobody is preselected, so the person has to be chosen first.
+    await dialog.getByRole("combobox", { name: /Con chi/i }).selectOption({ index: 1 });
+    clicks++;
     const submitButton = dialog.getByRole("button", {
-      name: /Crea link e copia|Invia$|Crea link/i,
+      name: /Crea solo il link/i,
     });
     await submitButton.first().click();
     clicks++;
@@ -354,13 +353,13 @@ test.describe("Medico mittente: dalla home al 'link da copiare'", () => {
       // ignored — screenshot still captures it
     }
 
-    const formVisible = await dialog.getByText(/Destinatario/i).count();
+    const formVisible = await dialog.getByText(/Con chi/i).count();
     const qrButton = dialog.getByRole("button", { name: /Mostra QR|Show QR/i });
     const hasQrButton = (await qrButton.count()) > 0;
     record(
       "5. Post-create state (success view)",
       clicks,
-      `Sezione 'Destinatario' del form ancora visibile: ${formVisible > 0 ? "sì (pain)" : "no (form collassato)"}`,
+      `Sezione 'Con chi?' del form ancora visibile: ${formVisible > 0 ? "sì (pain)" : "no (form collassato)"}`,
       `Bottone 'Mostra QR' visibile: ${hasQrButton ? "sì (P0c ok)" : "no"}`,
     );
 
@@ -426,16 +425,14 @@ test.describe("PatientCard share button gating", () => {
 
     await page.goto("/patients");
     await expect(page.getByRole("link", { name: /Mario Rossi/ }).first()).toBeVisible();
-    const shareCount = await page
-      .getByRole("button", { name: /Condividi questo paziente/i })
-      .count();
+    const shareCount = await page.getByRole("link", { name: /^Condividi/ }).count();
     expect(shareCount).toBe(0);
   });
 
   test("mostrato quando origin=mine", async ({ page }) => {
     await setup(page);
     await page.goto("/patients");
-    const shareButton = page.getByRole("button", { name: /Condividi questo paziente/i }).first();
+    const shareButton = page.getByRole("link", { name: /^Condividi/ }).first();
     await expect(shareButton).toBeVisible({ timeout: 5_000 });
   });
 });

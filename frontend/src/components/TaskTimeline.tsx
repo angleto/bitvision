@@ -29,7 +29,7 @@ import type { PatientTask, TaskCategory, TaskPriority, TaskStatus } from "@/lib/
 
 interface Props {
   patientId: string;
-  isOwner?: boolean;
+  canWrite?: boolean;
 }
 
 type SortDir = "desc" | "asc";
@@ -86,7 +86,7 @@ function parseStatusParam(raw: string | null): ReadonlySet<TaskStatus> | null {
   return out;
 }
 
-export default function TaskTimeline({ patientId, isOwner = false }: Props) {
+export default function TaskTimeline({ patientId, canWrite = false }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const t = useTranslations("taskTimeline");
@@ -222,7 +222,7 @@ export default function TaskTimeline({ patientId, isOwner = false }: Props) {
       >
         <h2 style={{ margin: 0, fontSize: "1rem" }}>{t("heading")}</h2>
         <span style={{ flex: 1 }} />
-        {isOwner && (
+        {canWrite && (
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
@@ -379,7 +379,7 @@ export default function TaskTimeline({ patientId, isOwner = false }: Props) {
 
       {filteredTasks.length === 0 ? (
         <EmptyState
-          isOwner={isOwner}
+          canWrite={canWrite}
           hint={t("emptyHint")}
           cta={t("emptyCta")}
           createLabel={t("createLabel")}
@@ -405,7 +405,7 @@ export default function TaskTimeline({ patientId, isOwner = false }: Props) {
       {selectedTaskId && (
         <TaskDrawer
           taskId={selectedTaskId}
-          isOwner={isOwner}
+          canWrite={canWrite}
           onClose={() => setSelectedTaskId(null)}
           onChanged={() => {
             setSelectedTaskId(null);
@@ -456,13 +456,13 @@ function Chip({
 }
 
 function EmptyState({
-  isOwner,
+  canWrite,
   hint,
   cta,
   createLabel,
   onCreate,
 }: {
-  isOwner: boolean;
+  canWrite: boolean;
   hint: string;
   cta: string;
   createLabel: string;
@@ -479,7 +479,7 @@ function EmptyState({
       }}
     >
       <p style={{ marginTop: 0 }}>{hint}</p>
-      {isOwner && (
+      {canWrite && (
         <>
           <p style={{ fontSize: "0.85rem", marginBottom: "0.6rem" }}>{cta}</p>
           <button type="button" onClick={onCreate}>

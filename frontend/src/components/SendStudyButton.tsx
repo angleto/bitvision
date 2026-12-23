@@ -12,7 +12,7 @@ import SendIcon from "@/components/icons/SendIcon";
 
 interface Props {
   studyId: string;
-  patientId: string;
+  patientId: string | null;
   studyLabel?: string | null;
   variant?: "icon" | "button";
   /** Stop the click event from bubbling up to a parent that owns

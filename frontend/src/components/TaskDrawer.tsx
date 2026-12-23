@@ -23,7 +23,7 @@ import { allowedVerbs } from "@/lib/task_fsm";
 
 interface Props {
   taskId: string;
-  isOwner: boolean;
+  canWrite: boolean;
   onClose: () => void;
   onChanged: () => void;
 }
@@ -44,7 +44,7 @@ function generateIdemKey(): string {
   return `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export default function TaskDrawer({ taskId, isOwner, onClose, onChanged }: Props) {
+export default function TaskDrawer({ taskId, canWrite, onClose, onChanged }: Props) {
   const t = useTranslations("taskActions");
   const tStatus = useTranslations("taskStatus");
   const tCat = useTranslations("taskCategory");
@@ -284,7 +284,7 @@ export default function TaskDrawer({ taskId, isOwner, onClose, onChanged }: Prop
               )}
             </dl>
 
-            {isOwner && verbs.length > 0 && (
+            {canWrite && verbs.length > 0 && (
               <div
                 style={{
                   display: "flex",

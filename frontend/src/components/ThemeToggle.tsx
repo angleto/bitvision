@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import {
@@ -16,17 +17,14 @@ interface Props {
 
 const MODES: ThemeMode[] = ["light", "dark", "auto"];
 
-const LABELS: Record<ThemeMode, { icon: string; label: string }> = {
-  light: { icon: "☀", label: "Light" },
-  dark: { icon: "☾", label: "Dark" },
-  auto: { icon: "◐", label: "Auto" },
-};
+const ICONS: Record<ThemeMode, string> = { light: "☀", dark: "☾", auto: "◐" };
 
 /**
  * Click cycles light → dark → auto.
  * Mounts `initTheme()` on first render so the stored mode survives reloads.
  */
 export default function ThemeToggle({ className }: Props) {
+  const t = useTranslations("themeToggle");
   const [mode, setMode] = useState<ThemeMode>("dark");
 
   useEffect(() => {
@@ -44,17 +42,17 @@ export default function ThemeToggle({ className }: Props) {
     setTheme(MODES[(idx + 1) % MODES.length]);
   };
 
-  const { icon, label } = LABELS[mode];
+  const label = t(mode);
 
   return (
     <button
       type="button"
       onClick={cycle}
-      aria-label={`Theme: ${label}. Click to change.`}
-      title={`Theme: ${label} (click to cycle)`}
+      aria-label={label}
+      title={label}
       className={className ?? "viewer-chip-btn"}
     >
-      <span aria-hidden>{icon}</span>
+      <span aria-hidden>{ICONS[mode]}</span>
     </button>
   );
 }

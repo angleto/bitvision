@@ -12,6 +12,7 @@
 // no drag&drop) so it stays robust to micro-UI churn.
 
 import { type Page, type Route, expect, test } from "@playwright/test";
+import { POWERS } from "./_fixtures/powers";
 
 const PATIENT_ID = "00000000-0000-0000-0000-000000000001";
 const DOC_ID = "11111111-1111-1111-1111-111111111111";
@@ -55,6 +56,7 @@ const PATIENT = {
   contacts: [],
   managed_by_subject_id: ME.subject_id,
   self_user_subject_id: null,
+  my_permissions: POWERS.holder,
   origin: "mine" as const,
   created_at: "2025-01-01T00:00:00Z",
   etag: "etag-pat-1",
@@ -82,6 +84,7 @@ const STUDY = {
   study_date: "2025-04-01",
   modality: "CT",
   study_description: "TC torace con mdc",
+  my_permissions: POWERS.holder,
   series: [
     {
       id: SERIES_ID,
@@ -284,17 +287,22 @@ test.describe("Site-header navigation", () => {
     const banner = page.getByRole("banner");
     await expect(banner).toBeVisible();
 
-    // Logo link to home.
-    await expect(banner.getByRole("link", { name: /bit\.vision/i })).toHaveAttribute("href", "/");
+    // Logo: for a signed-in person home is their patients, not the
+    // presentation page at "/".
+    await expect(banner.getByRole("link", { name: /bit\.vision/i })).toHaveAttribute(
+      "href",
+      "/patients",
+    );
     // Pazienti.
     const patientsLink = banner.getByRole("link", { name: "Pazienti" });
     await expect(patientsLink).toHaveAttribute("href", "/patients");
-    // Tag.
-    await expect(banner.getByRole("link", { name: "Tag" })).toHaveAttribute("href", "/tags");
     // Carica (upload).
     await expect(banner.getByRole("link", { name: "Carica" })).toHaveAttribute("href", "/upload");
-    // Settings via display_name.
-    await expect(banner.getByRole("link", { name: /E2E Tester/ })).toHaveAttribute(
+    // Less frequent destinations sit one click away, in named menus.
+    await banner.getByRole("button", { name: "Altro" }).click();
+    await expect(banner.getByRole("link", { name: "Tag" })).toHaveAttribute("href", "/tags");
+    await banner.getByRole("button", { name: /E2E Tester/ }).click();
+    await expect(banner.getByRole("link", { name: "Impostazioni" })).toHaveAttribute(
       "href",
       "/settings",
     );
@@ -439,7 +447,7 @@ test.describe("Tab click adds to history", () => {
 });
 
 test.describe("Logo escape hatch", () => {
-  test("logo click from a deep route lands on /", async ({ page }) => {
+  test("logo click leaves a deep route", async ({ page }) => {
     await setup(page);
     await page.goto(`/patients/${PATIENT_ID}/documents/${DOC_ID}`);
     // Wait explicitly for the navigation triggered by the anchor —

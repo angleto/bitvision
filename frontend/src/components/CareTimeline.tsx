@@ -45,7 +45,7 @@ interface Props {
   view?: "grouped" | "flat";
   /** Render mode forwarded to the editor overlay. The chrome stays
    *  identical; only mutations flip on. */
-  isOwner?: boolean;
+  canWrite?: boolean;
 }
 
 type SortDir = "desc" | "asc";
@@ -124,7 +124,7 @@ const EVENT_KINDS = [
 export default function CareTimelineComponent({
   patientId,
   view: initialView = "grouped",
-  isOwner = false,
+  canWrite = false,
 }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -407,7 +407,7 @@ export default function CareTimelineComponent({
         onPropose={handlePropose}
         proposing={proposing}
         proposeError={proposeError}
-        isOwner={isOwner}
+        canWrite={canWrite}
         llmAvailable={llmAvailable}
       />
 
@@ -427,13 +427,13 @@ export default function CareTimelineComponent({
         onToggleEdit={() => setEditing((v) => !v)}
         onOpenPlanDialog={() => setPlanDialogOpen(true)}
         editing={editing}
-        isOwner={isOwner}
+        canWrite={canWrite}
       />
 
       {!hasAnyEvent && (
         <EmptyState
           variant="no-events"
-          isOwner={isOwner}
+          canWrite={canWrite}
           proposing={proposing}
           onPropose={handlePropose}
           llmAvailable={llmAvailable}
@@ -443,7 +443,7 @@ export default function CareTimelineComponent({
       {hasAnyEvent && !hasPhases && (
         <EmptyState
           variant="events-no-phases"
-          isOwner={isOwner}
+          canWrite={canWrite}
           proposing={proposing}
           onPropose={handlePropose}
           llmAvailable={llmAvailable}
@@ -490,7 +490,7 @@ export default function CareTimelineComponent({
       {selectedEventId && (
         <EventDrawer
           eventId={selectedEventId}
-          isOwner={isOwner}
+          canWrite={canWrite}
           onClose={() => setSelectedEventId(null)}
           onChanged={() => {
             setSelectedEventId(null);
@@ -499,7 +499,7 @@ export default function CareTimelineComponent({
         />
       )}
 
-      {editing && isOwner && (
+      {editing && canWrite && (
         <CarePhaseEditor
           patientId={patientId}
           timeline={timeline}
@@ -744,14 +744,14 @@ function SaluteBar({
   onPropose,
   proposing,
   proposeError,
-  isOwner,
+  canWrite,
   llmAvailable,
 }: {
   health: TimelineHealth | null;
   onPropose: () => void;
   proposing: boolean;
   proposeError: string | null;
-  isOwner: boolean;
+  canWrite: boolean;
   /** Probe of ``/api/system/features.llm_classifier``. ``null`` while
    * the request is in flight; ``false`` after a 503 from propose. */
   llmAvailable: boolean | null;
@@ -802,7 +802,7 @@ function SaluteBar({
         </span>
       )}
       <span style={{ flex: 1 }} />
-      {isOwner && (
+      {canWrite && (
         <button
           type="button"
           onClick={onPropose}
@@ -898,7 +898,7 @@ function FilterBar({
   onToggleEdit,
   onOpenPlanDialog,
   editing,
-  isOwner,
+  canWrite,
 }: {
   filters: Filters;
   view: "grouped" | "flat";
@@ -907,7 +907,7 @@ function FilterBar({
   onToggleEdit: () => void;
   onOpenPlanDialog: () => void;
   editing: boolean;
-  isOwner: boolean;
+  canWrite: boolean;
 }) {
   const t = useTranslations("careTimelinePanel");
   const tStatus = useTranslations("eventStatus");
@@ -1058,7 +1058,7 @@ function FilterBar({
       <span style={{ flex: 1 }} />
       <MergedToggleButton />
       <ExportButtons patientId={timeline.patient_id} />
-      {isOwner && (
+      {canWrite && (
         <button
           type="button"
           onClick={onOpenPlanDialog}
@@ -1068,7 +1068,7 @@ function FilterBar({
           + {tCalendar("planEvent")}
         </button>
       )}
-      {isOwner && (
+      {canWrite && (
         <button
           type="button"
           onClick={onToggleEdit}
@@ -1169,13 +1169,13 @@ function ExportButtons({ patientId }: { patientId: string }) {
 
 function EmptyState({
   variant,
-  isOwner,
+  canWrite,
   proposing,
   onPropose,
   llmAvailable,
 }: {
   variant: "no-events" | "events-no-phases";
-  isOwner: boolean;
+  canWrite: boolean;
   proposing: boolean;
   onPropose: () => void;
   llmAvailable: boolean | null;
@@ -1200,7 +1200,7 @@ function EmptyState({
       ) : (
         <>
           <p style={{ marginTop: 0 }}>{t("noPhasesYet")}</p>
-          {isOwner && (
+          {canWrite && (
             <button
               type="button"
               onClick={onPropose}

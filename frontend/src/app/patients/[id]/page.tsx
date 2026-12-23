@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -10,19 +10,23 @@ import EvidenceEditor from "@/components/EvidenceEditor";
 import ExternalIdentifiersPanel from "@/components/ExternalIdentifiersPanel";
 import FascicoloDriveLayout from "@/components/FascicoloDriveLayout";
 import FascicoloViewToggle from "@/components/FascicoloViewToggle";
+import HeaderMenu from "@/components/HeaderMenu";
 import PatientContactsPanel from "@/components/PatientContactsPanel";
 import PendingConsultsBadge from "@/components/PendingConsultsBadge";
 import RevisionHistoryDrawer from "@/components/RevisionHistoryDrawer";
 import SendStudyDialog from "@/components/SendStudyDialog";
 import ShareWithAiModal from "@/components/ShareWithAiModal";
+import SendIcon from "@/components/icons/SendIcon";
+import { ageOn } from "@/lib/age";
 import { ApiError, type Patient, type PatientContact, patientsApi } from "@/lib/api";
-import { useAuth } from "@/lib/auth-context";
 import { isDeepLinkView, parseView } from "@/lib/fascicoloViews";
+import { initials } from "@/lib/initials";
 import {
   type EditableContact,
   buildContactPayload,
   findDuplicateEmail,
 } from "@/lib/patientContacts";
+import { type RecordPowers, recordPowers } from "@/lib/recordPowers";
 
 // Closed set of dialog names this page knows about. Anything else in
 // ``?dialog=`` is ignored (treated as "no dialog open"). Keeping this
@@ -101,7 +105,6 @@ export default function PatientFascicoloPage() {
     const qs = next.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }, [router, pathname, searchParams]);
-  const { user } = useAuth();
   const t = useTranslations("patient");
   const [patient, setPatient] = useState<Patient | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -155,11 +158,7 @@ export default function PatientFascicoloPage() {
       </main>
     );
 
-  const isOwner =
-    !!user &&
-    (user.is_admin ||
-      user.subject_id === patient.managed_by_subject_id ||
-      user.subject_id === patient.self_user_subject_id);
+  const powers = recordPowers(patient);
 
   return (
     <main>
@@ -168,17 +167,17 @@ export default function PatientFascicoloPage() {
       </p>
       <PatientHeader
         patient={patient}
-        isOwner={isOwner}
+        powers={powers}
         onEdit={() => openDialog("edit")}
         onShare={() => (dialog === "share" ? closeDialog() : openDialog("share"))}
         onOpenHistory={() => openDialog("history")}
         onOpenAiShare={() => openDialog("ai-share")}
-        sharingOpen={dialog === "share"}
         onContactsChanged={refreshPatient}
       />
-      {dialog === "edit" && (
+      {dialog === "edit" && powers.canWrite && (
         <EditProfileForm
           patient={patient}
+          canManagePeople={powers.canManagePeople}
           onCancel={closeDialog}
           onSaved={() => {
             closeDialog();
@@ -191,16 +190,20 @@ export default function PatientFascicoloPage() {
         studyId={patient.id}
         patientId={patient.id}
         studyLabel={patient.display_name}
-        open={dialog === "share"}
+        open={dialog === "share" && powers.canShare}
         onClose={closeDialog}
       />
-      <ClinicalNotesSticky patient={patient} isOwner={isOwner} onUpdated={refreshPatient} />
+      <ClinicalNotesSticky
+        patient={patient}
+        canWrite={powers.canWrite}
+        onUpdated={refreshPatient}
+      />
       <div ref={healthRecordRef}>
         <FascicoloViewToggle
           patient={patient}
-          isOwner={isOwner}
+          canWrite={powers.canWrite}
           initial={initialView}
-          driveSlot={<FascicoloDriveLayout patientId={patient.id} isOwner={isOwner} />}
+          driveSlot={<FascicoloDriveLayout patientId={patient.id} powers={powers} />}
         />
       </div>
       <RevisionHistoryDrawer
@@ -208,7 +211,11 @@ export default function PatientFascicoloPage() {
         open={dialog === "history"}
         onClose={closeDialog}
       />
-      <ShareWithAiModal patientId={patient.id} open={dialog === "ai-share"} onClose={closeDialog} />
+      <ShareWithAiModal
+        patientId={patient.id}
+        open={dialog === "ai-share" && powers.canShare}
+        onClose={closeDialog}
+      />
     </main>
   );
 }
@@ -217,140 +224,80 @@ export default function PatientFascicoloPage() {
 
 function PatientHeader({
   patient,
-  isOwner,
+  powers,
   onEdit,
   onShare,
   onOpenHistory,
   onOpenAiShare,
-  sharingOpen,
   onContactsChanged,
 }: {
   patient: Patient;
-  isOwner: boolean;
+  powers: RecordPowers;
   onEdit: () => void;
   onShare: () => void;
   onOpenHistory: () => void;
   onOpenAiShare: () => void;
-  sharingOpen: boolean;
   /** Called by ``PatientContactsPanel`` after a successful promote /
    *  revoke so the page can refresh the patient row. */
   onContactsChanged: () => void;
 }) {
   const t = useTranslations("patient");
   const [anagraphicsOpen, setAnagraphicsOpen] = useState(false);
-  const yearsOld = patient.birth_date
-    ? Math.max(0, new Date().getFullYear() - Number.parseInt(patient.birth_date.slice(0, 4), 10))
-    : null;
+  const format = useFormatter();
+  const age = patient.birth_date ? ageOn(patient.birth_date, new Date()) : null;
+  const facts = [
+    patient.birth_date
+      ? format.dateTime(new Date(`${patient.birth_date}T00:00:00Z`), {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        })
+      : t("noBirthDate"),
+    age !== null ? t("age", { years: age }) : null,
+    patient.sex,
+    patient.tax_id ? `${t("taxIdShort")} ${patient.tax_id}` : null,
+    patient.blood_type,
+  ].filter(Boolean);
   return (
-    <header
-      style={{
-        marginBottom: "1.25rem",
-        paddingBottom: "1rem",
-        borderBottom: "1px solid var(--bv-card-border)",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: "0.75rem",
-        }}
-      >
-        <div style={{ minWidth: 0 }}>
-          <h1
-            style={{
-              marginBottom: "0.25rem",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-              display: "flex",
-              alignItems: "center",
-              gap: "0.5rem",
-            }}
-          >
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-              {patient.display_name}
-            </span>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setAnagraphicsOpen((v) => !v)}
-              aria-expanded={anagraphicsOpen}
-              aria-controls="patient-anagraphics-panel"
-              title={anagraphicsOpen ? t("anagraphicsHide") : t("anagraphicsShow")}
-              style={{
-                fontSize: "0.85rem",
-                fontWeight: 400,
-                padding: "0.15rem 0.55rem",
-                borderRadius: 6,
-                border: "1px solid var(--bv-card-border)",
-                lineHeight: 1.2,
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
-            >
-              {anagraphicsOpen ? "▴" : "▾"}{" "}
-              {anagraphicsOpen ? t("anagraphicsHide") : t("anagraphicsShow")}
-            </button>
-          </h1>
-          <p className="meta" style={{ marginBottom: 0 }}>
-            {patient.birth_date ? (
-              <>
-                {patient.birth_date}
-                {yearsOld !== null ? ` · ${yearsOld}${t("yearsShort")}` : ""}
-              </>
-            ) : (
-              t("noBirthDate")
-            )}
-            {patient.sex ? ` · ${patient.sex}` : ""}
-            {patient.tax_id ? ` · ${t("taxIdShort")} ${patient.tax_id}` : ""}
-            {patient.blood_type ? ` · ${patient.blood_type}` : ""}
-          </p>
+    <header className="card record-head">
+      <div className="record-head__top">
+        <span aria-hidden className="avatar avatar--lg">
+          {initials(patient.display_name)}
+        </span>
+        <div className="record-head__who">
+          <h1>{patient.display_name}</h1>
+          <p className="meta">{facts.join(" · ")}</p>
         </div>
-
-        <div
-          style={{
-            display: "inline-flex",
-            flexWrap: "wrap",
-            gap: "0.4rem",
-            fontSize: "0.85rem",
-            fontWeight: 400,
-            alignItems: "center",
-          }}
-        >
-          <PendingConsultsBadge patientId={patient.id} isOwner={isOwner} />
-          {/* Export + Events were duplicated header entry-points
-          shadowing the canonical surfaces inside the Health Record:
-          - Export → button inside FascicoloDriveLayout opens
-            ExportFascicoloDialog (async-job, section picker,
-            DICOM opt-in). The legacy header button issued GET on
-            an endpoint that's POST-only and 405'd.
-          - Events → tab inside FascicoloViewToggle (with the
-            kind-filter chip bar). The legacy link pointed at the
-            now-redirected /events route. */}
-          <button
-            type="button"
-            className="ghost"
-            onClick={onOpenHistory}
-            style={headerLinkStyle as React.CSSProperties}
-            title={t("btnHistoryTitle")}
-          >
-            {t("btnHistory")}
-          </button>
-          {isOwner && (
-            <>
-              <SharingMenu
-                patientId={patient.id}
-                onCreateShare={onShare}
-                onOpenAiShare={onOpenAiShare}
-              />
-              <button type="button" className="ghost" onClick={onEdit}>
+        <div className="record-head__actions">
+          <PendingConsultsBadge patientId={patient.id} canWrite={powers.canWrite} />
+          {powers.canShare && (
+            <button type="button" onClick={onShare}>
+              <SendIcon size={16} />
+              {t("btnShareOpen")}
+            </button>
+          )}
+          <HeaderMenu label={t("btnMore")}>
+            {powers.canWrite && (
+              <button type="button" onClick={onEdit}>
                 {t("btnEditProfile")}
               </button>
-            </>
-          )}
+            )}
+            {powers.canShare && (
+              <>
+                <Link href={`/patients/${patient.id}/shares`}>{t("btnSharingManage")}</Link>
+                <button type="button" onClick={onOpenAiShare}>
+                  {t("btnSharingAi")}
+                </button>
+              </>
+            )}
+            <button type="button" onClick={() => setAnagraphicsOpen((v) => !v)}>
+              {anagraphicsOpen ? t("anagraphicsHide") : t("anagraphicsShow")}
+            </button>
+            <button type="button" onClick={onOpenHistory}>
+              {t("btnHistory")}
+            </button>
+          </HeaderMenu>
         </div>
       </div>
 
@@ -420,48 +367,26 @@ function PatientHeader({
       )}
 
       {patient.allergies && (
-        <div
-          style={{
-            marginTop: "0.85rem",
-            padding: "0.3rem 0.6rem",
-            background: "var(--bv-warning-soft)",
-            color: "var(--bv-warning)",
-            border: "1px solid color-mix(in srgb, var(--bv-warning) 22%, transparent)",
-            borderRadius: "var(--bv-r-sm)",
-            fontSize: "0.82rem",
-            lineHeight: 1.35,
-            width: "fit-content",
-            maxWidth: "100%",
-          }}
-        >
-          <strong style={{ marginRight: "0.35rem" }}>{t("allergiesLabel")}</strong>
-          {patient.allergies}
-        </div>
+        <p className="record-head__allergies">
+          <strong>{t("allergiesLabel")}</strong> {patient.allergies}
+        </p>
       )}
 
-      <PatientContactsPanel patient={patient} isOwner={isOwner} onChanged={onContactsChanged} />
+      <PatientContactsPanel patient={patient} powers={powers} onChanged={onContactsChanged} />
     </header>
   );
 }
-
-const headerLinkStyle: React.CSSProperties = {
-  fontSize: "0.85rem",
-  fontWeight: 400,
-  textDecoration: "none",
-  padding: "0.3rem 0.7rem",
-  border: "1px solid #d0d5dd",
-  borderRadius: 6,
-  color: "inherit",
-};
 
 // ---- Edit profile form (moved out of the old <ProfileSection>) ----
 
 function EditProfileForm({
   patient,
+  canManagePeople,
   onCancel,
   onSaved,
 }: {
   patient: Patient;
+  canManagePeople: boolean;
   onCancel: () => void;
   onSaved: () => void;
 }) {
@@ -514,7 +439,7 @@ function EditProfileForm({
         setBusy(false);
         return;
       }
-      updates.contacts = buildContactPayload(contacts);
+      if (canManagePeople) updates.contacts = buildContactPayload(contacts);
       await patientsApi.update(patient.id, updates, patient.etag);
       onSaved();
     } catch (e) {
@@ -644,67 +569,69 @@ function EditProfileForm({
         />
       </div>
 
-      <fieldset
-        style={{
-          marginTop: "1rem",
-          padding: "0.75rem 1rem",
-          border: "1px solid var(--bv-card-border)",
-          borderRadius: "var(--bv-r-sm)",
-        }}
-      >
-        <legend className="meta" style={{ padding: "0 0.4rem", fontSize: "0.82rem" }}>
-          {t("contactsLegend")}
-        </legend>
-        {contacts.length === 0 && (
-          <p className="meta" style={{ marginBottom: "0.5rem", fontSize: "0.85rem" }}>
-            {t("contactsEmpty")}
-          </p>
-        )}
-        {contacts.map((c, i) => (
-          <div key={c._uiKey} className="bv-contact-row">
-            <input
-              value={c.label}
-              onChange={(e) => updateContact(i, { label: e.target.value })}
-              placeholder={t("contactPlaceholderName")}
-              required
-            />
-            <input
-              value={c.relationship ?? ""}
-              onChange={(e) => updateContact(i, { relationship: e.target.value })}
-              placeholder={t("contactPlaceholderRelationship")}
-            />
-            <input
-              type="email"
-              value={c.email ?? ""}
-              onChange={(e) => updateContact(i, { email: e.target.value })}
-              placeholder={t("contactPlaceholderEmail")}
-            />
-            <input
-              type="tel"
-              value={c.phone ?? ""}
-              onChange={(e) => updateContact(i, { phone: e.target.value })}
-              placeholder={t("contactPlaceholderPhone")}
-            />
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => removeContact(i)}
-              title={t("contactRemoveTitle")}
-              style={{ color: "var(--bv-danger)", fontSize: "0.78rem" }}
-            >
-              ×
-            </button>
-          </div>
-        ))}
-        <button
-          type="button"
-          className="ghost"
-          onClick={addContact}
-          style={{ fontSize: "0.82rem", marginTop: "0.4rem" }}
+      {canManagePeople && (
+        <fieldset
+          style={{
+            marginTop: "1rem",
+            padding: "0.75rem 1rem",
+            border: "1px solid var(--bv-card-border)",
+            borderRadius: "var(--bv-r-sm)",
+          }}
         >
-          {t("contactAdd")}
-        </button>
-      </fieldset>
+          <legend className="meta" style={{ padding: "0 0.4rem", fontSize: "0.82rem" }}>
+            {t("contactsLegend")}
+          </legend>
+          {contacts.length === 0 && (
+            <p className="meta" style={{ marginBottom: "0.5rem", fontSize: "0.85rem" }}>
+              {t("contactsEmpty")}
+            </p>
+          )}
+          {contacts.map((c, i) => (
+            <div key={c._uiKey} className="bv-contact-row">
+              <input
+                value={c.label}
+                onChange={(e) => updateContact(i, { label: e.target.value })}
+                placeholder={t("contactPlaceholderName")}
+                required
+              />
+              <input
+                value={c.relationship ?? ""}
+                onChange={(e) => updateContact(i, { relationship: e.target.value })}
+                placeholder={t("contactPlaceholderRelationship")}
+              />
+              <input
+                type="email"
+                value={c.email ?? ""}
+                onChange={(e) => updateContact(i, { email: e.target.value })}
+                placeholder={t("contactPlaceholderEmail")}
+              />
+              <input
+                type="tel"
+                value={c.phone ?? ""}
+                onChange={(e) => updateContact(i, { phone: e.target.value })}
+                placeholder={t("contactPlaceholderPhone")}
+              />
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => removeContact(i)}
+                title={t("contactRemoveTitle")}
+                style={{ color: "var(--bv-danger)", fontSize: "0.78rem" }}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="ghost"
+            onClick={addContact}
+            style={{ fontSize: "0.82rem", marginTop: "0.4rem" }}
+          >
+            {t("contactAdd")}
+          </button>
+        </fieldset>
+      )}
 
       <fieldset style={{ marginTop: "1rem" }}>
         <legend>Identificatori esterni</legend>
@@ -727,130 +654,5 @@ function EditProfileForm({
         </button>
       </div>
     </form>
-  );
-}
-
-function SharingMenu({
-  patientId,
-  onCreateShare,
-  onOpenAiShare,
-}: {
-  patientId: string;
-  onCreateShare: () => void;
-  onOpenAiShare: () => void;
-}) {
-  const t = useTranslations("patient");
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const itemStyle: React.CSSProperties = {
-    display: "block",
-    padding: "0.55rem 0.9rem",
-    color: "inherit",
-    textDecoration: "none",
-    cursor: "pointer",
-    background: "transparent",
-    border: 0,
-    width: "100%",
-    textAlign: "left",
-  };
-
-  return (
-    <div ref={ref} style={{ position: "relative", display: "inline-block" }}>
-      <button
-        type="button"
-        className="ghost"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        title={t("btnSharingMenuTitle")}
-      >
-        {t("btnSharingMenu")} ▾
-      </button>
-      {open && (
-        <div
-          role="menu"
-          style={{
-            position: "absolute",
-            top: "100%",
-            right: 0,
-            marginTop: "0.25rem",
-            background: "var(--bv-card-bg)",
-            color: "var(--bv-fg)",
-            border: "1px solid var(--bv-card-border)",
-            borderRadius: "var(--bv-r-md, 6px)",
-            padding: "0.3rem 0",
-            minWidth: "min(280px, calc(100vw - 1.5rem))",
-            maxWidth: "calc(100vw - 1.5rem)",
-            zIndex: 100,
-            boxShadow: "0 8px 24px rgba(0,0,0,0.22)",
-          }}
-        >
-          <button
-            type="button"
-            role="menuitem"
-            style={itemStyle}
-            onClick={() => {
-              setOpen(false);
-              onCreateShare();
-            }}
-          >
-            <strong>{t("btnSharingCreate")}</strong>
-            <div className="meta" style={{ fontSize: "0.74rem", marginTop: 2 }}>
-              {t("btnSharingCreateHint")}
-            </div>
-          </button>
-          <Link
-            role="menuitem"
-            href={`/patients/${patientId}/shares`}
-            style={itemStyle}
-            onClick={() => setOpen(false)}
-          >
-            <strong>{t("btnSharingManage")}</strong>
-            <div className="meta" style={{ fontSize: "0.74rem", marginTop: 2 }}>
-              {t("btnSharingManageHint")}
-            </div>
-          </Link>
-          <div
-            style={{
-              borderTop: "1px solid var(--bv-card-border)",
-              margin: "0.3rem 0",
-            }}
-          />
-          <button
-            type="button"
-            role="menuitem"
-            style={itemStyle}
-            onClick={() => {
-              setOpen(false);
-              onOpenAiShare();
-            }}
-          >
-            <strong>{t("btnSharingAi")}</strong>
-            <div className="meta" style={{ fontSize: "0.74rem", marginTop: 2 }}>
-              {t("btnSharingAiHint")}
-            </div>
-          </button>
-        </div>
-      )}
-    </div>
   );
 }

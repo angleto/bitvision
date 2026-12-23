@@ -109,7 +109,6 @@ export default function ActiveJobsPanel() {
   if (jobs.length === 0 && succeededDownloadable.length === 0) return null;
   const activeCount = jobs.length;
   const readyCount = succeededDownloadable.length;
-  const totalCount = activeCount + readyCount;
 
   return (
     <div style={{ position: "relative", display: "inline-block" }}>
@@ -118,16 +117,12 @@ export default function ActiveJobsPanel() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         title={t("toggleTitle")}
-        style={{
-          background: "transparent",
-          border: "1px solid var(--border, #ccc)",
-          borderRadius: 16,
-          padding: "2px 10px",
-          fontSize: "0.85rem",
-          cursor: "pointer",
-        }}
+        className="header-menu__button"
+        aria-expanded={open}
       >
-        {t("badge", { active: activeCount, ready: readyCount, total: totalCount })}
+        {activeCount > 0
+          ? t("badgeActive", { count: activeCount })
+          : t("badgeReady", { count: readyCount })}
       </button>
       {open && (
         <div

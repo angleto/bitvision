@@ -20,7 +20,6 @@ import ReportsList, { type ReportsListHandle } from "@/components/ReportsList";
 import ResponseAssessmentCard from "@/components/ResponseAssessmentCard";
 import SendStudyButton from "@/components/SendStudyButton";
 import SeriesPreview from "@/components/SeriesPreview";
-import ShareDialog from "@/components/ShareDialog";
 import SimilarCasesPanel from "@/components/SimilarCasesPanel";
 import StudyAttachedDocuments from "@/components/StudyAttachedDocuments";
 import StudyExportButton from "@/components/StudyExportButton";
@@ -147,7 +146,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
           variant="button"
           stopPropagation={false}
         />
-        {study.patient_id && (
+        {study.my_permissions?.includes("share") && (
           <SendStudyButton
             studyId={studyId}
             patientId={study.patient_id}
@@ -162,7 +161,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
 
       <StudyTagsSection
         studyId={studyId}
-        canWrite={!!user && (user.is_admin || user.subject_id === study.owner_subject_id)}
+        canWrite={!!study.my_permissions?.includes("write:annotations")}
       />
 
       <h2 style={{ marginTop: "2rem" }}>Series</h2>
@@ -576,7 +575,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
         <StudyAttachedDocuments
           patientId={study.patient_id}
           studyId={studyId}
-          canWrite={!!user && (user.is_admin || user.subject_id === study.owner_subject_id)}
+          canWrite={!!study.my_permissions?.includes("write:annotations")}
           externalDialogOpen={attachDialogOpen}
           onExternalDialogClose={() => setAttachDialogOpen(false)}
         />
@@ -588,11 +587,6 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
       {study.patient_id && (
         <NotesPanel patientId={study.patient_id} targetKind="study" targetId={studyId} />
       )}
-
-      <ShareDialog
-        studyId={studyId}
-        isOwner={!!user && (user.is_admin || user.subject_id === study.owner_subject_id)}
-      />
     </main>
   );
 }

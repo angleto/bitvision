@@ -12,7 +12,7 @@ import { entryLabel, useDocumentCatalog } from "@/lib/useDocumentCatalog";
 
 interface Props {
   patientId: string;
-  isOwner: boolean;
+  canWrite: boolean;
 }
 
 const KIND_OVERRIDES = new Set<string>([
@@ -31,7 +31,7 @@ const AUTHORITY_COLOR: Record<string, string> = {
   stale: "#9ca3af",
 };
 
-export default function DocumentsV3Panel({ patientId, isOwner }: Props) {
+export default function DocumentsV3Panel({ patientId, canWrite }: Props) {
   const t = useTranslations("documentsPanel");
   const locale = useLocale();
   const tKindOverrides = useTranslations("ingestDoc.kindOverrides");
@@ -191,12 +191,12 @@ export default function DocumentsV3Panel({ patientId, isOwner }: Props) {
           {t("countLabel", { n: docs.length })}
           {selected.size > 0 ? ` ${t("selectedSuffix", { n: selected.size })}` : ""}
         </strong>
-        {isOwner && selected.size >= 2 && (
+        {canWrite && selected.size >= 2 && (
           <button type="button" onClick={() => setMergeOpen(true)}>
             {t("mergeAlias")}
           </button>
         )}
-        {isOwner && (
+        {canWrite && (
           <button type="button" onClick={() => setIngestOpen(true)}>
             {t("addDocument")}
           </button>
@@ -210,7 +210,7 @@ export default function DocumentsV3Panel({ patientId, isOwner }: Props) {
           <table style={{ width: "100%", fontSize: "0.9rem" }}>
             <thead>
               <tr>
-                {isOwner && <th />}
+                {canWrite && <th />}
                 <th style={{ textAlign: "left" }}>{t("colTitle")}</th>
                 <th style={{ textAlign: "left" }}>
                   <SortableHeader
@@ -238,7 +238,7 @@ export default function DocumentsV3Panel({ patientId, isOwner }: Props) {
             <tbody>
               {sortedDocs.map((d) => (
                 <tr key={d.id}>
-                  {isOwner && (
+                  {canWrite && (
                     <td>
                       <input
                         type="checkbox"

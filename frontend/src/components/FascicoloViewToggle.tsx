@@ -25,14 +25,14 @@ import {
 
 interface Props {
   patient: Patient;
-  isOwner?: boolean;
+  canWrite?: boolean;
   driveSlot: ReactNode;
   initial?: View;
 }
 
 export default function FascicoloViewToggle({
   patient,
-  isOwner = false,
+  canWrite = false,
   driveSlot,
   initial = DEFAULT_VIEW,
 }: Props) {
@@ -143,9 +143,9 @@ export default function FascicoloViewToggle({
         >
           <p style={{ color: "var(--bv-muted)", margin: "0 0 1rem" }}>{t("captionEvents")}</p>
           {mergedActive ? (
-            <MergedTimelineView patientId={patient.id} isOwner={isOwner} />
+            <MergedTimelineView patientId={patient.id} canWrite={canWrite} />
           ) : (
-            <CareTimeline patientId={patient.id} isOwner={isOwner} />
+            <CareTimeline patientId={patient.id} canWrite={canWrite} />
           )}
         </section>
       )}
@@ -158,9 +158,9 @@ export default function FascicoloViewToggle({
         >
           <p style={{ color: "var(--bv-muted)", margin: "0 0 1rem" }}>{t("captionTasks")}</p>
           {mergedActive ? (
-            <MergedTimelineView patientId={patient.id} isOwner={isOwner} />
+            <MergedTimelineView patientId={patient.id} canWrite={canWrite} />
           ) : (
-            <TaskTimeline patientId={patient.id} isOwner={isOwner} />
+            <TaskTimeline patientId={patient.id} canWrite={canWrite} />
           )}
         </section>
       )}
@@ -172,7 +172,7 @@ export default function FascicoloViewToggle({
           aria-labelledby="fascicolo-tab-calendar"
         >
           <p style={{ color: "var(--bv-muted)", margin: "0 0 1rem" }}>{t("captionCalendar")}</p>
-          <EventCalendar patientId={patient.id} isOwner={isOwner} />
+          <EventCalendar patientId={patient.id} canWrite={canWrite} />
         </section>
       )}
 
@@ -183,7 +183,7 @@ export default function FascicoloViewToggle({
           aria-labelledby="fascicolo-tab-documents"
         >
           <p style={{ color: "var(--bv-muted)", margin: "0 0 1rem" }}>{t("captionDocuments")}</p>
-          <DocumentsV3Panel patientId={patient.id} isOwner={isOwner} />
+          <DocumentsV3Panel patientId={patient.id} canWrite={canWrite} />
         </section>
       )}
 

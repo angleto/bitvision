@@ -400,7 +400,10 @@ test.describe("Viewer instrumented audit", () => {
   // ROI. They must PASS before the contrast viewer is considered working.
 
   test("radiological — 4-phase liver sync (no black panes)", async ({ page }) => {
-    test.skip(STUDY_ID !== LIVER_STUDY, "Set BVP_AUDIT_LIVER_STUDY_ID to the 4-phase liver study these world points belong to.");
+    test.skip(
+      STUDY_ID !== LIVER_STUDY,
+      "Set BVP_AUDIT_LIVER_STUDY_ID to the 4-phase liver study these world points belong to.",
+    );
     emit("\n## Radiological — 4-phase liver sync\n");
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.goto(`${BASE_URL}/viewer/contrast?study=${STUDY_ID}`, {
@@ -570,7 +573,10 @@ test.describe("Viewer instrumented audit", () => {
   });
 
   test("radiological — liver wash-out measurement", async ({ request }) => {
-    test.skip(STUDY_ID !== LIVER_STUDY, "Set BVP_AUDIT_LIVER_STUDY_ID to the 4-phase liver study these world points belong to.");
+    test.skip(
+      STUDY_ID !== LIVER_STUDY,
+      "Set BVP_AUDIT_LIVER_STUDY_ID to the 4-phase liver study these world points belong to.",
+    );
     emit("\n## Radiological — liver wash-out\n");
 
     // The wash-out is a BACKEND radiological computation. The viewer's

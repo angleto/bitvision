@@ -457,6 +457,8 @@ export interface Series {
 }
 
 export interface StudyDetail extends Study {
+  /** What the caller may do on this study. */
+  my_permissions?: string[] | null;
   series: Series[];
 }
 
@@ -1441,6 +1443,9 @@ export interface Patient {
    * Null only on unauthenticated reads (the list endpoint requires auth).
    */
   origin: "mine" | "shared" | "public" | null;
+  /** What the caller may do on this record (see lib/recordPowers). Sent when
+   *  one record is read, absent from lists. */
+  my_permissions?: string[] | null;
   created_at: string;
   /** Concurrency token. Hex of the latest commit on the patient's
    *  main branch; the backend refuses ``PATCH /patients/{id}``
@@ -1699,6 +1704,12 @@ export const patientsApi = {
     request<void>(`/api/patients/${patientId}/contacts/${contactId}/delegate`, {
       method: "DELETE",
     }),
+  /** Say that this contact is the patient: they become a holder of the record. */
+  nameHolder: (patientId: string, contactId: string) =>
+    request<void>(`/api/patients/${patientId}/contacts/${contactId}/holder`, { method: "PUT" }),
+  /** Take that back; whoever manages the record goes on holding it. */
+  withdrawHolder: (patientId: string) =>
+    request<void>(`/api/patients/${patientId}/holder`, { method: "DELETE" }),
   /** Remove one contact.
    *
    *  A contact holding a live delegation is refused with 409

@@ -15,6 +15,7 @@ import {
   type CalendarSubscription,
   type Patient,
   calendarSubscriptionsApi,
+  errorCode,
   patientsApi,
 } from "@/lib/api";
 
@@ -28,6 +29,9 @@ function PatientSubscriptionRow({ patient }: { patient: Patient }): React.JSX.El
   const t = useTranslations("settingsCalendar");
   const [sub, setSub] = useState<CalendarSubscription | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // The address opens the calendar to whoever has it, so only who may share
+  // the record handles it.
+  const [notAllowed, setNotAllowed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +55,9 @@ function PatientSubscriptionRow({ patient }: { patient: Patient }): React.JSX.El
         if (!cancelled) setSub(list.find((s) => s.revoked_at === null) ?? null);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(errText(e));
+        if (cancelled) return;
+        if (errorCode(e) === "access_level_too_low") setNotAllowed(true);
+        else setError(errText(e));
       })
       .finally(() => {
         if (!cancelled) setLoaded(true);
@@ -118,6 +124,8 @@ function PatientSubscriptionRow({ patient }: { patient: Patient }): React.JSX.El
         <span className="meta" style={{ flex: 1 }} aria-live="polite">
           …
         </span>
+      ) : notAllowed ? (
+        <span className="meta">{t("notAllowed")}</span>
       ) : sub ? (
         <>
           <input

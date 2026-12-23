@@ -15,6 +15,7 @@ import CalendarAgenda from "@/components/calendar/CalendarAgenda";
 import { ApiError, type Patient, patientsApi } from "@/lib/api";
 import type { CalendarOccurrence, EventStatus } from "@/lib/api_records";
 import { calendarApi } from "@/lib/calendar_api";
+import { useRecordPowers } from "@/lib/useRecordPowers";
 
 interface OccWithPatient extends CalendarOccurrence {
   _patientId: string;
@@ -30,7 +31,10 @@ export default function GlobalCalendarPage() {
   const [error, setError] = useState<string | null>(null);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [selected, setSelected] = useState<CalendarOccurrence | null>(null);
+  const selectedRecord = selected ? (selected as OccWithPatient)._patientId : null;
+  const canWrite = useRecordPowers(selectedRecord)?.canWrite ?? false;
   const [planForPatient, setPlanForPatient] = useState<string | null>(null);
+  const planPowers = useRecordPowers(planForPatient);
   const [reloadTick, setReloadTick] = useState(0);
 
   // Step 1: fetch the visible patient list (capped at 200 for the
@@ -145,7 +149,7 @@ export default function GlobalCalendarPage() {
       {selected && (
         <EventDrawer
           eventId={selected.event_id}
-          isOwner
+          canWrite={canWrite}
           onClose={() => setSelected(null)}
           onChanged={() => {
             setSelected(null);
@@ -153,7 +157,8 @@ export default function GlobalCalendarPage() {
           }}
         />
       )}
-      {planForPatient && (
+      {planPowers && !planPowers.canWrite && <p aria-live="polite">{t("recordReadOnly")}</p>}
+      {planForPatient && planPowers?.canWrite && (
         <PlanEventDialog
           patientId={planForPatient}
           onClose={() => {

@@ -95,6 +95,9 @@ interface Props {
    * is also available via Cmd/Alt+drag on a folder target.
    */
   onHardlinkItem?: (node: TreeNode) => void;
+  /** Offer sharing on studies and folders. The server lets only the owner
+   *  share, so anyone else would fill in the dialog and be refused. */
+  canShare?: boolean;
   /**
    * Cmd/Alt+drag = copy/hardlink instead of move. The pane reports
    * the target plus the modifier flag; the parent decides whether to
@@ -137,6 +140,7 @@ export default function ContentPane({
   onHardlinkItem,
   onHardlinkOnNode,
   onHardlinkOnParent,
+  canShare = false,
 }: Props) {
   const router = useRouter();
   const modal = useModal();
@@ -283,6 +287,7 @@ export default function ContentPane({
         onRenameItem={onRenameItem}
         onDownload={handleDownload}
         downloadingId={downloadingId}
+        canShare={canShare}
         {...sharedSelectionProps}
         onSetSelection={onSetSelection}
         parentNavigation={parentNavigation}
@@ -304,6 +309,7 @@ export default function ContentPane({
       onRenameItem={onRenameItem}
       onDownload={handleDownload}
       downloadingId={downloadingId}
+      canShare={canShare}
       {...sharedSelectionProps}
       parentNavigation={parentNavigation}
       onDropOnParent={onDropOnParent}
@@ -335,6 +341,7 @@ function GridView({
   onRenameItem,
   onDownload,
   downloadingId,
+  canShare,
   selectedIds,
   onToggleSelection,
   onDropOnNode,
@@ -358,6 +365,7 @@ function GridView({
   onRenameItem?: (n: TreeNode) => void;
   onDownload?: (n: TreeNode) => void;
   downloadingId?: string | null;
+  canShare: boolean;
   selectedIds?: Set<string> | null;
   onToggleSelection?: (n: TreeNode) => void;
   parentNavigation?: { parentPath: string; parentFolderId: string | null };
@@ -751,7 +759,7 @@ function GridView({
                   {isStudy && studyTargetId && (
                     <StudyExportButton studyId={studyTargetId} studyLabel={n.name} variant="icon" />
                   )}
-                  {isStudy && studyTargetId && (
+                  {canShare && isStudy && studyTargetId && (
                     <SendStudyButton
                       studyId={studyTargetId}
                       patientId={patientId}
@@ -766,7 +774,7 @@ function GridView({
                       folderLabel={n.name}
                     />
                   )}
-                  {isFolder && (
+                  {canShare && isFolder && (
                     <SendFolderButton folderId={n.id} patientId={patientId} folderLabel={n.name} />
                   )}
                   {canRename && <RenameButton onClick={() => onRenameItem?.(n)} />}
@@ -1479,6 +1487,7 @@ function ListView({
   onRenameItem,
   onDownload,
   downloadingId,
+  canShare,
   selectedIds,
   onToggleSelection,
   onSetSelection,
@@ -1500,6 +1509,7 @@ function ListView({
   onRenameItem?: (n: TreeNode) => void;
   onDownload?: (n: TreeNode) => void;
   downloadingId?: string | null;
+  canShare: boolean;
   selectedIds?: Set<string> | null;
   onToggleSelection?: (n: TreeNode) => void;
   onSetSelection?: (ns: TreeNode[]) => void;
@@ -1974,7 +1984,7 @@ function ListView({
                         variant="icon"
                       />
                     )}
-                    {n.type === "study" && (
+                    {canShare && n.type === "study" && (
                       <SendStudyButton
                         studyId={n.target_id ?? n.id}
                         patientId={patientId}

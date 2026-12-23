@@ -15,6 +15,7 @@
 // fix doesn't accidentally break those.
 
 import { type Page, type Route, expect, test } from "@playwright/test";
+import { POWERS } from "./_fixtures/powers";
 
 const PATIENT_ID = "00000000-0000-0000-0000-000000000099";
 const STUDY_ID = "00000000-0000-0000-0000-0000000000aa";
@@ -71,6 +72,7 @@ const PATIENT = {
   ],
   managed_by_subject_id: ME.subject_id,
   self_user_subject_id: null,
+  my_permissions: POWERS.holder,
   origin: "mine" as const,
   created_at: "2025-01-01T00:00:00Z",
   etag: "etag-pat-99",
@@ -161,8 +163,8 @@ test.describe("SendStudyDialog z-index over ClinicalNotesSticky", () => {
     await expect(sticky).toBeVisible();
 
     // Open the dialog from the study card. The button has aria-label
-    // "Invia studio a un collega" (i18n key sendStudy.title in IT).
-    const sendButton = page.getByRole("button", { name: /Invia studio/i }).first();
+    // "Condividi questo studio" (i18n key sendStudy.title in IT).
+    const sendButton = page.getByRole("button", { name: /Condividi questo studio/i }).first();
     await expect(sendButton).toBeVisible();
     await sendButton.click();
 
@@ -211,7 +213,7 @@ test.describe("SendStudyDialog z-index over ClinicalNotesSticky", () => {
   test("Escape closes the dialog and returns focus to the page", async ({ page }) => {
     await setup(page);
     await page.goto(`/patients/${PATIENT_ID}`);
-    const sendButton = page.getByRole("button", { name: /Invia studio/i }).first();
+    const sendButton = page.getByRole("button", { name: /Condividi questo studio/i }).first();
     await sendButton.click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -286,7 +288,7 @@ test.describe("ClinicalNotesSticky navigability", () => {
     // Pin the design choice: clicks on real buttons are starting
     // another task, so collapsing the notes underneath them creates
     // a layout shift that confuses the user. We dispatch a native
-    // pointerdown on a known-safe button (the LanguageSwitcher in
+    // pointerdown on a known-safe button (the account button in
     // the header) that doesn't itself open a modal. The notes must
     // remain expanded.
     await setup(page);
@@ -297,21 +299,9 @@ test.describe("ClinicalNotesSticky navigability", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
 
     // Dispatch the bare pointerdown a real mouse would fire on the
-    // theme-toggle button. We avoid a full ``click()`` to skip
-    // whatever side-effect the button has — only the collapse-or-not
-    // signal matters here.
-    await page.evaluate(() => {
-      const btn = document.querySelector('button[title^="Theme"]') as HTMLElement | null;
-      if (!btn) throw new Error("theme button not found");
-      const r = btn.getBoundingClientRect();
-      btn.dispatchEvent(
-        new PointerEvent("pointerdown", {
-          bubbles: true,
-          clientX: r.left + r.width / 2,
-          clientY: r.top + r.height / 2,
-        }),
-      );
-    });
+    // account button, without the ``click()`` that opens its menu: only
+    // the collapse-or-not signal matters here.
+    await page.getByRole("button", { name: /E2E Tester/ }).dispatchEvent("pointerdown");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
   });
 
@@ -389,7 +379,7 @@ test.describe("ClinicalNotesSticky navigability", () => {
     page,
   }) => {
     // Mount /shared/[token]/info with a mock /info response and
-    // assert the "Scarica DICOM" anchor points at the new
+    // assert the "Scarica tutti i file" anchor points at the new
     // ``/api/shared/{token}/download`` endpoint, NOT the old
     // verify → /studies path. Pinned because the user reported
     // the recipient was waiting unnecessarily for a fresh job at
@@ -430,7 +420,7 @@ test.describe("ClinicalNotesSticky navigability", () => {
       }),
     );
     await page.goto(`/shared/${TOKEN}/info`);
-    const dl = page.getByRole("link", { name: /Scarica DICOM/i });
+    const dl = page.getByRole("link", { name: /Scarica tutti i file/i });
     await expect(dl).toBeVisible();
     const href = await dl.getAttribute("href");
     expect(href).toContain(`/api/shared/${TOKEN}/download`);
@@ -484,7 +474,7 @@ test.describe("ClinicalNotesSticky navigability", () => {
     await expect(dl).toBeVisible();
     await expect(dl).not.toHaveAttribute("href", /\/api\/shared\/.*\/download/);
     // Progress strip text is rendered with done/total.
-    await expect(page.getByText(/30 \/ 120 file/)).toBeVisible();
+    await expect(page.getByText(/30 di 120/)).toBeVisible();
   });
 
   test("opening a modal does NOT collapse the expanded notes", async ({ page }) => {
@@ -499,7 +489,7 @@ test.describe("ClinicalNotesSticky navigability", () => {
     // the click-outside handler must NOT collapse the notes when the
     // user is interacting with a modal.
     await page
-      .getByRole("button", { name: /Invia studio/i })
+      .getByRole("button", { name: /Condividi questo studio/i })
       .first()
       .click();
     const dialog = page.getByRole("dialog");
