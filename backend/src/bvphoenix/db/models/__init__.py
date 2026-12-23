@@ -52,6 +52,7 @@ from bvphoenix.db.models.document_catalog import (
 from bvphoenix.db.models.document_entities import DocumentEntities
 from bvphoenix.db.models.document_ocr import DocumentOCR
 from bvphoenix.db.models.duc import DUCMember, DUCRequest, DUCVote
+from bvphoenix.db.models.email_change import EmailChange
 from bvphoenix.db.models.email_delivery import (
     EMAIL_DELIVERY_PURPOSES,
     EMAIL_DELIVERY_STATUSES,
@@ -287,6 +288,7 @@ __all__ = [
     "DocumentOCR",
     "DocumentProvenance",
     "DocumentStudyLink",
+    "EmailChange",
     "EmailDelivery",
     "EmailVerificationToken",
     "Embedding",

@@ -33,7 +33,7 @@ from fastapi import (
     Request,
     status,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -45,9 +45,15 @@ from bvphoenix.middleware.audit_dependency import AuditDep
 from bvphoenix.middleware.problem_details import problem
 from bvphoenix.services.account_provisioning import start_email_verification
 from bvphoenix.services.credits import get_balance_cents
+from bvphoenix.services.email_change import request_email_change
+from bvphoenix.services.email_delivery import (
+    enqueue,
+)
 from bvphoenix.services.email_delivery import (
     run_in_background as run_email_delivery,
 )
+from bvphoenix.services.mailbox_proof import end_every_credential
+from bvphoenix.services.mfa_enrolment import mfa_removed_message
 from bvphoenix.services.quota import (
     STORAGE_FREE_TIER_BYTES,
     get_user_storage_usage,
@@ -320,6 +326,101 @@ async def resend_user_verification_email(
         email=user.email,
         delivery_id=str(pending.delivery_id),
     )
+
+
+class RecoveryIn(BaseModel):
+    """How the operator knows who is asking. Written to the audit trail: the
+    act hands an account back, or away."""
+
+    identity_check: str = Field(min_length=10, max_length=500)
+
+
+class RecoveryEmailIn(RecoveryIn):
+    new_email: EmailStr
+
+
+def _not_yourself(admin: User, subject_id: uuid.UUID) -> None:
+    if subject_id == admin.subject_id:
+        raise problem(
+            400, "not_on_yourself", "another administrator has to do this for your account"
+        )
+
+
+@router.post("/admin/users/{subject_id}/mfa-reset", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_user_second_factor(
+    subject_id: uuid.UUID,
+    body: RecoveryIn,
+    background_tasks: BackgroundTasks,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    admin: Annotated[User, Depends(require_admin)],
+    audit: AuditDep,
+) -> None:
+    """Take the second factor off an account whose holder lost both the phone
+    and the backup codes.
+
+    The one way out of that, on purpose: a mailbox alone must never remove a
+    second factor (``services.mailbox_proof``), so a person checks who is
+    asking. The password stays needed, every session ends, and the holder is
+    told by mail."""
+    _not_yourself(admin, subject_id)
+    user = await _resolve_user_or_404(db, subject_id)
+    if user.mfa_enabled_at is None:
+        raise problem(409, "mfa_not_enabled", "this account has no second factor")
+    user.mfa_secret = None
+    user.mfa_enabled_at = None
+    user.backup_codes_hash = None
+    await end_every_credential(db, user=user, reason="mfa_reset")
+    message = mfa_removed_message(user, settings)
+    delivery = await enqueue(
+        db,
+        purpose="mfa_removed",
+        recipient_email=user.email,
+        subject_line=message.subject,
+        locale=user.locale,
+        subject_id=user.subject_id,
+    )
+    await db.commit()
+    background_tasks.add_task(run_email_delivery, delivery.id, message)
+    await audit.log(
+        action="admin_user_mfa_reset",
+        actor_subject_id=admin.subject_id,
+        resource_kind="user",
+        resource_id=user.subject_id,
+        metadata={"identity_check": body.identity_check},
+    )
+
+
+@router.post("/admin/users/{subject_id}/email-change", status_code=status.HTTP_202_ACCEPTED)
+async def change_user_email(
+    subject_id: uuid.UUID,
+    body: RecoveryEmailIn,
+    background_tasks: BackgroundTasks,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    admin: Annotated[User, Depends(require_admin)],
+    audit: AuditDep,
+) -> dict[str, str]:
+    """For somebody who lost the mailbox and the password: mail the new
+    address the link that moves the account to it. Same rules as the
+    self-service change: nothing moves until that link is opened, and the old
+    address can undo it. The person then chooses a password from the reset."""
+    _not_yourself(admin, subject_id)
+    user = await _resolve_user_or_404(db, subject_id)
+    pending = await request_email_change(
+        db, user=user, new_email=body.new_email, requested_by=admin, settings=settings
+    )
+    await db.commit()
+    if pending is not None:
+        background_tasks.add_task(run_email_delivery, pending.delivery_id, pending.message)
+    await audit.log(
+        action="admin_user_email_change",
+        actor_subject_id=admin.subject_id,
+        resource_kind="user",
+        resource_id=user.subject_id,
+        metadata={"identity_check": body.identity_check},
+    )
+    return {"status": "accepted"}
 
 
 @router.patch("/admin/users/{subject_id}", response_model=AdminUserOut)

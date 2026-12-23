@@ -475,9 +475,12 @@ class Settings(BaseSettings):
     # Public origin used to build user-facing links in outbound emails
     # (e.g. the password-reset URL). Falls back to localhost in dev.
     public_frontend_url: str = Field(default="http://localhost:3000")
+    # Where somebody who cannot get back in writes to whoever runs the
+    # service. Shown on the sign-in help page; empty shows no address.
+    support_email: str = Field(default="")
     # Password-reset token lifetime (minutes). Short by design — the
     # email delivery path is lower-trust than a live session.
-    password_reset_ttl_minutes: int = Field(default=15)
+    password_reset_ttl_minutes: int = Field(default=30)
 
     @property
     def resolved_smtp_security(self) -> Literal["starttls", "implicit", "none"]:

@@ -8326,6 +8326,65 @@
         "title": "DropIn",
         "type": "object"
       },
+      "EmailChangeIn": {
+        "properties": {
+          "current_password": {
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_email": {
+            "format": "email",
+            "title": "New Email",
+            "type": "string"
+          },
+          "totp_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totp Code"
+          }
+        },
+        "required": [
+          "new_email",
+          "current_password"
+        ],
+        "title": "EmailChangeIn",
+        "type": "object"
+      },
+      "EmailChangeTokenIn": {
+        "properties": {
+          "token": {
+            "maxLength": 512,
+            "minLength": 16,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "EmailChangeTokenIn",
+        "type": "object"
+      },
+      "EmailChangedOut": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "EmailChangedOut",
+        "type": "object"
+      },
       "EnqueueResult": {
         "properties": {
           "candidates": {
@@ -18893,6 +18952,43 @@
         "title": "RecallRunOut",
         "type": "object"
       },
+      "RecoveryEmailIn": {
+        "properties": {
+          "identity_check": {
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Identity Check",
+            "type": "string"
+          },
+          "new_email": {
+            "format": "email",
+            "title": "New Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "identity_check",
+          "new_email"
+        ],
+        "title": "RecoveryEmailIn",
+        "type": "object"
+      },
+      "RecoveryIn": {
+        "description": "How the operator knows who is asking. Written to the audit trail: the\nact hands an account back, or away.",
+        "properties": {
+          "identity_check": {
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Identity Check",
+            "type": "string"
+          }
+        },
+        "required": [
+          "identity_check"
+        ],
+        "title": "RecoveryIn",
+        "type": "object"
+      },
       "RedactionCategoryOut": {
         "properties": {
           "category": {
@@ -24142,6 +24238,36 @@
         "title": "SupersedeIn",
         "type": "object"
       },
+      "SystemFeatures": {
+        "properties": {
+          "llm_classifier": {
+            "title": "Llm Classifier",
+            "type": "boolean"
+          },
+          "oidc_login": {
+            "title": "Oidc Login",
+            "type": "boolean"
+          },
+          "support_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Support Email"
+          }
+        },
+        "required": [
+          "oidc_login",
+          "support_email",
+          "llm_classifier"
+        ],
+        "title": "SystemFeatures",
+        "type": "object"
+      },
       "TagAliasIn": {
         "properties": {
           "alias_values": {
@@ -28553,6 +28679,121 @@
         ]
       }
     },
+    "/api/admin/users/{subject_id}/email-change": {
+      "post": {
+        "description": "For somebody who lost the mailbox and the password: mail the new\naddress the link that moves the account to it. Same rules as the\nself-service change: nothing moves until that link is opened, and the old\naddress can undo it. The person then chooses a password from the reset.",
+        "operationId": "change_user_email_api_admin_users__subject_id__email_change_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subject Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryEmailIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Change User Email Api Admin Users  Subject Id  Email Change Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change User Email",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/users/{subject_id}/mfa-reset": {
+      "post": {
+        "description": "Take the second factor off an account whose holder lost both the phone\nand the backup codes.\n\nThe one way out of that, on purpose: a mailbox alone must never remove a\nsecond factor (``services.mailbox_proof``), so a person checks who is\nasking. The password stays needed, every session ends, and the holder is\ntold by mail.",
+        "operationId": "reset_user_second_factor_api_admin_users__subject_id__mfa_reset_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subject Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reset User Second Factor",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/users/{subject_id}/verification-email": {
       "post": {
         "description": "Re-send the verification email for one account, by subject id.\n\n``POST /api/auth/resend-verification`` already does this and stays\nthe self-service path, but it is unauthenticated and therefore\ndeliberately blind: it answers 202 whether or not the address exists,\nso an operator helping somebody who is locked out learns nothing\nabout whether anything happened. This one is admin-only, addresses\nthe account by id rather than by a typed address, and returns the\nledger row so the outcome can be followed\n(``SELECT status, error_code FROM email_deliveries WHERE id = ...``).\n\nIt does **not** mark the address verified. Only the recipient\nclicking the link does that, which is the whole point of the\nverification: an operator attesting on somebody else's behalf would\nbe attesting to control of a mailbox they do not hold.",
@@ -29438,6 +29679,84 @@
         "tags": [
           "auth"
         ]
+      }
+    },
+    "/api/auth/email-change/confirm": {
+      "post": {
+        "description": "The link sent to the new address. Opens no session: the person signs\nin with the new address. The page calls it on a click, so a scanner that\nopens links does not spend it.",
+        "operationId": "confirm_api_auth_email_change_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeTokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm"
+      }
+    },
+    "/api/auth/email-change/undo": {
+      "post": {
+        "description": "The link in the notice to the old address: puts it back, ends every\nsession and discards the password. A new one comes from the reset.",
+        "operationId": "undo_api_auth_email_change_undo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeTokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo"
       }
     },
     "/api/auth/forgot-password": {
@@ -37528,6 +37847,54 @@
         ]
       }
     },
+    "/api/me/email-change": {
+      "post": {
+        "description": "Mail the new address a link that moves the account to it.\n\nSame answer when the address already has an account: only that mailbox\nis told.",
+        "operationId": "start_email_change_api_me_email_change_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Start Email Change Api Me Email Change Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Email Change"
+      }
+    },
     "/api/me/payouts": {
       "get": {
         "operationId": "my_payouts_api_me_payouts_get",
@@ -38109,7 +38476,7 @@
     },
     "/api/mfa/disable": {
       "post": {
-        "description": "Disable MFA. Requires a currently-valid TOTP or backup code to\ndefend against a hijacked session lowering security.",
+        "description": "Disable MFA. Requires a currently-valid TOTP or backup code to\ndefend against a hijacked session lowering security. A wrong one counts\ntoward the login's lockout: without it a stolen cookie could try all the\ncodes here.",
         "operationId": "mfa_disable_api_mfa_disable_post",
         "requestBody": {
           "content": {
@@ -56060,18 +56427,14 @@
     },
     "/api/system/features": {
       "get": {
-        "description": "Optional capability flags consumed by upstream clients (the MCP\nserver, the FE) to decide whether to surface features that depend\non backend-side configuration.\n\nCurrently advertised:\n\n* ``llm_classifier`` — is a real LLM provider configured? When\n  ``False`` the propose / apply care-phase endpoints would always\n  return 503 because ``get_llm_provider`` falls through to\n  ``StubLLM``. The MCP server reads this flag at first\n  ``list_tools()`` call to decide whether to surface\n  ``propose_care_phases`` / ``apply_phase_proposal``: in BYO mode\n  (no key) the agent classifies in its own LLM and uses\n  ``create_care_phase`` + ``assign_event_to_phase`` directly.\n* ``oidc_login`` — is sign-in through an external issuer configured?\n  The login page offers the button only then; ``/api/auth/oidc/login``\n  answers 503 otherwise. Read from ``get_settings()``, the source the\n  OIDC routes read, so the flag and the routes cannot disagree.",
+        "description": "Optional capability flags consumed by upstream clients (the MCP\nserver, the FE) to decide whether to surface features that depend\non backend-side configuration.\n\nCurrently advertised:\n\n* ``llm_classifier`` — is a real LLM provider configured? When\n  ``False`` the propose / apply care-phase endpoints would always\n  return 503 because ``get_llm_provider`` falls through to\n  ``StubLLM``. The MCP server reads this flag at first\n  ``list_tools()`` call to decide whether to surface\n  ``propose_care_phases`` / ``apply_phase_proposal``: in BYO mode\n  (no key) the agent classifies in its own LLM and uses\n  ``create_care_phase`` + ``assign_event_to_phase`` directly.\n* ``support_email`` : who to write to when nothing else gets a person\n  back in; ``null`` when the operator has set none.\n* ``oidc_login`` — is sign-in through an external issuer configured?\n  The login page offers the button only then; ``/api/auth/oidc/login``\n  answers 503 otherwise. Read from ``get_settings()``, the source the\n  OIDC routes read, so the flag and the routes cannot disagree.",
         "operationId": "system_features_api_system_features_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response System Features Api System Features Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/SystemFeatures"
                 }
               }
             },

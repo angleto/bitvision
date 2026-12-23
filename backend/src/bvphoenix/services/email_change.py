@@ -1,0 +1,254 @@
+"""Moving an account to another mailbox, without handing it to a thief.
+
+The mailbox is what recovers an account, so whoever changes it owns it from
+then on. Four things keep that with the account holder:
+
+* the request needs more than an open session: the password, and the second
+  factor when the account has one (the route), or an administrator who has
+  checked who is asking;
+* nothing changes until a link sent to the *new* address is opened, so a typo
+  cannot send the account to a stranger;
+* the old mailbox is told when it happens, and can put the address back for
+  ``UNDO_DAYS``. Undoing also ends every session and discards the password,
+  which whoever made the change knew;
+* the change ends every session and every other pending link of the account.
+
+An address that already has an account is refused only in the mailbox: the
+answer to the caller is the same, or the form would say who has an account.
+
+Not covered: somebody who holds the old mailbox as well can swallow the
+notice. The second factor is the answer to that, and this never touches it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import secrets
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from bvphoenix.auth.passwords import hash_password
+from bvphoenix.config import Settings, get_settings
+from bvphoenix.db.models import EmailChange, User
+from bvphoenix.services.account_provisioning import (
+    PendingVerification,
+    start_account_exists_mail,
+)
+from bvphoenix.services.email import (
+    EmailMessage,
+    build_email_change_email,
+    build_email_changed_email,
+)
+from bvphoenix.services.email_delivery import enqueue, register_builder
+from bvphoenix.services.invitations import AttachedInvitation, reconcile_invitations_for_user
+from bvphoenix.services.mailbox_proof import end_every_credential
+
+LINK_HOURS = 24
+# Long enough for somebody who reads that mailbox once a week.
+UNDO_DAYS = 14
+
+
+class LinkNotValid(Exception):
+    """Unknown, expired or used: one answer, so a guess learns nothing."""
+
+
+def _hash(raw: str) -> str:
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _link(settings: Settings, name: str, raw: str) -> str:
+    return f"{settings.frontend_base_url.rstrip('/')}/email-change?{name}={raw}"
+
+
+async def _account_at(db: AsyncSession, email: str) -> User | None:
+    return (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+
+
+async def _user(db: AsyncSession, row: EmailChange) -> User:
+    return (
+        await db.execute(select(User).where(User.subject_id == row.user_subject_id))
+    ).scalar_one()
+
+
+async def request_email_change(
+    db: AsyncSession, *, user: User, new_email: str, requested_by: User, settings: Settings
+) -> PendingVerification | None:
+    """Queue the link that proves ``new_email``. Flushes, never commits."""
+    new_email = new_email.strip().lower()
+    now = datetime.now(UTC)
+    await db.execute(
+        update(EmailChange)
+        .where(
+            EmailChange.user_subject_id == user.subject_id,
+            EmailChange.confirmed_at.is_(None),
+            EmailChange.cancelled_at.is_(None),
+        )
+        .values(cancelled_at=now)
+    )
+    holder = await _account_at(db, new_email)
+    if holder is not None:
+        return await start_account_exists_mail(db, user=holder, settings=settings)
+    raw = secrets.token_urlsafe(32)
+    db.add(
+        EmailChange(
+            user_subject_id=user.subject_id,
+            requested_by_subject_id=requested_by.subject_id,
+            old_email=user.email,
+            new_email=new_email,
+            token_hash=_hash(raw),
+            expires_at=now + timedelta(hours=LINK_HOURS),
+        )
+    )
+    message = build_email_change_email(
+        to=new_email, link=_link(settings, "token", raw), hours=LINK_HOURS, locale=user.locale
+    )
+    # One attempt: the raw token is not stored, so a retry has nothing to
+    # send. The form can be sent again.
+    delivery = await enqueue(
+        db,
+        purpose="email_change",
+        recipient_email=new_email,
+        subject_line=message.subject,
+        locale=user.locale,
+        subject_id=user.subject_id,
+        max_attempts=1,
+    )
+    await db.flush()
+    return PendingVerification(delivery_id=delivery.id, message=message)
+
+
+def _changed_message(user: User, row: EmailChange, settings: Settings) -> EmailMessage:
+    """Mints the undo link: each send carries a fresh one, and the last wins."""
+    raw = secrets.token_urlsafe(32)
+    row.undo_token_hash = _hash(raw)
+    return build_email_changed_email(
+        to=row.old_email,
+        new_email=row.new_email,
+        undo_link=_link(settings, "undo", raw),
+        days=UNDO_DAYS,
+        locale=user.locale,
+    )
+
+
+async def _move(db: AsyncSession, user: User, email: str) -> list[AttachedInvitation]:
+    user.email = email
+    await db.flush()
+    # The trigger on ``users.email`` clears the proof, which was about the
+    # other mailbox. This one has just been proved by the link.
+    user.email_verified_at = datetime.now(UTC)
+    await db.flush()
+    return await reconcile_invitations_for_user(db, user=user)
+
+
+async def confirm_email_change(
+    db: AsyncSession, *, raw: str, settings: Settings
+) -> tuple[User, PendingVerification, list[AttachedInvitation]]:
+    """The new mailbox opened its link. Flushes, never commits."""
+    now = datetime.now(UTC)
+    row = (
+        await db.execute(
+            select(EmailChange).where(EmailChange.token_hash == _hash(raw)).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if row is None or row.confirmed_at or row.cancelled_at or row.expires_at <= now:
+        raise LinkNotValid
+    user = await _user(db, row)
+    if user.email != row.old_email or await _account_at(db, row.new_email) is not None:
+        raise LinkNotValid
+    row.confirmed_at = now
+    row.undo_until = now + timedelta(days=UNDO_DAYS)
+    await end_every_credential(db, user=user, reason="email_change")
+    attached = await _move(db, user, row.new_email)
+    message = _changed_message(user, row, settings)
+    delivery = await enqueue(
+        db,
+        purpose="email_changed",
+        recipient_email=row.old_email,
+        subject_line=message.subject,
+        locale=user.locale,
+        subject_id=user.subject_id,
+    )
+    await db.flush()
+    return user, PendingVerification(delivery_id=delivery.id, message=message), attached
+
+
+async def undo_email_change(db: AsyncSession, *, raw: str) -> User:
+    """The old mailbox says it was not them. Flushes, never commits."""
+    now = datetime.now(UTC)
+    row = (
+        await db.execute(
+            select(EmailChange).where(EmailChange.undo_token_hash == _hash(raw)).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if row is None or row.undone_at or row.undo_until is None or row.undo_until <= now:
+        raise LinkNotValid
+    user = await _user(db, row)
+    holder = await _account_at(db, row.old_email)
+    if holder is not None and holder.subject_id != user.subject_id:
+        if holder.email_verified_at is not None:
+            # Somebody proved that mailbox since: the operator sorts it out.
+            raise LinkNotValid
+        # Registered and never proved, while this link comes from the mailbox
+        # itself. Whoever stole the account could otherwise block its return
+        # by registering the old address. Set aside, not deleted: where
+        # verification is not required such an account may hold records.
+        holder.email = f"set-aside-{holder.subject_id.hex}@example.com"
+        await db.flush()
+    row.undone_at = now
+    # Later changes were made by whoever made this one: their undo links go
+    # to mailboxes of theirs.
+    await db.execute(
+        update(EmailChange)
+        .where(
+            EmailChange.user_subject_id == user.subject_id,
+            EmailChange.undone_at.is_(None),
+            EmailChange.created_at > row.created_at,
+        )
+        .values(undone_at=now, cancelled_at=now)
+    )
+    # A password nobody knows, not none: an account with none and an outside
+    # identity is not sent a reset, and this one needs exactly that.
+    user.password_hash = hash_password(secrets.token_urlsafe(32))
+    await end_every_credential(db, user=user, reason="email_change_undone")
+    await _move(db, user, row.old_email)
+    return user
+
+
+async def _rebuild_changed(db: AsyncSession, delivery) -> EmailMessage | None:
+    """Ledger builder: the notice is what lets a victim undo, so unlike the
+    links it is retried, with a fresh undo token."""
+    row = (
+        await db.execute(
+            select(EmailChange)
+            .where(
+                EmailChange.user_subject_id == delivery.subject_id,
+                EmailChange.old_email == delivery.recipient_email,
+                EmailChange.confirmed_at.is_not(None),
+                EmailChange.undone_at.is_(None),
+            )
+            .order_by(EmailChange.confirmed_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if row is None or row.undo_until is None or row.undo_until <= datetime.now(UTC):
+        return None
+    message = _changed_message(await _user(db, row), row, get_settings())
+    await db.flush()
+    return message
+
+
+async def _no_retry(db: AsyncSession, delivery) -> EmailMessage | None:
+    return None
+
+
+register_builder("email_change", _no_retry)
+register_builder("email_changed", _rebuild_changed)
+
+__all__ = [
+    "LinkNotValid",
+    "confirm_email_change",
+    "request_email_change",
+    "undo_email_change",
+]

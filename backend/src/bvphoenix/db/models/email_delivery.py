@@ -79,6 +79,12 @@ EMAIL_DELIVERY_PURPOSES: tuple[str, ...] = (
     # address with a verified account sends, since the answer to the
     # caller is the same for every address (migration 0053).
     "account_exists",
+    # The link that proves a new address, and the notice to the old one with
+    # the link that undoes it (``services.email_change``).
+    "email_change",
+    "email_changed",
+    # An administrator took the second factor off (``api.admin_users``).
+    "mfa_removed",
 )
 
 # ``queued``      — owed, eligible once next_attempt_at passes

@@ -63,6 +63,7 @@ from bvphoenix.services.email import (
     EmailMessage,
     build_password_reset_email,
     build_verification_email,
+    request_locale,
 )
 from bvphoenix.services.email_delivery import (
     enqueue as enqueue_delivery,
@@ -87,6 +88,7 @@ from bvphoenix.services.rate_limit import (
     REGISTER_LIMIT,
     SlidingWindowRateLimiter,
     client_ip,
+    lift_lockout,
     limiter,
 )
 
@@ -332,7 +334,9 @@ async def _rebuild_verification_email(db: AsyncSession, row) -> EmailMessage | N
         return None
     raw_token = await _issue_verification_token(db, user, settings)
     return build_verification_email(
-        to=user.email, token_url=_build_verification_url(raw_token, settings)
+        to=user.email,
+        token_url=_build_verification_url(raw_token, settings),
+        locale=user.locale,
     )
 
 
@@ -409,14 +413,14 @@ async def _after_the_answer(work, request: Request, settings: Settings, **kwargs
 
 
 async def _registration_work(
-    db: AsyncSession, *, settings: Settings, email: str, display_name: str
+    db: AsyncSession, *, settings: Settings, email: str, display_name: str, locale: str
 ):
     existing = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
     if existing is None:
         subject = Subject(kind="user", display_name=display_name)
         db.add(subject)
         await db.flush()
-        user = User(subject_id=subject.id, email=email, password_hash=None)
+        user = User(subject_id=subject.id, email=email, password_hash=None, locale=locale)
         db.add(user)
         await db.flush()
         # No consent rows here: whoever fills in the form has not proved
@@ -490,6 +494,7 @@ async def register(
         settings,
         email=body.email.lower(),
         display_name=body.display_name,
+        locale=request_locale(request),
     )
     return RegisterOut()
 
@@ -879,6 +884,7 @@ async def _forgot_work(db: AsyncSession, *, settings: Settings, email: str, ip: 
         to=user.email,
         reset_url=reset_url,
         ttl_minutes=settings.password_reset_ttl_minutes,
+        locale=user.locale,
     )
     # max_attempts=1: the token expires in minutes, so a retry hours
     # later would deliver a dead link. The row exists so a failing
@@ -985,6 +991,7 @@ async def reset_password(
             metadata=item.as_audit_metadata(),
         )
     await db.commit()
+    await lift_lockout(user.email, client_ip(request))
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

@@ -147,6 +147,28 @@ async def confirm_password(user: User, *, request: Request, password: str | None
     return True
 
 
+async def confirm_identity(
+    user: User, *, request: Request, password: str | None, totp_code: str | None, audit
+) -> None:
+    """Everything the account signs in with, asked again: the password, and
+    the second factor when there is one. For the acts that would hand the
+    account over. A wrong code counts like a wrong password. The caller MUST
+    commit, or a backup code stays usable."""
+    if not await confirm_password(user, request=request, password=password, audit=audit):
+        raise problem(status.HTTP_403_FORBIDDEN, "password_required", "the password is not right")
+    if user.mfa_enabled_at is None:
+        return
+    if not totp_code or not totp_code.strip():
+        raise problem(
+            status.HTTP_403_FORBIDDEN, "mfa_required", "a code of the second factor is needed"
+        )
+    if not verify_mfa_code(user, totp_code):
+        await record_failure(
+            user, email=user.email.strip().lower(), origin=client_ip(request), audit=audit
+        )
+        raise problem(status.HTTP_403_FORBIDDEN, "invalid_totp", "the code is not right")
+
+
 async def record_failure(user: User | None, *, email: str, origin: str, audit) -> None:
     """Count and audit one failed attempt: a wrong password, or a wrong
     second factor after a right one."""

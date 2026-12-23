@@ -13,7 +13,8 @@ from pathlib import Path
 from bvphoenix.config import Settings
 from bvphoenix.services.email import (
     DevEmailSender,
-    _build_verification_message,
+    _to_stdlib,
+    build_verification_email,
 )
 
 
@@ -24,8 +25,13 @@ def test_dev_sender_appends_to_file(tmp_path: Path) -> None:
         smtp_from_address="no-reply@test",
         smtp_from_name="tester",
     )
-    msg = _build_verification_message(
-        "alice@example.com", "https://app.test/verify-email?token=abc", settings
+    msg = _to_stdlib(
+        build_verification_email(
+            to="alice@example.com",
+            token_url="https://app.test/verify-email?token=abc",
+            locale="it",
+        ),
+        settings,
     )
     sender.send(msg)
     sender.send(msg)

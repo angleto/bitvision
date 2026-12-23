@@ -161,7 +161,9 @@ async def start_email_verification(
         return None
     raw_token = await issue_verification_token(db, user, settings)
     message = build_verification_email(
-        to=user.email, token_url=build_verification_url(raw_token, settings)
+        to=user.email,
+        token_url=build_verification_url(raw_token, settings),
+        locale=user.locale,
     )
     delivery = await enqueue(
         db,
@@ -177,7 +179,10 @@ async def start_email_verification(
 def build_account_exists_message(user: User, settings: Settings) -> EmailMessage:
     base = settings.frontend_base_url.rstrip("/")
     return build_account_exists_email(
-        to=user.email, login_url=f"{base}/login", reset_url=f"{base}/forgot-password"
+        to=user.email,
+        login_url=f"{base}/login",
+        reset_url=f"{base}/forgot-password",
+        locale=user.locale,
     )
 
 

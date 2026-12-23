@@ -31,6 +31,7 @@ from bvphoenix.api import docs as docs_routes
 from bvphoenix.api import document_catalog as document_catalog_routes
 from bvphoenix.api import documents as documents_routes
 from bvphoenix.api import duc as duc_routes
+from bvphoenix.api import email_change as email_change_routes
 from bvphoenix.api import embeddings_admin as embeddings_admin_routes
 from bvphoenix.api import external_identifiers as external_identifiers_routes
 from bvphoenix.api import fhir as fhir_routes
@@ -90,6 +91,7 @@ api_router.include_router(version_routes.router)
 api_router.include_router(auth_routes.router)
 api_router.include_router(legal_routes.router)
 api_router.include_router(mfa_routes.router)
+api_router.include_router(email_change_routes.router)
 api_router.include_router(oidc_routes.router)
 api_router.include_router(studies_routes.router)
 api_router.include_router(search_routes.router)

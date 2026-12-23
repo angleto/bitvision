@@ -42,13 +42,20 @@ from bvphoenix.auth import (
     require_user,
 )
 from bvphoenix.auth.deps import require_user_or_enrolment
-from bvphoenix.auth.password_login import sign_in
+from bvphoenix.auth.password_login import record_failure, sign_in
 from bvphoenix.auth.second_factor import verify_mfa_code, verify_totp
 from bvphoenix.config import Settings, get_settings
 from bvphoenix.db.models import User
 from bvphoenix.db.session import get_db
 from bvphoenix.middleware.audit_dependency import AuditDep
-from bvphoenix.services.rate_limit import LOGIN_LIMIT, limiter
+from bvphoenix.middleware.problem_details import problem
+from bvphoenix.services.rate_limit import (
+    LOGIN_LIMIT,
+    LOGIN_LOCKOUT_SECONDS,
+    client_ip,
+    is_locked_out,
+    limiter,
+)
 
 router = APIRouter(tags=["mfa"])
 
@@ -231,12 +238,16 @@ async def mfa_activate(
 
 @router.post("/mfa/disable", status_code=status.HTTP_204_NO_CONTENT)
 async def mfa_disable(
+    request: Request,
     body: MfaDisableIn,
     user: Annotated[User, Depends(require_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    audit: AuditDep,
 ) -> None:
     """Disable MFA. Requires a currently-valid TOTP or backup code to
-    defend against a hijacked session lowering security."""
+    defend against a hijacked session lowering security. A wrong one counts
+    toward the login's lockout: without it a stolen cookie could try all the
+    codes here."""
     if user.mfa_enabled_at is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -248,7 +259,16 @@ async def mfa_disable(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="mfa_required_for_admin",
         )
+    origin = client_ip(request)
+    if await is_locked_out(user.email, origin):
+        raise problem(
+            status.HTTP_423_LOCKED,
+            "login_locked",
+            "too many failed attempts; try again later",
+            headers={"Retry-After": str(LOGIN_LOCKOUT_SECONDS)},
+        )
     if not verify_mfa_code(user, body.totp_code):
+        await record_failure(user, email=user.email, origin=origin, audit=audit)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="invalid_totp",

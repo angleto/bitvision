@@ -24,7 +24,7 @@ Every proof:
   an assistant minted by whoever held the account before kept acting as
   the owner afterwards, on every patient shared with it then and later;
 * every other outstanding reset, verification and MFA-enrolment link is
-  spent;
+  spent, and so is a change of address waiting to be confirmed;
 * the invitations and pending claims waiting on this mailbox are
   collected (``services.invitations``), in the same transaction.
 
@@ -71,7 +71,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth.passwords import hash_password
 from bvphoenix.config import Settings
-from bvphoenix.db.models import EmailVerificationToken, PasswordResetToken, User
+from bvphoenix.db.models import EmailChange, EmailVerificationToken, PasswordResetToken, User
 from bvphoenix.db.models.agent_tokens import AgentAssistant, AgentToken
 from bvphoenix.db.models.calendar_subscriptions import CalendarSubscription
 from bvphoenix.db.models.gdpr import REQUIRED_CONSENT_KINDS, Consent
@@ -125,6 +125,16 @@ async def end_every_credential(db: AsyncSession, *, user: User, reason: str) -> 
             .where(table.user_subject_id == user.subject_id, table.used_at.is_(None))
             .values(used_at=now)
         )
+    # Or whoever held the account could still move it after losing it.
+    await db.execute(
+        update(EmailChange)
+        .where(
+            EmailChange.user_subject_id == user.subject_id,
+            EmailChange.confirmed_at.is_(None),
+            EmailChange.cancelled_at.is_(None),
+        )
+        .values(cancelled_at=now)
+    )
     await db.flush()
 
 

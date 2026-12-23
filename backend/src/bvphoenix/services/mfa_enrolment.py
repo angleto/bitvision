@@ -30,13 +30,13 @@ from urllib.parse import urlencode
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bvphoenix.config import Settings
+from bvphoenix.config import Settings, get_settings
 from bvphoenix.db.models import MfaEnrolmentToken, User
 from bvphoenix.db.models.mfa_enrolment import (
     MFA_ENROLMENT_LINK_MIN_INTERVAL_SECONDS,
     MFA_ENROLMENT_LINK_SECONDS,
 )
-from bvphoenix.services.email import EmailMessage
+from bvphoenix.services.email import EmailMessage, build_mfa_removed_email
 from bvphoenix.services.email_delivery import enqueue, register_builder
 
 MFA_ENROLMENT_SUBJECT = "bitvision phoenix: set up two-factor authentication"
@@ -153,6 +153,27 @@ async def _rebuild_mfa_enrolment_mail(db: AsyncSession, row) -> EmailMessage | N
 
 
 register_builder("mfa_enrolment", _rebuild_mfa_enrolment_mail)
+
+
+def mfa_removed_message(user: User, settings: Settings) -> EmailMessage:
+    return build_mfa_removed_email(
+        to=user.email,
+        login_url=f"{settings.frontend_base_url.rstrip('/')}/login",
+        locale=user.locale,
+    )
+
+
+async def _rebuild_mfa_removed(db: AsyncSession, row) -> EmailMessage | None:
+    """Ledger builder: the notice, unless the factor is back on by now."""
+    user = (
+        await db.execute(select(User).where(User.subject_id == row.subject_id))
+    ).scalar_one_or_none()
+    if user is None or user.mfa_enabled_at is not None:
+        return None
+    return mfa_removed_message(user, get_settings())
+
+
+register_builder("mfa_removed", _rebuild_mfa_removed)
 
 
 __all__ = [

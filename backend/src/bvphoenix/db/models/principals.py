@@ -56,6 +56,7 @@ class Subject(TimestampMixin, Base):
 
 class User(TimestampMixin, Base):
     __tablename__ = "users"
+    __table_args__ = (CheckConstraint("locale IN ('it', 'en')", name="ck_users_locale"),)
 
     subject_id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True),
@@ -69,6 +70,10 @@ class User(TimestampMixin, Base):
     # external OIDC.
     password_hash: Mapped[str | None] = mapped_column(Text)
     is_admin: Mapped[bool] = mapped_column(nullable=False, server_default="false")
+
+    # The language its owner reads, for the mail sent when no request of theirs
+    # is at hand (``services.email.request_locale`` keeps it current).
+    locale: Mapped[str] = mapped_column(String(8), nullable=False, server_default="it")
 
     # How long this account's logins last. See
     # ``db.models.user_sessions.SESSION_POLICIES`` for the values and

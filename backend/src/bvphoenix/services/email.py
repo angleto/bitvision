@@ -44,6 +44,8 @@ from email.message import EmailMessage as StdlibEmailMessage
 from pathlib import Path
 from typing import Literal, Protocol
 
+from fastapi import Request
+
 from bvphoenix.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
@@ -492,22 +494,6 @@ def send_email_sync(message: EmailMessage) -> DeliveryOutcome:
         return DeliveryOutcome.from_error(exc)
 
 
-def build_password_reset_email(*, to: str, reset_url: str, ttl_minutes: int) -> EmailMessage:
-    """Format the password-reset email body.
-
-    The copy doesn't confirm whether the address has an account —
-    leakage happens at the message *content* level, not just HTTP.
-    """
-    text = (
-        "A password reset was requested for this email address on bitvision phoenix.\n"
-        f"\nIf this was you, open the following link within {ttl_minutes} minutes:\n"
-        f"\n    {reset_url}\n"
-        "\nIf you did not request a reset, you can safely ignore this message —\n"
-        "no change has been made to your account.\n"
-    )
-    return EmailMessage(to=to, subject="bitvision phoenix password reset", body_text=text)
-
-
 SUPPORTED_EMAIL_LOCALES: tuple[str, ...] = ("it", "en")
 
 
@@ -532,6 +518,14 @@ def _normalize_locale(value: str | None) -> str:
         return "it"
     primary = value.split(",")[0].split("-")[0].strip().lower()
     return primary if primary in SUPPORTED_EMAIL_LOCALES else "it"
+
+
+def request_locale(request: Request) -> str:
+    """The language of whoever sent ``request``: the one they chose on the
+    site, or failing that the one their browser asks for."""
+    return _normalize_locale(
+        request.cookies.get("BVP_LOCALE") or request.headers.get("accept-language")
+    )
 
 
 SharedKind = Literal["study", "patient", "folder"]
@@ -666,93 +660,154 @@ def build_share_invitation_email(
     return EmailMessage(to=to, subject=subject, body_text=body)
 
 
-VERIFICATION_SUBJECT = "Choose your bitvision phoenix password"
-
-# The link is how the account gets its password: neither registration
-# nor a share-link claim takes one, so that whoever reads this mail, and
-# nobody else, chooses it (migration 0053). The copy has to say so,
-# because a person who never asked for an account must be able to tell
-# that ignoring it leaves nothing behind that anybody can sign in to.
-VERIFICATION_BODY = (
-    "Welcome to bitvision phoenix.\n\n"
-    "To confirm this address and choose the password of your account, "
-    "open the link below. It expires in 24 hours and can only be used once.\n\n"
-    "{token_url}\n\n"
-    "If you did not ask for an account, ignore this message: nobody can "
-    "sign in to it until a password is chosen from this link."
-)
-
-ACCOUNT_EXISTS_SUBJECT = "Your bitvision phoenix account"
-
-ACCOUNT_EXISTS_BODY = (
-    "Somebody asked to create a bitvision phoenix account for this address,\n"
-    "which already has one. Nothing has been changed.\n\n"
-    "If it was you, sign in here:\n\n"
-    "    {login_url}\n\n"
-    "and if you do not remember the password, choose a new one here:\n\n"
-    "    {reset_url}\n\n"
-    "If it was not you, you can ignore this message."
-)
+def build_password_reset_email(
+    *, to: str, reset_url: str, ttl_minutes: int, locale: str
+) -> EmailMessage:
+    """The copy does not say whether the address has an account: that would
+    tell whoever reads the mailbox something the page refuses to tell."""
+    if _normalize_locale(locale) == "en":
+        subject = "Choose a new bitvision phoenix password"
+        text = (
+            "Somebody asked to change the bitvision phoenix password for this address.\n\n"
+            f"If it was you, open this link within {ttl_minutes} minutes and choose a new one:\n\n"
+            f"{reset_url}\n\n"
+            "If it was not you, ignore this message: nothing has changed."
+        )
+    else:
+        subject = "Scegli una nuova password per bitvision phoenix"
+        text = (
+            "Qualcuno ha chiesto di cambiare la password di bitvision phoenix per questo"
+            " indirizzo.\n\n"
+            f"Se sei tu, apri questo link entro {ttl_minutes} minuti e scegline una nuova:\n\n"
+            f"{reset_url}\n\n"
+            "Se non sei tu, ignora questo messaggio: non è cambiato niente."
+        )
+    return EmailMessage(to=to, subject=subject, body_text=text)
 
 
-def build_account_exists_email(*, to: str, login_url: str, reset_url: str) -> EmailMessage:
+def build_email_change_email(*, to: str, link: str, hours: int, locale: str) -> EmailMessage:
+    """To the new address: opening the link is what moves the account."""
+    if _normalize_locale(locale) == "en":
+        subject = "Confirm your new address for bitvision phoenix"
+        text = (
+            "You asked to use this address to sign in to bitvision phoenix.\n\n"
+            f"To confirm, open this link within {hours} hours:\n\n{link}\n\n"
+            "Until then the old address keeps working.\n\n"
+            "If you did not ask for this, ignore this message: nothing happens."
+        )
+    else:
+        subject = "Conferma il nuovo indirizzo per bitvision phoenix"
+        text = (
+            "Hai chiesto di usare questo indirizzo per entrare in bitvision phoenix.\n\n"
+            f"Per confermare, apri questo link entro {hours} ore:\n\n{link}\n\n"
+            "Fino ad allora continua a valere il vecchio indirizzo.\n\n"
+            "Se non l'hai chiesto tu, ignora questo messaggio: non succede niente."
+        )
+    return EmailMessage(to=to, subject=subject, body_text=text)
+
+
+def build_email_changed_email(
+    *, to: str, new_email: str, undo_link: str, days: int, locale: str
+) -> EmailMessage:
+    """To the old address, with the way back for whoever did not ask."""
+    if _normalize_locale(locale) == "en":
+        subject = "The address of your bitvision phoenix account has changed"
+        text = (
+            f"From now on you sign in to bitvision phoenix with {new_email}.\n\n"
+            "If it was you, there is nothing to do.\n\n"
+            f"If it was NOT you, open this link within {days} days. It puts this address "
+            "back, closes every login and lets you choose a new password:\n\n"
+            f"{undo_link}"
+        )
+    else:
+        subject = "È cambiato l'indirizzo del tuo account bitvision phoenix"
+        text = (
+            f"Da adesso entri in bitvision phoenix con {new_email}.\n\n"
+            "Se sei stato tu, non devi fare niente.\n\n"
+            f"Se NON sei stato tu, apri questo link entro {days} giorni. Rimette questo "
+            "indirizzo, chiude tutti gli accessi e ti fa scegliere una nuova password:\n\n"
+            f"{undo_link}"
+        )
+    return EmailMessage(to=to, subject=subject, body_text=text)
+
+
+def build_mfa_removed_email(*, to: str, login_url: str, locale: str) -> EmailMessage:
+    """An administrator took the second factor off, after checking who asked."""
+    if _normalize_locale(locale) == "en":
+        subject = "Two-step verification is off on your bitvision phoenix account"
+        text = (
+            "As you asked, whoever runs the service turned off the code from your phone. "
+            "Every open login was closed.\n\n"
+            f"Sign in with your password, then turn it on again from the settings:\n\n{login_url}"
+            "\n\nIf you did NOT ask for this, change your password at once from "
+            "“Forgot password?” and tell whoever runs the service."
+        )
+    else:
+        subject = "Verifica in due passaggi disattivata su bitvision phoenix"
+        text = (
+            "Come hai chiesto, chi gestisce il servizio ha disattivato il codice del "
+            "telefono. Tutti gli accessi aperti sono stati chiusi.\n\n"
+            "Entra con la tua password e poi riattivalo dalle impostazioni:\n\n"
+            f"{login_url}\n\n"
+            "Se NON l'hai chiesto tu, cambia subito la password da «Password dimenticata?» "
+            "e avvisa chi gestisce il servizio."
+        )
+    return EmailMessage(to=to, subject=subject, body_text=text)
+
+
+def build_account_exists_email(
+    *, to: str, login_url: str, reset_url: str, locale: str
+) -> EmailMessage:
     """What a registration sends to an address that already has a
     verified account, in place of telling the caller (migration 0053)."""
-    return EmailMessage(
-        to=to,
-        subject=ACCOUNT_EXISTS_SUBJECT,
-        body_text=ACCOUNT_EXISTS_BODY.format(login_url=login_url, reset_url=reset_url),
-    )
-
-
-def build_verification_email(*, to: str, token_url: str) -> EmailMessage:
-    """Verification link as an :class:`EmailMessage`.
-
-    The older ``_build_verification_message`` renders straight to a
-    stdlib message, which the delivery ledger cannot carry. Same copy,
-    expressed in the dataclass every other transactional email uses.
-    """
-    return EmailMessage(
-        to=to,
-        subject=VERIFICATION_SUBJECT,
-        body_text=VERIFICATION_BODY.format(token_url=token_url),
-    )
-
-
-def _build_verification_message(
-    to_email: str, token_url: str, settings: Settings
-) -> StdlibEmailMessage:
-    msg = StdlibEmailMessage()
-    msg["Subject"] = VERIFICATION_SUBJECT
-    msg["From"] = (
-        f"{settings.smtp_from_name} <{settings.smtp_from_address}>"
-        if settings.smtp_from_name
-        else settings.smtp_from_address
-    )
-    msg["To"] = to_email
-    msg.set_content(VERIFICATION_BODY.format(token_url=token_url))
-    return msg
-
-
-def send_verification_email(
-    email: str, token_url: str, *, settings: Settings | None = None
-) -> DeliveryOutcome:
-    """Send the verification link to ``email``.
-
-    Reports rather than raises: registration must not 5xx because the
-    relay is down. The caller is expected to have queued a ledger row
-    first, so a failure here is retried rather than lost — without that
-    row an outage turns every signup into a permanent lockout, since
-    ``email_verified_at`` has no other write path.
-    """
-    settings = settings or get_settings()
-    try:
-        sender = _get_sender(settings)
-        sender.send(_build_verification_message(email, token_url, settings))
-        return DeliveryOutcome.success()
-    except EmailDeliveryError as exc:
-        # phi-safe: PHIRedactionFilter scrubs the email at format time
-        logger.error(
-            "verification email to %s failed code=%s: %s", email, exc.error_code, exc.detail
+    if _normalize_locale(locale) == "en":
+        subject = "You already have a bitvision phoenix account"
+        text = (
+            "Somebody asked to create a bitvision phoenix account for this address, "
+            "which already has one. Nothing has changed.\n\n"
+            f"If it was you, sign in here:\n\n{login_url}\n\n"
+            f"If you do not remember the password, choose a new one here:\n\n{reset_url}\n\n"
+            "If it was not you, ignore this message."
         )
-        return DeliveryOutcome.from_error(exc)
+    else:
+        subject = "Hai già un account su bitvision phoenix"
+        text = (
+            "Qualcuno ha chiesto di creare un account su bitvision phoenix con questo "
+            "indirizzo, che ne ha già uno. Non è cambiato niente.\n\n"
+            f"Se sei tu, accedi da qui:\n\n{login_url}\n\n"
+            f"Se non ricordi la password, scegline una nuova qui:\n\n{reset_url}\n\n"
+            "Se non sei tu, ignora questo messaggio."
+        )
+    return EmailMessage(to=to, subject=subject, body_text=text)
+
+
+def build_verification_email(*, to: str, token_url: str, locale: str) -> EmailMessage:
+    """The link that gives an account its password.
+
+    Neither registration nor a share-link claim takes one, so that whoever
+    reads this mail, and nobody else, chooses it (migration 0053). The copy
+    has to say so, because a person who never asked for an account must be
+    able to tell that ignoring it leaves nothing behind that anybody can sign
+    in to.
+    """
+    if _normalize_locale(locale) == "en":
+        subject = "Choose your bitvision phoenix password"
+        text = (
+            "Welcome to bitvision phoenix.\n\n"
+            "One step is left: open this link and choose your password.\n\n"
+            f"{token_url}\n\n"
+            "The link lasts 24 hours and works once.\n\n"
+            "If you did not ask for an account, ignore this message: nobody can "
+            "sign in to it until a password is chosen from this link."
+        )
+    else:
+        subject = "Scegli la tua password per bitvision phoenix"
+        text = (
+            "Ti diamo il benvenuto su bitvision phoenix.\n\n"
+            "Manca un solo passo: apri questo link e scegli la tua password.\n\n"
+            f"{token_url}\n\n"
+            "Il link vale 24 ore e funziona una volta sola.\n\n"
+            "Se non hai chiesto tu un account, ignora questo messaggio: nessuno può "
+            "entrarci finché la password non viene scelta da questo link."
+        )
+    return EmailMessage(to=to, subject=subject, body_text=text)

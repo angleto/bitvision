@@ -17,10 +17,53 @@ per-process — see §Rate limiting).
 - Table: `password_reset_tokens` (migration `0007_password_reset`).
 - Plaintext: `secrets.token_urlsafe(32)` — 32 raw bytes, 43 URL-safe chars.
 - Storage: **only** the SHA-256 hex digest is persisted in `token_hash`.
-- Lifetime: 15 minutes (config `BVP_PASSWORD_RESET_TTL_MINUTES`).
+- Lifetime: 30 minutes (config `BVP_PASSWORD_RESET_TTL_MINUTES`).
 - Single use: `used_at` is stamped on success; any subsequent redeem fails.
 - On a successful reset, **all** other outstanding tokens for the same
   user are also marked used (defence in depth against parallel theft).
+
+## After a lockout
+
+A reset proves the mailbox, so it also lifts the login lockout for that
+address **from the origin that did the reset** (`rate_limit.lift_lockout`).
+Before 2026-12-23 it cleared nothing, and somebody locked out by their own
+forgotten password was refused with the new one for the rest of the fifteen
+minutes. The account-wide lockout, which counts attempts from every origin,
+stays: lifting it would hand a distributed guesser a clean slate.
+
+## Moving the account to another address
+
+`services/email_change.py`, table `email_changes`.
+
+- `POST /api/me/email-change` asks for the password again, and for a code
+  when a second factor is on (`confirm_identity`): an open session alone
+  must not be able to hand the account over.
+- Nothing moves until the new mailbox opens its link
+  (`POST /api/auth/email-change/confirm`). Every session then ends.
+- The old mailbox is told, with a link that puts the address back and
+  discards the password (`POST /api/auth/email-change/undo`). This is the
+  owner's way back when the change was made by whoever stole the password.
+- A password reset cancels a change still waiting.
+- An address that already has an account gets the same answer; only its
+  mailbox is told.
+
+- An account registered at the old address and never proved does not block
+  the undo: it is set aside under a placeholder address, not deleted.
+
+What it does not protect against, for an account with no second factor:
+somebody who holds the old mailbox can undo the change for fourteen days and
+then reset the password, also when the owner moved *because* that mailbox was
+stolen. The other choice, no undo, leaves the owner of a stolen password with
+no way back; it was rejected because a stolen password is the likelier case.
+A second factor covers both, and the undo never removes one.
+
+## When neither the password nor the mailbox is left
+
+An administrator checks who is asking, writes down how, and starts the same
+change from the user list (`POST /api/admin/users/{id}/email-change`). It
+does not shorten the procedure: the new mailbox still has to confirm and the
+old one can still undo. `BVP_SUPPORT_EMAIL` is the address the public page
+`/cannot-sign-in` tells people to write to; empty, the page names nobody.
 
 ## Enumeration resistance
 

@@ -61,7 +61,8 @@ All endpoints live under `/api` and require a standard Bearer token
 | `GET` | `/api/mfa/status` | Returns `{enabled, pending, enabled_at, backup_codes_remaining, enrolment_required}`. `enrolment_required` is true on the enrolment-only session. |
 | `POST` | `/api/mfa/setup` | Generates/refreshes the TOTP secret, returns provisioning URI + QR PNG (base64). Moves user to *pending*. Refused if already enabled. |
 | `POST` | `/api/mfa/activate` | Body `{totp_code}`. Verifies the code, stamps `mfa_enabled_at`, returns 10 backup codes (shown once). |
-| `POST` | `/api/mfa/disable` | Body `{totp_code}`. Requires a currently-valid TOTP **or** an unused backup code. Admins cannot disable while `BVP_REQUIRE_MFA_FOR_ADMIN` is on. |
+| `POST` | `/api/mfa/disable` | Body `{totp_code}`. Requires a currently-valid TOTP **or** an unused backup code. Admins cannot disable while `BVP_REQUIRE_MFA_FOR_ADMIN` is on. A wrong code counts toward the login lockout. |
+| `POST` | `/api/admin/users/{id}/mfa-reset` | Body `{identity_check}`. An administrator removes the factor for somebody who lost phone and backup codes; never on themselves. Ends every session, mails the holder, and keeps the stated check in the audit trail. |
 | `POST` | `/api/auth/login-mfa` | Body `{email, password, totp_code}`. Combined login once MFA is active. |
 | `POST` | `/api/auth/login` | Password-only; returns **401 `{detail: "mfa_required"}`** when the account has MFA enabled. For an admin who has not enrolled, while `BVP_REQUIRE_MFA_FOR_ADMIN` is on: **403 problem `mfa_enrolment_required`** with `enrolment_link_sent: true`, and a one-time enrolment link is mailed to the account (see below). No session is opened. |
 | `POST` | `/api/auth/mfa-enrolment` | Body `{token}` from the mailed link. Opens the enrolment-only session (15 min) and returns `{access_token, next_step: "mfa_enrolment"}`. 400 `enrolment_link_invalid` for an expired, used or no-longer-needed link. |

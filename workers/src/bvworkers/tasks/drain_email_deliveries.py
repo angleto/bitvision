@@ -68,7 +68,9 @@ async def drain_email_deliveries(ctx: dict) -> dict:
     # side effect. Without them the worker has no way to rebuild a
     # message and would park every retriable row as dead_letter.
     import bvphoenix.api.auth
-    import bvphoenix.api.sharing  # noqa: F401
+    import bvphoenix.api.email_change
+    import bvphoenix.api.sharing
+    import bvphoenix.services.mfa_enrolment  # noqa: F401
     from bvphoenix.services.email_delivery import attempt, claim_due
 
     factory = _get_session_factory()

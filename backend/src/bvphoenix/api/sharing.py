@@ -73,6 +73,7 @@ from bvphoenix.services.email import (
     SharedKind,
     build_share_invitation_email,
     email_date,
+    request_locale,
 )
 from bvphoenix.services.email import (
     normalize_locale as normalize_email_locale,
@@ -1530,9 +1531,7 @@ async def notify_share_link(
 
     # The locale drives the study summary and the expiry label as well
     # as the template, so it is resolved once and threaded through.
-    cookie_locale = request.cookies.get("BVP_LOCALE")
-    accept_lang = request.headers.get("accept-language")
-    chosen_locale = body.locale or cookie_locale or accept_lang
+    chosen_locale = body.locale or request_locale(request)
     lang = normalize_email_locale(chosen_locale)
     grantor_name = await _resolve_grantor_name(db, user.subject_id, lang, fallback=user.email)
     msg = await _build_share_invitation(
@@ -1703,6 +1702,7 @@ async def _perform_claim(
     *,
     display_name: str | None,
     email_override: str | None,
+    locale: str,
 ) -> tuple[uuid.UUID | None, PendingVerification | None]:
     """Core of "keep this link's access on an account", shared by the
     token route (``/share-links/{token}/claim``) and the guest-session
@@ -1800,7 +1800,12 @@ async def _perform_claim(
         subject = Subject(kind="user", display_name=dn)
         db.add(subject)
         await db.flush()
-        user = User(subject_id=subject.id, email=email, password_hash=None)
+        user = User(
+            subject_id=subject.id,
+            email=email,
+            password_hash=None,
+            locale=locale,
+        )
         db.add(user)
         await db.flush()
         # Like ``POST /api/auth/register``: the consent is recorded at
@@ -1922,7 +1927,11 @@ async def claim_share_link(
     _require_link_password(link, body.link_password)
 
     claimed_for, pending_mail = await _perform_claim(
-        db, link, display_name=body.display_name, email_override=body.email
+        db,
+        link,
+        display_name=body.display_name,
+        email_override=body.email,
+        locale=request_locale(request),
     )
     if pending_mail is not None:
         background_tasks.add_task(
@@ -2106,7 +2115,11 @@ async def claim_current_share_session(
         raise HTTPException(status_code=404, detail="share link not found")
 
     claimed_for, pending_mail = await _perform_claim(
-        db, link, display_name=body.display_name, email_override=body.email
+        db,
+        link,
+        display_name=body.display_name,
+        email_override=body.email,
+        locale=request_locale(request),
     )
     if pending_mail is not None:
         background_tasks.add_task(

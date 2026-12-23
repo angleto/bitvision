@@ -333,6 +333,18 @@ async def clear_login_failures(email: str, origin: str) -> None:
     await _backend.delete(f"{_FAILCOUNT_KEY_PREFIX}pair:{pair}")
 
 
+async def lift_lockout(email: str, origin: str) -> None:
+    """Let this origin try again at once: it has just proved the mailbox.
+
+    A person locked out by their own forgotten password chose a new one from
+    the mailed link and was then refused with it for the rest of the fifteen
+    minutes. The account-wide lockout stays, for the reason above."""
+    pair = _pair_key(email, origin)
+    await _backend.delete(
+        f"{_LOCKOUT_KEY_PREFIX}pair:{pair}", f"{_FAILCOUNT_KEY_PREFIX}pair:{pair}"
+    )
+
+
 @dataclass
 class _Bucket:
     # Monotonic-seconds timestamps of recent hits, sorted oldest-first.
@@ -406,6 +418,7 @@ __all__ = [
     "client_ip",
     "count_in_window",
     "is_locked_out",
+    "lift_lockout",
     "limiter",
     "record_login_failure",
 ]

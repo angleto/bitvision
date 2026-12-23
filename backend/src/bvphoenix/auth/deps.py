@@ -48,6 +48,7 @@ from bvphoenix.db.models import (
 )
 from bvphoenix.db.session import get_db, set_current_subject
 from bvphoenix.services import agent_access
+from bvphoenix.services.email import request_locale
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -170,6 +171,8 @@ async def open_browser_session(
         mfa_satisfied=mfa_satisfied,
     )
     ttl = sessions_svc.token_ttl_seconds(session)
+    # Every way in passes here, so a change of language reaches the next mail.
+    user.locale = request_locale(request)
     token = issue_access_token(
         subject_id=user.subject_id,
         email=user.email,

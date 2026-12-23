@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from starlette.requests import Request as _StarletteRequest
@@ -369,8 +370,14 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "version": __version__, "env": settings.env}
 
 
+class SystemFeatures(BaseModel):
+    oidc_login: bool
+    support_email: str | None
+    llm_classifier: bool
+
+
 @app.get("/api/system/features", tags=["infra"])
-async def system_features() -> dict[str, bool]:
+async def system_features() -> SystemFeatures:
     """Optional capability flags consumed by upstream clients (the MCP
     server, the FE) to decide whether to surface features that depend
     on backend-side configuration.
@@ -385,6 +392,8 @@ async def system_features() -> dict[str, bool]:
       ``propose_care_phases`` / ``apply_phase_proposal``: in BYO mode
       (no key) the agent classifies in its own LLM and uses
       ``create_care_phase`` + ``assign_event_to_phase`` directly.
+    * ``support_email`` : who to write to when nothing else gets a person
+      back in; ``null`` when the operator has set none.
     * ``oidc_login`` — is sign-in through an external issuer configured?
       The login page offers the button only then; ``/api/auth/oidc/login``
       answers 503 otherwise. Read from ``get_settings()``, the source the
@@ -392,12 +401,13 @@ async def system_features() -> dict[str, bool]:
     """
     from bvphoenix.auth.oidc import oidc_configured
 
-    return {
-        "oidc_login": oidc_configured(get_settings()),
-        "llm_classifier": (
+    return SystemFeatures(
+        oidc_login=oidc_configured(get_settings()),
+        support_email=get_settings().support_email or None,
+        llm_classifier=(
             settings.llm_provider in ("anthropic", "auto") and bool(settings.anthropic_api_key)
         ),
-    }
+    )
 
 
 @app.get("/", tags=["infra"])
