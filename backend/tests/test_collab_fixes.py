@@ -147,6 +147,49 @@ async def test_bulk_ingest_document_without_folder_anchored_to_root(
         await _cleanup_patient(db_session, patient.id)
 
 
+async def test_created_document_is_filed_in_the_root_folder(
+    db_session: AsyncSession, make_user
+) -> None:
+    """``POST /patients/{id}/documents`` files what it creates.
+
+    Observed failing on 81efef7: every call left as a 500
+    (``document_orphan_forbidden`` at commit), on a record with or without a
+    root folder, because the route linked the document to no folder at all.
+    """
+    owner = await make_user(email=f"doc-{uuid.uuid4().hex[:8]}@test.local")
+    patient = Patient(
+        id=uuid.uuid4(),
+        managed_by_subject_id=owner.subject_id,
+        display_name="Document patient",
+    )
+    db_session.add(patient)
+    await db_session.commit()
+    try:
+        async with client_as(db_session, owner) as client:
+            r = await client.post(
+                f"/api/patients/{patient.id}/documents",
+                data={"title": "anamnesi", "document_type": "progress_note", "text": "x"},
+            )
+            assert r.status_code == 201, r.text
+            folders = (
+                await db_session.execute(
+                    select(Folder.is_root)
+                    .join(FolderItem, FolderItem.folder_id == Folder.id)
+                    .where(FolderItem.resource_id == uuid.UUID(r.json()["id"]))
+                )
+            ).scalars()
+            assert list(folders) == [True]
+
+            refused = await client.post(
+                f"/api/patients/{patient.id}/documents",
+                data={"title": "x", "document_type": "no_such_kind", "text": "x"},
+            )
+            assert refused.status_code == 422, refused.text
+            assert "invalid_kind_id" in refused.text
+    finally:
+        await _cleanup_patient(db_session, patient.id)
+
+
 # --------------------------------------------------------------------------
 # BUG#1 — sharing binds to a real account; claim/bind for mode='claim'
 # --------------------------------------------------------------------------

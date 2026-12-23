@@ -28916,6 +28916,7 @@
     },
     "/api/ai-assistants/{assistant_id}": {
       "delete": {
+        "description": "Retire the assistant for good: out of the owner's list, every\ncredential refused, its patients unshared.\n\nThe row stays. Removing it failed with a 500 in production\n(2026-12-22): the provenance events it wrote would have lost the\nassistant that acted, and ck_provenance_events_agent_identified\nrefuses an agent's event that names no one. Retiring keeps that\nhistory attributed; a reconnection through OAuth creates a new\nassistant, because a retired one is never matched again.",
         "operationId": "delete_assistant_api_ai_assistants__assistant_id__delete",
         "parameters": [
           {
@@ -29583,7 +29584,7 @@
     },
     "/api/auth/download-token": {
       "post": {
-        "description": "Issue a 5-minute single-use token for one specific download.\n\nPermission validation runs at consume time on the actual\n``/download`` endpoint (same path the Bearer flow uses), so we\ndon't duplicate the rules here — minting an unscoped token for a\nresource the user can't read still 404s on consume. Keeping the\nissuer thin avoids drift between two parallel permission gates.",
+        "description": "Issue a 5-minute single-use token for one specific download.\n\nPermission validation runs at consume time on the actual\n``/download`` endpoint (same path the Bearer flow uses), so we\ndon't duplicate the rules here — minting an unscoped token for a\nresource the user can't read still 404s on consume. Keeping the\nissuer thin avoids drift between two parallel permission gates.\nA token an assistant mints carries the patients it reaches, so the\nconsume-time check narrows to them as the assistant's own call would.",
         "operationId": "issue_download_token_endpoint_api_auth_download_token_post",
         "requestBody": {
           "content": {

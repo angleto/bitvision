@@ -11,6 +11,7 @@ from fastapi import APIRouter
 
 from bvphoenix.api.patients._shared import *  # noqa: F403
 from bvphoenix.services.file_ext import ensure_extension
+from bvphoenix.services.folders import get_or_create_root_folder, link_resource_to_folder
 
 router = APIRouter()
 
@@ -240,6 +241,23 @@ async def create_document(
         additional_bytes=estimated_bytes,
     )
 
+    if not (document_type or "").strip():
+        document_type = "unclassified"
+    # Checked before the upload, so a refusal leaves no blob behind: an
+    # unknown kind used to reach the ``documents_kind_id_fkey`` constraint and leave as a bare 500.
+    kind_err = validate_kind_id(document_type, await load_active_catalog_ids(db))
+    if kind_err is not None:
+        raise problem(
+            422,
+            "invalid_kind_id",
+            kind_err,
+            extra={
+                "field": "document_type",
+                "rejected_value": document_type,
+                "catalog_table": "document_kinds",
+            },
+        )
+
     incoming_files: list[UploadFile] = []
     if files:
         incoming_files.extend(f for f in files if f and f.filename)
@@ -299,8 +317,6 @@ async def create_document(
     # (we cannot tell apart on this code path so we default to native).
     # Authority defaults to ``original``; the dedup pass demotes to
     # ``derived`` later when a similar blob is detected.
-    if not (document_type or "").strip():
-        document_type = "unclassified"
     provenance_id = "digital_native_pdf" if file_records or legacy_key else "manual_entry"
     doc = Document(
         patient_id=patient.id,
@@ -319,6 +335,13 @@ async def create_document(
     for fr in file_records:
         fr.document_id = doc.id
         db.add(fr)
+    # A live document must sit in a folder by commit time (deferred
+    # constraint ``document_orphan_forbidden``); this route has no folder
+    # argument, so the record's root is the only place it can go.
+    root = await get_or_create_root_folder(db, patient)
+    await link_resource_to_folder(
+        db, folder_id=root.id, resource_kind="document", resource_id=doc.id
+    )
     await db.flush()
     await db.refresh(doc)
     await record_versioned_change(

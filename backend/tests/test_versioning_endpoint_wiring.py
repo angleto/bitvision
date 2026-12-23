@@ -288,7 +288,7 @@ class TestDocumentWriteWiring:
                 f"/api/patients/{pid}/documents",
                 data={
                     "title": "anamnesi",
-                    "document_type": "clinical_note",
+                    "document_type": "progress_note",
                     "text": "history collected",
                 },
             )

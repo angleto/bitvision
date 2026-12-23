@@ -1,6 +1,6 @@
 """Patient-document → JPEG thumbnail conversion for the grid card.
 
-PDFs are rasterised to the first page via ``pypdfium2`` (no system
+PDFs are rasterised to the first page by ``pdf_raster`` (no system
 poppler / qpdf dependency). Raster images (PNG / JPG / WEBP / TIFF /
 GIF) are downscaled with PIL preserving aspect ratio. Anything else
 raises ``UnsupportedThumbnailKindError`` so the caller can return a
@@ -16,6 +16,8 @@ from __future__ import annotations
 import io
 
 from PIL import Image
+
+from bvphoenix.services.pdf_raster import PdfRaster
 
 
 class UnsupportedThumbnailKindError(Exception):
@@ -76,30 +78,12 @@ def pdf_first_page_to_jpeg(
     Raises ``UnsupportedThumbnailKindError`` when the PDF has zero
     pages (rare but possible for malformed uploads).
     """
-    # Imported lazily so the rest of the module doesn't pay the
-    # startup cost when the caller only ever rasterises raster
-    # images. ``pypdfium2`` brings its own bundled libpdfium.
-    import pypdfium2 as pdfium
-
-    pdf = pdfium.PdfDocument(pdf_bytes)
-    try:
+    with PdfRaster(pdf_bytes) as pdf:
         if len(pdf) == 0:
             raise UnsupportedThumbnailKindError("PDF has no pages")
-        page = pdf[0]
-        # pypdfium2 takes a "scale" multiplier applied to the page's
-        # native size (PDF points: 72 dpi). Pick a scale that lands
-        # roughly at ``max_side`` on the longer edge so the LANCZOS
-        # downscale below has minimal work to do.
-        width_pt, height_pt = page.get_size()
-        long_pt = max(width_pt, height_pt)
-        # 72 pt = 1 inch; render at ~max_side pixels on the long edge.
-        scale = max(0.5, min(4.0, max_side / long_pt))
-        bitmap = page.render(scale=scale)
-        img = bitmap.to_pil()
-        bitmap.close()
-        page.close()
-    finally:
-        pdf.close()
+        # Rendered close to the target size, so the LANCZOS downscale below
+        # has little left to do.
+        img = pdf.render(0, max_side=max_side)
 
     img = _normalise_to_rgb(img)
     img = _downscale(img, max_side)

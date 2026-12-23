@@ -7,7 +7,7 @@ The pipeline is two-stage:
    modern reports, prescriptions, lab results).
 2. **Tesseract italian fallback**: for image-only scans (paper
    documents photographed with a phone, faxed reports). Pages are
-   rasterised via ``pypdfium2`` and fed to Tesseract per page; the
+   rasterised via ``pdf_raster`` and fed to Tesseract per page; the
    ``bbox_words`` field is populated from the TSV output so the
    frontend can render highlighters.
 
@@ -27,6 +27,8 @@ import io
 import logging
 from dataclasses import dataclass, field
 from typing import Any
+
+from bvphoenix.services.pdf_raster import PdfRaster
 
 log = logging.getLogger(__name__)
 
@@ -129,17 +131,11 @@ def _tesseract_fallback(
     text_chunks: list[str] = []
 
     if mime == "application/pdf":
-        try:
-            import pypdfium2 as pdfium
-        except ImportError:  # pragma: no cover
-            return None
-        pdf = pdfium.PdfDocument(data)
-        try:
+        with PdfRaster(data) as pdf:
             for page_idx in range(len(pdf)):
-                page = pdf[page_idx]
                 # 200 DPI is a sane default for clinical scans;
                 # higher costs RAM, lower hurts accuracy.
-                bitmap = page.render(scale=200 / 72).to_pil()
+                bitmap = pdf.render(page_idx, scale=200 / 72)
                 page_text = pytesseract.image_to_string(bitmap, lang=language)
                 text_chunks.append(page_text)
                 # TSV output for per-word bboxes (slow on large pages,
@@ -164,8 +160,6 @@ def _tesseract_fallback(
                         }
                     )
                 pages.append({"page": page_idx, "n_words": len(text_chunks[-1].split())})
-        finally:
-            pdf.close()
     elif mime.startswith("image/"):
         try:
             from PIL import Image

@@ -8,6 +8,8 @@ JPEG output is verifiable end to end.
 from __future__ import annotations
 
 import io
+import subprocess
+import sys
 
 import pytest
 from PIL import Image
@@ -140,3 +142,57 @@ def test_render_document_unsupported_raises() -> None:
             content_type="text/plain",
             filename="note.txt",
         )
+
+
+def _text_pdf_bytes() -> bytes:
+    text = b"BT /F1 14 Tf 60 760 Td (Radiology report) Tj ET"
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R"
+        b" /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(text), text),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    body = b"%PDF-1.4\n"
+    offsets = []
+    for number, obj in enumerate(objects, 1):
+        offsets.append(len(body))
+        body += b"%d 0 obj\n%s\nendobj\n" % (number, obj)
+    xref = b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    return (
+        body
+        + b"xref\n0 6\n0000000000 65535 f \n"
+        + xref
+        + b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % len(body)
+    )
+
+
+_PARALLEL_RENDERS = """
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from bvphoenix.services.document_thumbnails import pdf_first_page_to_jpeg
+
+pdf = sys.stdin.buffer.read()
+with ThreadPoolExecutor(8) as pool:
+    done = list(pool.map(lambda _: pdf_first_page_to_jpeg(pdf, max_side=256), range(120)))
+assert len(done) == 120 and all(d[:2] == b"\\xff\\xd8" for d in done)
+"""
+
+
+def test_thumbnails_render_in_parallel_threads() -> None:
+    """A folder of PDFs asks for all its thumbnails at once.
+
+    In a child process, because the defect is a crash or a thread that never
+    returns, and neither can be caught from inside. Observed failing on
+    81efef7 (segmentation fault). The page needs text: with the empty page of
+    the other tests that revision passes.
+    """
+    run = subprocess.run(
+        [sys.executable, "-c", _PARALLEL_RENDERS],
+        input=_text_pdf_bytes(),
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr.decode()[-2000:]
