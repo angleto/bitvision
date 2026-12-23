@@ -1,6 +1,6 @@
-"""Only the fascicolo's owner may add, edit or remove its contacts.
+"""Who may add, edit or remove the contacts of a health record.
 
-The three per-contact endpoints refused a caller only when they held
+The three per-contact endpoints once refused a caller only when they held
 neither ``delete`` nor ``read:metadata``: anybody who could *read* the
 patient could write its contacts. Measured on 0adc53d's successor
 f1f88a8 with a viewer grant and with a share-link session (the PUBLIC
@@ -9,12 +9,10 @@ contact carries the delegation pointers, so the delete also let a
 read-only visitor revoke somebody's delegation with
 ``revoke_delegation=true``.
 
-Contacts are delegation entry points, and in this same module the
-delegation routes (``/delegate``, ``/undelegate``) already require the
-owner (``action=DELETE``). The writes now require the same, so the
-module has one rule rather than two. A non-owner who wants a contact
-changed asks the owner, which is also what the consultation gate says
-for every other non-owner write to the record.
+Writing a contact is therefore deciding who gets in (``share:delegate``),
+like the delegation routes in the same module. The holder has it and so
+does a manager, whom the web app promises sharing; a viewer, an editor
+and a guest from a link do not.
 """
 
 from __future__ import annotations
@@ -121,9 +119,9 @@ async def _unchanged(db: AsyncSession, patient, contact) -> None:
 
 @pytest.mark.parametrize(
     "level,perms",
-    [("viewer", VIEWER_PERMS), ("editor", EDITOR_PERMS), ("manager", MANAGER_PERMS)],
+    [("viewer", VIEWER_PERMS), ("editor", EDITOR_PERMS)],
 )
-async def test_a_grantee_cannot_write_contacts(
+async def test_who_does_not_manage_access_cannot_write_contacts(
     db_session: AsyncSession, record, level, perms
 ) -> None:
     _owner, patient, contact, grant, person = record
@@ -140,9 +138,23 @@ async def test_a_grantee_cannot_write_contacts(
     await _unchanged(db_session, patient, contact)
 
 
-async def test_a_share_link_visitor_cannot_write_contacts(db_session: AsyncSession, record) -> None:
+async def test_a_manager_writes_contacts(db_session: AsyncSession, record) -> None:
+    _owner, patient, contact, grant, person = record
+    grantee = await person()
+    await grant(grantee.subject_id, MANAGER_PERMS)
+
+    async with client_as(db_session, grantee) as client:
+        codes = await _writes(client, patient, contact)
+
+    assert codes == {"add": 201, "edit": 200, "delete": 204}, codes
+
+
+@pytest.mark.parametrize("perms", [VIEWER_PERMS, MANAGER_PERMS])
+async def test_a_share_link_visitor_cannot_write_contacts(
+    db_session: AsyncSession, record, perms
+) -> None:
     _owner, patient, contact, grant, _person = record
-    g = await grant(PUBLIC_SUBJECT_ID, VIEWER_PERMS)
+    g = await grant(PUBLIC_SUBJECT_ID, perms)
     token = issue_access_token(
         subject_id=PUBLIC_SUBJECT_ID, email="shared-link", is_admin=False, grant_id=g.id
     )

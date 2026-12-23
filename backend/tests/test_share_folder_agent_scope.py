@@ -33,6 +33,7 @@ from bvphoenix.api.sharing import (
     ShareTarget,
     create_folder_share_link,
 )
+from bvphoenix.db.models import Folder, Patient
 
 _OWNER_SUBJECT_ID = uuid.uuid4()
 _NON_OWNER_SUBJECT_ID = uuid.uuid4()
@@ -52,6 +53,8 @@ class _StubFolder:
 class _StubPatient:
     id: uuid.UUID
     display_name: str = "Test Patient"
+    managed_by_subject_id: uuid.UUID = field(default_factory=lambda: _OWNER_SUBJECT_ID)
+    self_user_subject_id: uuid.UUID | None = None
 
 
 @dataclass
@@ -60,26 +63,28 @@ class _StubUser:
     is_admin: bool = False
 
 
-class _StubScalar:
-    def __init__(self, value: Any) -> None:
-        self._value = value
-
-    def scalar_one_or_none(self) -> Any:
-        return self._value
+class _NoRows:
+    def all(self) -> list[Any]:
+        return []
 
 
 class _StubSession:
-    """Stubs only the first DB call ``_load_owned_folder`` issues:
-    ``select(Folder).where(id == :folder_id)``. The failure paths
-    raise here, so no further queries are exercised. The happy-path
-    test monkeypatches ``_resolve_folder_scope`` /
+    """The folder and its patient by key, and no membership or grant for
+    whoever asks: what the permission service reads to decide. The
+    happy-path test monkeypatches ``_resolve_folder_scope`` /
     ``resolve_deidentify_default`` to bypass the rest of the DB."""
 
     def __init__(self, folder: _StubFolder | None) -> None:
         self._folder = folder
 
+    async def get(self, model: type, _key: uuid.UUID) -> Any:
+        if model is Folder:
+            return self._folder
+        assert model is Patient
+        return _StubPatient(id=_key)
+
     async def execute(self, _stmt: Any) -> Any:
-        return _StubScalar(self._folder)
+        return _NoRows()
 
 
 class _Audit:

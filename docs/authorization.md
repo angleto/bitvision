@@ -2,7 +2,8 @@
 
 This document specifies how bitvision phoenix controls who can see and do what
 with DICOM studies, series, annotations, and derived datasets. It covers the
-core authorization model, the revocable sharing flows, the multi-organization
+core authorization model, the access levels people pick on a health record,
+the revocable sharing flows, the multi-organization
 scoping, the marketplace for paid data sharing, and the concrete data model
 in PostgreSQL.
 
@@ -53,13 +54,59 @@ any principal uniformly.
 | `share:delegate`       | Grant `share` itself — i.e. further delegation is allowed              |
 | `publish`              | Make the resource public (read-only to everyone)                       |
 | `list:for_sale`        | Create a marketplace listing (owner-only by default)                   |
-| `transfer:ownership`   | Hand ownership to another principal (owner-only by default)            |
-| `delete`               | Delete the resource (owner-only by default)                            |
+| `transfer:ownership`   | Say which contact is the patient, making them a holder (holders only)  |
+| `delete`               | Delete material: documents, studies, folders                           |
+| `erase:record`         | Delete a whole health record (holders only, never granted)             |
 | `commercial:use`       | Use the data for commercial purposes per license terms (marketplace)   |
 
 Permissions compose. A doctor doing a consultation typically receives
 `{read:metadata, read:pixels, read:annotations, write:annotations}`. A
 researcher buying a dataset receives `{read:*, download:*, commercial:use}`.
+
+### Access levels on a health record
+
+People do not pick verbs, they pick a level. Each bundle is defined once in
+`services/access_levels.py`, and every route asks for the verb through
+`services/permissions.py`.
+
+| Action on the record                                    | Viewer | Collaborator (`editor`) | Manager | Holder |
+|---------------------------------------------------------|--------|-------------------------|---------|--------|
+| Read it                                                 | yes    | yes                     | yes     | yes    |
+| Add and correct documents, notes, folders, events, profile | no  | yes                     | yes     | yes    |
+| Share, see and stop shares, create a calendar address   | no     | no                      | yes     | yes    |
+| Add people, give them access, set their notices         | no     | no                      | yes     | yes    |
+| Delete documents, studies, folders                      | no     | no                      | yes     | yes    |
+| Publish, name the patient, delete the whole record      | no     | no                      | no      | yes    |
+
+- A **holder** is whoever manages the record (`managed_by_subject_id`) or is
+  the patient with an account (`self_user_subject_id`). Holders have the same
+  powers over what relatives brought in as over their own uploads.
+- A holder names the patient among the contacts who already have an account
+  (`PUT /api/patients/{id}/contacts/{cid}/holder`) and takes it back with
+  `DELETE /api/patients/{id}/holder`. A record always keeps one holder.
+- A **session opened from a link** reads and annotates but never writes into
+  the record, shares, manages people or deletes, whatever level the link
+  carries: a link can be forwarded, so whoever holds it is not known. What it
+  writes is a proposal in a consultation. The level applies in full once the
+  link is attached to an account.
+- Whoever cannot read a resource gets 404. Whoever can read it but not do the
+  action gets 403 with the code `access_level_too_low` and the missing verb in
+  `required`.
+- `my_permissions` on a record or a study is the list the caller holds there.
+  The web app offers only what is in it.
+
+- **A study in a record follows the record**, for whoever uploaded it as for
+  anybody else: a collaborator cannot share or publish their own upload, and
+  loses it with the access. `owner_subject_id` decides only while the study is
+  in no record; afterwards it says who uploaded it, and whose storage it uses.
+  Uploading the same files again never moves a study to another record. When
+  the uploader erases their account the study passes to the record's holder,
+  unless the uploader is the patient. Pathology slides follow the record too.
+- Editing or renewing a share takes the power to share **now**. Whoever issued
+  it can still stop it after losing that power.
+
+What this does not cover: a share issued by somebody who later loses access
+stays open until it expires or a holder stops it.
 
 ### Ownership model
 
@@ -73,8 +120,8 @@ Every resource has:
 - **`is_public`** — boolean flag for public exposure.
 - **`is_listed_for_sale`** — boolean flag surfacing marketplace state.
 
-Only the individual owner (or co-owner org admin) can transfer ownership,
-delete, or change public/sale flags.
+Only the individual owner (or co-owner org admin) changes public/sale flags.
+On what belongs to a health record, the levels above decide.
 
 #### PLATFORM_OWNER (OpenData)
 
@@ -261,8 +308,9 @@ When user U requests action A on resource R:
 2. **Query effective grants** on R: all grants where `grantee_subject_id ∈
    principal_set`, not revoked, `now() BETWEEN valid_from AND
    COALESCE(valid_until, 'infinity')`.
-3. **Add implicit grants**: if U is owner or org co-owner, add full
-   permissions. If R is public, add public read grants.
+3. **Add implicit grants**: if U is owner (of a study in no record), org co-owner, or a holder of the
+   record R belongs to, add full permissions. A grant on the record covers
+   its studies and folders. If R is public, add public read grants.
 4. **Union the permission sets**.
 5. **Check if A is allowed** — any single grant is enough.
 6. **Apply conditions** — e.g. redact PHI if `anonymized: true`, enforce

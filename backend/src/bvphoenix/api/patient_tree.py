@@ -39,8 +39,10 @@ from bvphoenix.middleware.audit_dependency import AuditDep
 from bvphoenix.services.permissions import (
     DELETE,
     READ_METADATA,
+    WRITE_REPORT,
     can_patient,
-    effective_permissions_on_patient,
+    get_folder_or_404,
+    require_on_patient,
 )
 
 router = APIRouter(tags=["patient-tree"])
@@ -276,13 +278,6 @@ async def _get_patient_or_404(
     if not await can_patient(db, user=user, action=action, patient=patient):
         raise HTTPException(status_code=404, detail="patient not found")
     return patient
-
-
-async def _owned_folder_or_404(db: AsyncSession, folder_id: uuid.UUID, user: User) -> Folder:
-    folder = (await db.execute(select(Folder).where(Folder.id == folder_id))).scalar_one_or_none()
-    if folder is None or not (user.is_admin or folder.owner_subject_id == user.subject_id):
-        raise HTTPException(status_code=404, detail="folder not found")
-    return folder
 
 
 async def _patient_study_ids(db: AsyncSession, patient_id: uuid.UUID) -> list[uuid.UUID]:
@@ -527,9 +522,13 @@ async def _resolve_path(
 
 
 async def _breadcrumb_for_folder(
-    db: AsyncSession, folder_id: uuid.UUID, owner_subject_id: uuid.UUID
+    db: AsyncSession, folder_id: uuid.UUID, tree_folders: set[uuid.UUID]
 ) -> list[BreadcrumbEntry]:
     """Build breadcrumb from ``folder_id`` up to the synthetic root.
+
+    Walks ``tree_folders``, the folders the caller sees: asking for the
+    ones the caller created left a relative with no path back out of a
+    folder somebody else had made.
 
     Skips the materialised patient root row: it is invisible to the
     user (path ``/`` already opens its contents directly), so listing
@@ -540,12 +539,12 @@ async def _breadcrumb_for_folder(
     crumbs: list[BreadcrumbEntry] = []
     cur: uuid.UUID | None = folder_id
     seen: set[uuid.UUID] = set()
-    while cur is not None and cur not in seen:
+    while cur is not None and cur not in seen and cur in tree_folders:
         seen.add(cur)
         row = (
             await db.execute(
                 select(Folder.id, Folder.name, Folder.parent_folder_id, Folder.is_root).where(
-                    Folder.id == cur, Folder.owner_subject_id == owner_subject_id
+                    Folder.id == cur
                 )
             )
         ).first()
@@ -1794,7 +1793,7 @@ async def get_tree(
     if resolved_folder_id is None or resolved_folder_id == patient_root_id:
         breadcrumb = [BreadcrumbEntry(id=None, name=ROOT_LABEL)]
     else:
-        breadcrumb = await _breadcrumb_for_folder(db, resolved_folder_id, owner_subject_id)
+        breadcrumb = await _breadcrumb_for_folder(db, resolved_folder_id, tree_folders)
 
     child_folders = await _child_folders_with_counts(
         db, parent_folder_id=resolved_folder_id, tree_folders=tree_folders
@@ -1857,7 +1856,7 @@ async def get_breadcrumb(
     if item_kind == "folder":
         if item_id not in tree_folders:
             raise HTTPException(status_code=404, detail="folder not found")
-        bc = await _breadcrumb_for_folder(db, item_id, owner)
+        bc = await _breadcrumb_for_folder(db, item_id, tree_folders)
         _populate_breadcrumb_paths(bc)
         return bc
 
@@ -1868,7 +1867,7 @@ async def get_breadcrumb(
             .where(
                 FolderItem.resource_kind == item_kind,
                 FolderItem.resource_id == item_id,
-                Folder.owner_subject_id == owner,
+                Folder.id.in_(tree_folders),
             )
             .limit(1)
         )
@@ -1877,7 +1876,7 @@ async def get_breadcrumb(
         bc = [BreadcrumbEntry(id=None, name=ROOT_LABEL)]
         _populate_breadcrumb_paths(bc)
         return bc
-    bc = await _breadcrumb_for_folder(db, folder_row[0], owner)
+    bc = await _breadcrumb_for_folder(db, folder_row[0], tree_folders)
     _populate_breadcrumb_paths(bc)
     return bc
 
@@ -1901,12 +1900,12 @@ async def create_patient_folder(
     marker insert trips the check constraint and we rollback + 409.
     """
     patient = await _get_patient_or_404(db, patient_id, user, request)
-    perms = await effective_permissions_on_patient(db, user=user, patient=patient)
-    if READ_METADATA not in perms:
-        raise HTTPException(status_code=403, detail="cannot modify this patient's tree")
+    await require_on_patient(db, user=user, patient=patient, action=WRITE_REPORT)
 
     if body.parent_folder_id is not None:
-        await _owned_folder_or_404(db, body.parent_folder_id, user)
+        await get_folder_or_404(
+            db, folder_id=body.parent_folder_id, user=user, request=request, action=WRITE_REPORT
+        )
 
     description = (body.description or "").strip() or None
     folder = Folder(
@@ -2002,9 +2001,7 @@ async def rename_tree_item(
     ``name`` surface yet and are rejected with 400.
     """
     patient = await _get_patient_or_404(db, patient_id, user, request)
-    perms = await effective_permissions_on_patient(db, user=user, patient=patient)
-    if READ_METADATA not in perms:
-        raise HTTPException(status_code=403, detail="cannot modify this patient's tree")
+    await require_on_patient(db, user=user, patient=patient, action=WRITE_REPORT)
     if body.item_kind not in _RENAMABLE_KINDS:
         raise HTTPException(
             status_code=400, detail=f"item kind {body.item_kind!r} cannot be renamed"
@@ -2015,7 +2012,9 @@ async def rename_tree_item(
         raise HTTPException(status_code=400, detail="name cannot be empty")
 
     if body.item_kind == "folder":
-        folder = await _owned_folder_or_404(db, body.item_id, user)
+        folder = await get_folder_or_404(
+            db, folder_id=body.item_id, user=user, request=request, action=WRITE_REPORT
+        )
         tree_folders = await _folders_in_patient_tree(db, patient, user.subject_id)
         if folder.id not in tree_folders:
             raise HTTPException(status_code=404, detail="folder not found in patient tree")
@@ -2088,7 +2087,9 @@ async def update_patient_folder(
     ``null`` to clear (description only; name cannot be cleared).
     """
     patient = await _get_patient_or_404(db, patient_id, user, request)
-    folder = await _owned_folder_or_404(db, folder_id, user)
+    folder = await get_folder_or_404(
+        db, folder_id=folder_id, user=user, request=request, action=WRITE_REPORT
+    )
 
     tree_folders = await _folders_in_patient_tree(db, patient, user.subject_id)
     if folder.id not in tree_folders:
@@ -2141,8 +2142,10 @@ async def delete_patient_folder(
 ) -> None:
     """Delete a folder. Child folders CASCADE; non-folder resources
     (studies, documents) survive and re-surface at the root."""
-    patient = await _get_patient_or_404(db, patient_id, user, request, action=DELETE)
-    folder = await _owned_folder_or_404(db, folder_id, user)
+    patient = await _get_patient_or_404(db, patient_id, user, request)
+    folder = await get_folder_or_404(
+        db, folder_id=folder_id, user=user, request=request, action=DELETE
+    )
 
     tree_folders = await _folders_in_patient_tree(db, patient, user.subject_id)
     if folder.id not in tree_folders:
@@ -2170,9 +2173,7 @@ async def move_item(
 ) -> dict[str, Any]:
     """Move an item to ``target_folder_id`` (None = root)."""
     patient = await _get_patient_or_404(db, patient_id, user, request)
-    perms = await effective_permissions_on_patient(db, user=user, patient=patient)
-    if READ_METADATA not in perms:
-        raise HTTPException(status_code=403, detail="cannot modify this patient's tree")
+    await require_on_patient(db, user=user, patient=patient, action=WRITE_REPORT)
 
     if body.item_kind not in MOVABLE_KINDS:
         raise HTTPException(status_code=404, detail=f"unsupported item kind {body.item_kind!r}")
@@ -2181,7 +2182,9 @@ async def move_item(
         raise HTTPException(status_code=404, detail="item not found for this patient")
 
     if body.target_folder_id is not None:
-        await _owned_folder_or_404(db, body.target_folder_id, user)
+        await get_folder_or_404(
+            db, folder_id=body.target_folder_id, user=user, request=request, action=WRITE_REPORT
+        )
 
     if body.item_kind == "folder":
         # Folder→folder nesting is materialised by ``Folder.parent_folder_id``
@@ -2225,8 +2228,8 @@ async def move_item(
     else:
         # Drive semantics for leaf items (study / series / document /
         # report / consultation): drag-to-move keeps the item present
-        # in exactly one folder among the caller's owned folders. We
-        # remove any existing placements owned by the caller and then
+        # in exactly one folder of the record's tree. We remove any
+        # existing placement there, whoever made the folder, and then
         # re-insert under the new parent. ``target_folder_id = None``
         # historically meant "root" — under the post-0088 model the
         # patient root is a real folder, so we translate NULL to the
@@ -2239,7 +2242,7 @@ async def move_item(
                 FolderItem.resource_kind == body.item_kind,
                 FolderItem.resource_id == body.item_id,
                 FolderItem.folder_id.in_(
-                    select(Folder.id).where(Folder.owner_subject_id == user.subject_id)
+                    await _folders_in_patient_tree(db, patient, user.subject_id)
                 ),
             )
         )

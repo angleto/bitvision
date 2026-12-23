@@ -376,6 +376,7 @@ async def process_bulk_ingest(
         owner=owner,
         tier=tier,
         is_public=False,
+        into_patient_id=patient.id if patient is not None else None,
     )
 
     # Use the optimised bulk path: parses headers in parallel, runs S3

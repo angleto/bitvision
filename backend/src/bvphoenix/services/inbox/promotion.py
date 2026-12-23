@@ -153,6 +153,7 @@ async def _promote_email_components(
             owner=owner,
             tier="t1",
             is_public=False,
+            into_patient_id=patient.id,
         )
         for name, blob in zip(dicom_names, dicom_blobs, strict=True):
             try:

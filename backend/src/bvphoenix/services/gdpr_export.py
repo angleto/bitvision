@@ -41,6 +41,7 @@ from bvphoenix.db.models import (
     User,
 )
 from bvphoenix.services.fhir_export import bundle_from_phr_bundle, dicomweb_base_url
+from bvphoenix.services.permissions import visible_studies_filter
 from bvphoenix.storage import get_s3_storage
 
 logger = logging.getLogger(__name__)
@@ -172,7 +173,11 @@ async def build_gdpr_bundle(db: AsyncSession, user: User) -> dict[str, Any]:
     studies = list(
         (
             await db.execute(
-                select(ImagingStudy).where(ImagingStudy.owner_subject_id == user.subject_id)
+                # A study uploaded into somebody's record is listed only while
+                # the uploader can still open that record.
+                (await visible_studies_filter(db, user)).where(
+                    ImagingStudy.owner_subject_id == user.subject_id
+                )
             )
         )
         .scalars()

@@ -4,19 +4,19 @@ Every change to a patient's Fascicolo is a traceable, reversible, and
 collaborative act. The system replicates git internals in PostgreSQL:
 content-addressed blobs, commit DAG, mutable branches, pull requests.
 The user-facing metaphor is "the consultation": the doctor opens a
-consultation, writes, closes and proposes; the owner approves or
+consultation, writes, closes and proposes; whoever may write approves or
 rejects. The git logic stays invisible by default, exposed only to
 `versioning:advanced` users.
 
 This applies to all cases: private, organization, OpenData. Same schema,
-same API; the distinction is given by the patient owner.
+same API; the distinction is given by the access level.
 
 ## Index
 
 1. [Model: 8 tables, 1 service](#modello)
 2. [Branch convention](#branch-convention)
 3. [The consultation as the single metaphor](#consultation-as-fork)
-4. [Owner direct write vs consult](#flusso-owner)
+4. [Direct write vs consult](#flusso-owner)
 5. [AI conservative-by-default](#ai-conservative)
 6. [GDPR via tombstoning](#gdpr)
 7. [Storage efficiency: pack-on-GC](#storage)
@@ -78,10 +78,11 @@ the consultation. Signing the consultation calls `fast_forward_merge`
 if the base is unchanged; otherwise the proposal stays `open` and waits
 for the three-way merge engine (F12.3).
 
-## <a id="flusso-owner"></a>4. Owner direct write vs consult
+## <a id="flusso-owner"></a>4. Direct write vs consult
 
-When the doctor owner modifies their own Fascicolo, **no consultation
-is opened**. Their writes go directly to `main`. Same audit trail
+When somebody signed in who may write (a collaborator, a manager, a holder:
+see [Access levels](authorization.md#access-levels-on-a-health-record))
+modifies a Fascicolo, **no consultation is opened**. Their writes go directly to `main`. Same audit trail
 (ref_log, commit, audit_log), zero friction. Preserves the Drive
 experience: "save and that's it", the history is there but not in your
 face.
@@ -92,7 +93,7 @@ face.
 if consultation_id:
     -> 'consultation/<id>' (verifies the consultation is draft/submitted
        and belongs to the actor)
-elif is_owner:
+elif writes_main:            # permissions.writes_directly
     -> 'main' (direct commit)
 else:
     -> 403 "consultation required" (you must open a consultation first)
@@ -185,8 +186,8 @@ PATCH  /api/patients/{id}/notes/{nid}?consultation=<id>
 DELETE /api/patients/{id}/notes/{nid}?consultation=<id>
 ```
 
-`?consultation=` optional. If absent and the actor is owner → main; if
-present → consultation branch; non-owner without consultation → 403.
+`?consultation=` optional. If absent and the actor may write directly → main; if
+present → consultation branch; anybody else without consultation → 403.
 Atomic dual-write: clinical_notes table + entity_objects + commit +
 manifest_entries + ref_log + audit_log in the same transaction.
 
@@ -571,7 +572,7 @@ in depth + clear 404 vs empty result via RLS).
 into a new public Fascicolo owned by `PLATFORM_OWNER`. The private one
 is never mutated. Pipeline:
 
-1. Permission check: only owner or admin.
+1. Permission check: only a holder or admin.
 2. Demographic anonymization: name → pseudonym, tax_id/email/phone/
    address → null, birth_date → year-only (January 1st of the year),
    contacts → []. allergies/notes go through `redact_text`.
@@ -636,5 +637,5 @@ POST   /api/proposals/{id}/withdraw                         -> drop without merg
 
 Permissions:
 - read: anyone with `read:metadata` on the patient
-- resolve / merge: only patient owner or platform admin
-- withdraw: the proposer (self-withdraw) or the owner (rejection)
+- resolve / merge: whoever may write directly into the record
+- withdraw: the proposer (self-withdraw) or whoever may resolve (rejection)

@@ -11,8 +11,9 @@ endpoints in §1.
 **Auth.** Routes that say "auth: optional" use the `optional_user`
 dependency and still work for anonymous callers (filtered to public
 resources). Routes that say "auth: required" use `require_user` and
-return 401 without a Bearer token. Owner-only actions also require
-`study.owner_subject_id == user.subject_id` (or `user.is_admin`).
+return 401 without a Bearer token. What a caller may do on a health record, and on
+the studies in it, is decided by their access level: see
+[authorization.md](./authorization.md#access-levels-on-a-health-record).
 
 **Live API docs.** The backend also serves `/docs` (Swagger UI) and
 `/openapi.json` — always the source of truth if this reference falls

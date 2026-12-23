@@ -56,6 +56,36 @@ async def _user_has_legal_hold(db: AsyncSession, subject_id: uuid.UUID) -> bool:
     return False
 
 
+async def _remaining_holder(
+    db: AsyncSession, study: ImagingStudy, *, leaving: uuid.UUID
+) -> uuid.UUID | None:
+    """Who the study is left to when its uploader erases their account: the
+    holder of the record it is in, unless the person leaving is
+    the patient or the only holder.
+
+    The anonymous subject takes it when the holder already has their own
+    copy, because one owner cannot hold the same study twice.
+    """
+    if study.patient_id is None:
+        return None
+    patient = await db.get(Patient, study.patient_id)
+    # The patient erasing their own data takes their studies with them.
+    if patient is None or leaving == patient.self_user_subject_id:
+        return None
+    holder = patient.managed_by_subject_id
+    if holder is None or holder == leaving:
+        holder = patient.self_user_subject_id
+    if holder is None:
+        return None
+    copy = await db.scalar(
+        select(ImagingStudy.id).where(
+            ImagingStudy.owner_subject_id == holder,
+            ImagingStudy.study_instance_uid == study.study_instance_uid,
+        )
+    )
+    return holder if copy is None else PUBLIC_SUBJECT_ID
+
+
 async def execute_erasure(
     db: AsyncSession,
     *,
@@ -136,7 +166,13 @@ async def execute_erasure(
             shared_study_ids = {row[0] for row in shared_rows}
 
         for study in studies:
-            if study.is_public or study.id in shared_study_ids:
+            holder = await _remaining_holder(db, study, leaving=subject_id)
+            if holder is not None:
+                # In a record somebody else holds: it is that person's
+                # clinical history, and stays there without its uploader.
+                study.owner_subject_id = holder
+                counters["studies_anonymised"] += 1
+            elif study.is_public or study.id in shared_study_ids:
                 # Keep the data online; hand ownership to the anonymous public subject.
                 study.owner_subject_id = PUBLIC_SUBJECT_ID
                 counters["studies_anonymised"] += 1

@@ -1,7 +1,7 @@
 # Sharing — link-based access for radiologists and collaborators
 
 This document specifies the complete sharing model for bitvision phoenix:
-how a study owner grants access to colleagues, patients, or the public
+how whoever may share a study or a health record grants access to colleagues, patients, or the public
 through shareable links with configurable permissions, optional passwords,
 and time limits. It extends the grant model described in
 [authorization.md](./authorization.md) and is designed for the primary
@@ -22,7 +22,8 @@ use case of **radiologists exchanging DICOM studies for consultations**.
 4. **Time-limited access**: every share link has a configurable TTL
    (default 30 days for consultations). Expired links stop working
    instantly.
-5. **Revocability**: the owner can revoke any share link at any time.
+5. **Revocability**: whoever may share the resource, and whoever issued the
+   link, can revoke it at any time.
    Access stops immediately — no cached tokens survive revocation.
 6. **Public publication**: a separate action from sharing. Making a study
    public gives everyone permanent read access without a link token.

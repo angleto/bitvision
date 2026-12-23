@@ -226,9 +226,8 @@ async def detect_study_phases(
         raise _problem(404, "not_found", "study not found")
     enforce_agent_scope(request, "imaging:compute")
     enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
-    is_owner = study.owner_subject_id == user.subject_id or getattr(user, "is_admin", False)
-    if not is_owner:
-        raise _problem(403, "forbidden", "phase detection requires study ownership")
+    if not await can(db, user=user, action=WRITE_ANNOTATIONS, study=study):
+        raise _problem(403, "forbidden", "phase detection needs write access to the study")
 
     await classify_and_persist_study(db, study.id, force=force)
     await db.commit()
@@ -281,9 +280,8 @@ async def set_series_acquisition_phase(
         raise _problem(404, "not_found", "series not found")
     enforce_agent_scope(request, "imaging:compute")
     enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
-    is_owner = study.owner_subject_id == user.subject_id or getattr(user, "is_admin", False)
-    if not is_owner:
-        raise _problem(403, "forbidden", "phase override requires study ownership")
+    if not await can(db, user=user, action=WRITE_ANNOTATIONS, study=study):
+        raise _problem(403, "forbidden", "phase override needs write access to the study")
 
     val = body.acquisition_phase
     if val is not None and val not in ACQUISITION_PHASES:

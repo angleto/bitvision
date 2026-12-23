@@ -5238,7 +5238,7 @@
         "type": "object"
       },
       "ConfigureChannelIn": {
-        "description": "Body for ``POST /patients/{pid}/contacts/{cid}/configure-channel``.\n\nEach field is optional; only the supplied keys are applied. The\nmatching write-permission is the same as for general PatientContact\nedits (``WRITE_REPORT`` at the patient level).",
+        "description": "Body for ``POST /patients/{pid}/contacts/{cid}/configure-channel``.\n\nEach field is optional; only the supplied keys are applied. The\nmatching write-permission is the same as for general PatientContact\nedits: managing the people around the record.",
         "properties": {
           "append_preferred_channel": {
             "anyOf": [
@@ -15476,6 +15476,20 @@
             ],
             "title": "Managed By Subject Id"
           },
+          "my_permissions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Permissions"
+          },
           "notes": {
             "anyOf": [
               {
@@ -23088,6 +23102,13 @@
             "title": "Modalities",
             "type": "array"
           },
+          "my_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "My Permissions",
+            "type": "array"
+          },
           "owner_subject_id": {
             "format": "uuid",
             "title": "Owner Subject Id",
@@ -23174,7 +23195,8 @@
           "study_date",
           "modalities",
           "created_at",
-          "series"
+          "series",
+          "my_permissions"
         ],
         "title": "StudyDetailOut",
         "type": "object"
@@ -31956,7 +31978,7 @@
     },
     "/api/contributions": {
       "post": {
-        "description": "Offer a study to the OpenData library. The owner (or an admin) submits;\nthe auto-check pass runs in the worker before any human review.",
+        "description": "Offer a study to the OpenData library. Whoever may publish it submits;\nthe auto-check pass runs in the worker before any human review.",
         "operationId": "offer_submission_api_contributions_post",
         "requestBody": {
           "content": {
@@ -40846,7 +40868,7 @@
         ]
       },
       "post": {
-        "description": "Mint a public, revocable iCal subscription URL for this patient.\n\nAnyone who can read the patient's calendar can mint one (a feed\ngrants no data the creator could not already export). The link is\nnon-expiring by design (calendar apps stop syncing silently when a\nfeed 404/410s) and is killed via DELETE. Requires ``Idempotency-Key``\nand supports ``?dry_run=true`` (returns the would-be row, persists\nnothing, no audit).",
+        "description": "Mint a public, revocable iCal subscription URL for this patient.\n\nThe address opens the calendar to whoever holds it and goes on doing\nso after its author has lost access to the record: it is a share, so\nminting, listing and revoking one take the power to share. The link is\nnon-expiring by design (calendar apps stop syncing silently when a\nfeed 404/410s) and is killed via DELETE. Requires ``Idempotency-Key``\nand supports ``?dry_run=true`` (returns the would-be row, persists\nnothing, no audit).",
         "operationId": "create_calendar_subscription_api_patients__patient_id__calendar_subscriptions_post",
         "parameters": [
           {
@@ -42568,6 +42590,55 @@
           }
         ],
         "summary": "Delegate Contact"
+      }
+    },
+    "/api/patients/{patient_id}/contacts/{contact_id}/holder": {
+      "put": {
+        "description": "Say that this contact is the patient, who becomes a holder of the record.\n\nA record a relative opened and manages left the patient a contact like\nany other: they could not see who had access to their own data. Only a\nholder can say so, about a person who already opens the record with a\nverified account, because what it gives is everything: sharing,\npublishing and erasing included. Whoever manages the record stays a\nholder too.",
+        "operationId": "name_contact_as_patient_api_patients__patient_id__contacts__contact_id__holder_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "contact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Contact Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Name Contact As Patient"
       }
     },
     "/api/patients/{patient_id}/contacts/{contact_id}/revoke-consent": {
@@ -45182,6 +45253,45 @@
         ]
       }
     },
+    "/api/patients/{patient_id}/holder": {
+      "delete": {
+        "description": "Undo a wrong ``name_contact_as_patient``. The person goes back to the\nlevel their contact gives them.",
+        "operationId": "withdraw_patient_holder_api_patients__patient_id__holder_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Withdraw Patient Holder"
+      }
+    },
     "/api/patients/{patient_id}/inbox/addresses": {
       "get": {
         "operationId": "list_addresses_api_patients__patient_id__inbox_addresses_get",
@@ -47530,7 +47640,7 @@
     },
     "/api/patients/{patient_id}/revert/{commit_hash}": {
       "post": {
-        "description": "Append a revert commit that undoes ``commit_hash`` on the routed branch.\n\nRouting follows the standard write rules: owner → main, non-owner\nmust supply ``consultation_id`` and the revert lands on that\nconsultation's branch.\n\nReturns 409 with the conflict list if any entity touched by\n``commit_hash`` has been modified since.",
+        "description": "Append a revert commit that undoes ``commit_hash`` on the routed branch.\n\nRouting follows the standard write rules: who writes the record\ndirectly lands on main, anybody else must supply ``consultation_id``\nand the revert lands on that consultation's branch.\n\nReturns 409 with the conflict list if any entity touched by\n``commit_hash`` has been modified since.",
         "operationId": "post_revert_commit_api_patients__patient_id__revert__commit_hash__post",
         "parameters": [
           {

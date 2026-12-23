@@ -65,7 +65,12 @@ from bvphoenix.services.calendar_ics import (
 )
 from bvphoenix.services.calendar_subscription_token import sign as sign_subscription_token
 from bvphoenix.services.calendar_subscription_token import verify as verify_subscription_token
-from bvphoenix.services.permissions import READ_METADATA, can_patient
+from bvphoenix.services.permissions import (
+    READ_METADATA,
+    SHARE,
+    can_patient,
+    require_on_patient,
+)
 
 from ._dry_run import dry_run_flag
 
@@ -483,8 +488,9 @@ async def create_calendar_subscription(
 ):
     """Mint a public, revocable iCal subscription URL for this patient.
 
-    Anyone who can read the patient's calendar can mint one (a feed
-    grants no data the creator could not already export). The link is
+    The address opens the calendar to whoever holds it and goes on doing
+    so after its author has lost access to the record: it is a share, so
+    minting, listing and revoking one take the power to share. The link is
     non-expiring by design (calendar apps stop syncing silently when a
     feed 404/410s) and is killed via DELETE. Requires ``Idempotency-Key``
     and supports ``?dry_run=true`` (returns the would-be row, persists
@@ -493,6 +499,7 @@ async def create_calendar_subscription(
         return idem.replay
     patient = await _load_patient_or_404(db, patient_id, user)
     enforce_agent_patient_scope(request, patient.id)
+    await require_on_patient(db, user=user, patient=patient, action=SHARE)
     enforce_agent_scope(request, "calendar:subscribe")
 
     author_kind = AgentContext.from_request(request).author_kind
@@ -548,6 +555,7 @@ async def list_calendar_subscriptions(
     pass ``include_revoked=true`` to also see killed ones for audit)."""
     patient = await _load_patient_or_404(db, patient_id, user)
     enforce_agent_patient_scope(request, patient.id)
+    await require_on_patient(db, user=user, patient=patient, action=SHARE)
     enforce_agent_scope(request, "calendar:read")
     stmt = select(CalendarSubscription).where(CalendarSubscription.patient_id == patient.id)
     if not include_revoked:
@@ -577,6 +585,7 @@ async def revoke_calendar_subscription(
     errors."""
     patient = await _load_patient_or_404(db, patient_id, user)
     enforce_agent_patient_scope(request, patient.id)
+    await require_on_patient(db, user=user, patient=patient, action=SHARE)
     enforce_agent_scope(request, "calendar:subscribe")
     row = (
         await db.execute(

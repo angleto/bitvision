@@ -34,6 +34,7 @@ from bvphoenix.services.evidence_links import validate_mentions_or_raise
 from bvphoenix.services.permissions import (
     READ_METADATA,
     can_patient,
+    writes_directly,
 )
 from bvphoenix.services.versioning import (
     ActorContext,
@@ -140,25 +141,20 @@ async def _record_clinical_note_change(
     Routing rule (see ``services/versioning.resolve_branch_for_write``):
       - if a consultation_id is supplied and the consultation is in a
         mutable state for this user, the commit goes on its branch
-      - otherwise, owner writes go to ``main`` directly
-      - non-owner writes without an active consultation are rejected
-        with 403 (the user must open a consultation first)
+      - otherwise, whoever writes the record directly lands on ``main``
+      - anybody else without an active consultation is refused with 403
+        (they must open a consultation first)
 
     ``note`` is None for delete (the new manifest drops the entry); otherwise
     the canonical payload is taken from the ORM row.
     """
-    is_owner = (
-        patient.managed_by_subject_id == user.subject_id
-        or patient.self_user_subject_id == user.subject_id
-        or user.is_admin
-    )
     try:
         branch_ref = await resolve_branch_for_write(
             db,
             patient_id=patient.id,
             user_subject_id=user.subject_id,
             consultation_id=consultation_id,
-            is_owner=is_owner,
+            writes_main=await writes_directly(db, user=user, patient=patient),
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc

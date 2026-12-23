@@ -162,7 +162,12 @@ async def get_fascicolo_index(
     total = study_count + report_count + annotation_count + doc_count
     contacts = await _load_patient_contacts(db, patient.id)
     return FascicoloIndex(
-        patient=_patient_out(patient, user=user, contacts=contacts),
+        patient=_patient_out(
+            patient,
+            user=user,
+            contacts=contacts,
+            permissions=await effective_permissions_on_patient(db, user=user, patient=patient),
+        ),
         sections=sections,
         total_items=total,
     )

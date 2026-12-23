@@ -35,7 +35,11 @@ from bvphoenix.db.models import (
 )
 from bvphoenix.db.session import get_db
 from bvphoenix.middleware.audit_dependency import AuditDep
-from bvphoenix.services.permissions import DELETE, can_patient
+from bvphoenix.services.permissions import (
+    DELETE,
+    can_on_folder,
+    can_patient,
+)
 
 router = APIRouter(tags=["bulk"])
 
@@ -141,7 +145,7 @@ async def _delete_one(
         folder = (await db.execute(select(Folder).where(Folder.id == item.id))).scalar_one_or_none()
         if folder is None:
             return "not found"
-        if folder.owner_subject_id != user.subject_id and not user.is_admin:
+        if not await can_on_folder(db, user=user, folder=folder, action=DELETE):
             return "permission denied"
         await db.delete(folder)
     elif item.kind == "study":
@@ -214,8 +218,7 @@ async def _reassign_one(
     """Move a single resource to a different patient. The caller must
     have DELETE on the *source* (they're moving data away from it) and
     DELETE on the *target* too (they're injecting data into it). The
-    "delete" gate is the strictest patient permission and approximates
-    "owner or admin" without introducing a new permission verb."""
+    "delete" gate is the one a manager and the holder have."""
     if item.kind not in _REASSIGNABLE_KINDS:
         return f"kind {item.kind!r} cannot be reassigned across patients"
 

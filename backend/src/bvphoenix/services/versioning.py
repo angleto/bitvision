@@ -70,15 +70,14 @@ TEXTUAL_FIELDS: dict[str, str] = {
 # Entity kinds whose changes are administrative rather than clinical,
 # and which therefore always land on ``main``.
 #
-# The consultation-branch rule exists because a non-owner editing the
-# *clinical* record is proposing something the owner reviews. A contact
-# is not clinical content and is not reviewable: only the owner may
-# write one (``api/patients/contacts._patient_for_contact_write``), and
-# the owner's change is the decision, so it belongs on ``main`` even
-# when the request carries a consultation id. That is all this set
-# decides. It does NOT authorize anybody: the endpoint's own check does,
-# and for contacts that check is owner-only, because a contact carries
-# the delegation pointers. (It was once argued here that a delegated
+# The consultation-branch rule exists because a change to the *clinical*
+# record can be a proposal somebody reviews. A contact is not clinical
+# content and is not reviewable: only who manages the people of the
+# record may write one (``share:delegate``), and their change is the
+# decision, so it belongs on ``main`` even when the request carries a
+# consultation id. That is all this set decides. It does NOT authorize
+# anybody: the endpoint's own check does, and it is a strict one because
+# a contact carries the delegation pointers. (It was once argued here that a delegated
 # editor should fix a phone number directly; the endpoint then admitted
 # anybody with ``read:metadata``, share-link visitors included.)
 #
@@ -560,7 +559,7 @@ async def resolve_branch_for_write(
     patient_id: uuid.UUID,
     user_subject_id: uuid.UUID,
     consultation_id: uuid.UUID | None,
-    is_owner: bool,
+    writes_main: bool,
     entity_kind: str | None = None,
 ) -> str:
     """Pick the branch a write should land on.
@@ -573,8 +572,9 @@ async def resolve_branch_for_write(
         write.
       - If a consultation_id is supplied AND its branch ref is owned by
         the same user and not locked, the write goes to that branch.
-      - Otherwise, owner writes go to ``main`` directly.
-      - Non-owners with no active consultation are rejected (raises
+      - Otherwise, whoever writes the record directly
+        (``permissions.writes_directly``) lands on ``main``.
+      - Anybody else with no active consultation is rejected (raises
         :class:`PermissionError`); they must open a consultation first.
 
     The gating state lives on the ``refs`` row itself
@@ -587,7 +587,7 @@ async def resolve_branch_for_write(
     non-existent one (no existence oracle).
 
     The caller is expected to have already loaded the patient and
-    determined ``is_owner``; this function handles the branch policy
+    determined ``writes_main``; this function handles the branch policy
     only, not the read-side authorization.
     """
     if entity_kind is not None and entity_kind in DIRECT_TO_MAIN_KINDS:
@@ -615,10 +615,10 @@ async def resolve_branch_for_write(
             )
         return f"consultation/{consultation_id}"
 
-    if is_owner:
+    if writes_main:
         return "main"
 
-    raise PermissionError("non-owner writes require an active consultation; open one first")
+    raise PermissionError("this access proposes changes through a consultation; open one first")
 
 
 async def submit_consultation_proposal(

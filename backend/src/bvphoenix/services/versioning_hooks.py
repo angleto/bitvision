@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 from fastapi import HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bvphoenix.services.permissions import writes_directly
 from bvphoenix.services.versioning import (
     ActorContext,
     CommitResult,
@@ -90,14 +91,6 @@ def resolve_actor(request: Request, user: User) -> ActorContext:
     return ActorContext(subject_id=user.subject_id, kind="human")
 
 
-def _is_owner(patient: Patient, user: User) -> bool:
-    return (
-        patient.managed_by_subject_id == user.subject_id
-        or patient.self_user_subject_id == user.subject_id
-        or bool(getattr(user, "is_admin", False))
-    )
-
-
 async def record_versioned_change(
     db: AsyncSession,
     *,
@@ -115,8 +108,8 @@ async def record_versioned_change(
 
     ``payload=None`` records a delete (the entity drops out of the new
     manifest). ``consultation_id`` routes the write to the consultation
-    branch; without it, owner writes land on ``main`` and non-owners
-    are rejected with 403.
+    branch; without it, the change lands on ``main`` for whoever may
+    write the record directly and is refused with 403 for anybody else.
 
     Caller stays responsible for the ORM mutation and its ``audit_log``
     entry; this helper only handles the versioning side and leaves
@@ -128,7 +121,7 @@ async def record_versioned_change(
             patient_id=patient.id,
             user_subject_id=user.subject_id,
             consultation_id=consultation_id,
-            is_owner=_is_owner(patient, user),
+            writes_main=await writes_directly(db, user=user, patient=patient),
             entity_kind=entity_kind,
         )
     except PermissionError as exc:

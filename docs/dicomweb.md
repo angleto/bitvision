@@ -15,7 +15,8 @@ rest of the API.
 for **public (OpenData) studies** — the public library is discoverable and
 browsable with no credentials. WADO **retrieve** (pulling the original `.dcm`
 bytes) requires the `download:dicom` permission, exactly as the rest of the
-platform's file-export does: a study owner, an admin, or a share-link grantee.
+platform's file-export does: a holder of the record, the
+uploader of a study in no record, an admin, or a grantee.
 Whether CC-licensed OpenData should additionally be anonymously *retrievable*
 (not just browsable) is a deliberate data-governance decision, tracked
 separately.

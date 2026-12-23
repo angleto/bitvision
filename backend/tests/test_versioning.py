@@ -727,12 +727,12 @@ class TestConsultationAsFork:
             patient_id=pid,
             user_subject_id=owner_sid,
             consultation_id=None,
-            is_owner=True,
+            writes_main=True,
         )
         assert branch == "main"
 
     @pytest.mark.asyncio
-    async def test_resolve_branch_nonowner_no_consultation_403(self, fascicolo) -> None:
+    async def test_resolve_branch_without_direct_write_no_consultation_403(self, fascicolo) -> None:
         db, _owner_sid, pid = fascicolo
         intruder = uuid.uuid4()
         with pytest.raises(PermissionError):
@@ -741,7 +741,7 @@ class TestConsultationAsFork:
                 patient_id=pid,
                 user_subject_id=intruder,
                 consultation_id=None,
-                is_owner=False,
+                writes_main=False,
             )
 
     @pytest.mark.asyncio
@@ -882,7 +882,7 @@ class TestConsultationAsFork:
                 patient_id=pid,
                 user_subject_id=reader_sid,
                 consultation_id=consultation_id,
-                is_owner=False,
+                writes_main=False,
             )
 
         # ref_log records the merge event.

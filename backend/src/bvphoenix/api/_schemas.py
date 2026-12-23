@@ -114,6 +114,9 @@ class InstanceOut(BaseModel):
 
 class StudyDetailOut(StudyOut):
     series: list[SeriesOut]
+    # What the caller may do on this study, so a screen offers only what
+    # will be accepted.
+    my_permissions: list[str]
 
 
 class PaginatedStudies(BaseModel):

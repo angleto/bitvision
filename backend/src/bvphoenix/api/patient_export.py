@@ -49,6 +49,7 @@ from bvphoenix.services.permissions import (
     READ_PIXELS,
     can,
     can_patient,
+    get_folder_or_404,
 )
 
 router = APIRouter(tags=["patient-export"])
@@ -460,11 +461,7 @@ async def export_folder_async(
     branches narrow to whatever links to the in-scope studies /
     documents.
     """
-    folder = (await db.execute(select(Folder).where(Folder.id == folder_id))).scalar_one_or_none()
-    if folder is None:
-        raise HTTPException(status_code=404, detail="folder not found")
-    if folder.owner_subject_id != user.subject_id and not user.is_admin:
-        raise HTTPException(status_code=404, detail="folder not found")
+    folder = await get_folder_or_404(db, folder_id=folder_id, user=user, request=request)
 
     patient, study_ids, document_ids = await _resolve_folder_scope(db, folder_id)
     enforce_agent_patient_scope(request, patient.id, scope="patients:read")

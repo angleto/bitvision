@@ -9,7 +9,7 @@ relies on:
   must NOT reveal whether the caller is the study owner — otherwise a
   leaked token could enumerate ownership across patients via a
   403-vs-different-403 oracle.
-* The owner check still fires for agent tokens whose patient IS in
+* The permission check still fires for agent tokens whose patient IS in
   scope but whose underlying user does not own the study.
 * The happy path (agent in scope + owner user) reaches the dry-run
   branch and returns the synthetic ``ShareLinkOut``.
@@ -36,6 +36,7 @@ from bvphoenix.api.sharing import (
     ShareTarget,
     create_share_link,
 )
+from bvphoenix.db.models import Patient
 
 _OWNER_SUBJECT_ID = uuid.uuid4()
 _NON_OWNER_SUBJECT_ID = uuid.uuid4()
@@ -48,6 +49,7 @@ class _StubStudy:
     id: uuid.UUID
     patient_id: uuid.UUID
     owner_subject_id: uuid.UUID = field(default_factory=lambda: _OWNER_SUBJECT_ID)
+    is_public: bool = False
 
 
 @dataclass
@@ -63,13 +65,16 @@ class _StubScalar:
     def scalar_one_or_none(self) -> Any:
         return self._value
 
+    def all(self) -> list[Any]:
+        return []
+
 
 class _StubSession:
     """Routes the single ``select(ImagingStudy).where(id == :study_id)``
     issued by ``create_share_link`` up to the agent scope check.
 
     The agent-scope failure path raises BEFORE the next DB call, and
-    the owner-check failure path raises BEFORE the grantee resolution
+    the permission failure path raises BEFORE the grantee resolution
     DB call. The happy path lands on the ``dry_run`` branch we already
     cover in ``test_share_dry_run.py``, so a single ``execute``
     implementation is enough for all three scenarios.
@@ -77,6 +82,10 @@ class _StubSession:
 
     def __init__(self, study: _StubStudy | None) -> None:
         self._study = study
+
+    async def get(self, _model: Any, key: Any) -> Patient:
+        """The record the study is in, held by ``_OWNER_SUBJECT_ID``."""
+        return Patient(id=key, display_name="Stub", managed_by_subject_id=_OWNER_SUBJECT_ID)
 
     async def execute(self, _stmt: Any) -> Any:
         return _StubScalar(self._study)
@@ -186,11 +195,11 @@ async def test_agent_token_missing_patient_set_fails_closed() -> None:
 # --------------------------------------------------------------------- #
 
 
-async def test_agent_in_scope_but_non_owner_user_is_refused_with_owner_error() -> None:
+async def test_agent_in_scope_but_a_stranger_is_told_the_study_does_not_exist() -> None:
     """When the patient IS in scope, the agent passes the patient-scope
-    gate and falls through to the owner check. A non-owner user (even
+    gate and falls through to the permission check. A user with no access (even
     one whose agent token authorises the patient) must be refused with
-    the owner-specific 403."""
+    404: whoever cannot read a study is not told it exists."""
     study = _StubStudy(
         id=uuid.uuid4(),
         patient_id=_PATIENT_IN_SCOPE,
@@ -211,8 +220,7 @@ async def test_agent_in_scope_but_non_owner_user_is_refused_with_owner_error() -
             dry_run=True,
         )
 
-    assert exc_info.value.status_code == 403
-    assert "only the owner" in exc_info.value.detail
+    assert exc_info.value.status_code == 404
 
 
 async def test_human_caller_skips_agent_scope_check_entirely() -> None:
@@ -243,8 +251,7 @@ async def test_human_caller_skips_agent_scope_check_entirely() -> None:
             dry_run=True,
         )
 
-    assert exc_info.value.status_code == 403
-    assert "only the owner" in exc_info.value.detail
+    assert exc_info.value.status_code == 404
 
 
 # --------------------------------------------------------------------- #

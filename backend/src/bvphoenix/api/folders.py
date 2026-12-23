@@ -31,6 +31,7 @@ from bvphoenix.auth.assistant_reach import assistant_patients, within_assistant_
 from bvphoenix.db.models import Document, Folder, FolderItem, Grant, ImagingStudy, Patient, User
 from bvphoenix.db.models.folders import FOLDER_ITEM_KINDS
 from bvphoenix.db.session import get_db
+from bvphoenix.middleware.problem_details import problem
 from bvphoenix.services.access_levels import level_to_permissions
 from bvphoenix.services.folders import (
     ItemNotFoundError,
@@ -38,7 +39,18 @@ from bvphoenix.services.folders import (
     patient_of_folder_item,
 )
 from bvphoenix.services.grants import resolve_deidentify_default
-from bvphoenix.services.permissions import READ_METADATA, can, can_patient
+from bvphoenix.services.permissions import (
+    DELETE,
+    READ_METADATA,
+    SHARE,
+    WRITE_REPORT,
+    can,
+    can_on_folder,
+    can_patient,
+    get_folder_or_404,
+    get_patient_or_404,
+    require_on_patient,
+)
 
 router = APIRouter(prefix="/folders", tags=["folders"])
 
@@ -166,22 +178,6 @@ def _folder_out(folder: Folder) -> FolderOut:
     )
 
 
-async def _load_owned_folder(
-    db: AsyncSession, folder_id: uuid.UUID, user: User, request: Request
-) -> Folder:
-    folder = (await db.execute(select(Folder).where(Folder.id == folder_id))).scalar_one_or_none()
-    if folder is None or not (user.is_admin or folder.owner_subject_id == user.subject_id):
-        raise HTTPException(status_code=404, detail="folder not found")
-    if not within_assistant_reach(user, folder.patient_id):
-        raise HTTPException(status_code=404, detail="folder not found")
-    # Agent token scope: when the folder is patient-scoped, refuse
-    # the operation if the agent's token is bound to a different
-    # patient. No-op for human callers and for user-owned folders
-    # (folder.patient_id is None).
-    enforce_agent_patient_scope(request, folder.patient_id, scope="patients:read")
-    return folder
-
-
 @router.post("", response_model=FolderOut, status_code=status.HTTP_201_CREATED)
 async def create_folder(
     request: Request,
@@ -202,17 +198,7 @@ async def create_folder(
         ).scalar_one_or_none()
         if parent is None:
             raise HTTPException(status_code=404, detail="parent folder not found")
-        # Visibility on the parent comes from EITHER personal
-        # ownership (user-workspace folder) OR access to the patient
-        # the parent is scoped to (fascicolo folder). The patient
-        # access itself is enforced just below by the
-        # ``managed_by_subject_id``/``self_user`` check; here we only
-        # need to refuse callers who have neither lens on the parent.
-        if not (
-            user.is_admin
-            or parent.owner_subject_id == user.subject_id
-            or parent.patient_id is not None
-        ):
+        if not await can_on_folder(db, user=user, folder=parent, action=READ_METADATA):
             raise HTTPException(status_code=404, detail="parent folder not found")
         if body.patient_id is None:
             effective_patient_id = parent.patient_id
@@ -227,23 +213,11 @@ async def create_folder(
 
     if not within_assistant_reach(user, effective_patient_id):
         raise HTTPException(status_code=404, detail="patient not found")
-    # When creating inside a patient fascicolo, the caller must either
-    # manage the patient or be the patient themselves. Admins bypass.
     if effective_patient_id is not None:
-        patient = (
-            await db.execute(select(Patient).where(Patient.id == effective_patient_id))
-        ).scalar_one_or_none()
-        if patient is None:
-            raise HTTPException(status_code=404, detail="patient not found")
-        # Agent token scope: refuse cross-patient folder creation via
-        # a token bound to a different patient.
-        enforce_agent_patient_scope(request, patient.id)
-        if not (
-            user.is_admin
-            or patient.managed_by_subject_id == user.subject_id
-            or patient.self_user_subject_id == user.subject_id
-        ):
-            raise HTTPException(status_code=403, detail="cannot create folder for this patient")
+        patient = await get_patient_or_404(
+            db, patient_id=effective_patient_id, user=user, request=request
+        )
+        await require_on_patient(db, user=user, patient=patient, action=WRITE_REPORT)
     folder = Folder(
         name=body.name,
         owner_subject_id=user.subject_id,
@@ -271,9 +245,13 @@ async def list_folders(
     # query is restricted to the caller's personal workspace so no
     # fascicolo enumeration is possible.
     enforce_agent_patient_scope(request, patient_id, scope="patients:read")
-    stmt = select(Folder).where(Folder.owner_subject_id == user.subject_id)
-    if patient_id is not None:
-        stmt = stmt.where(Folder.patient_id == patient_id)
+    if patient_id is None:
+        stmt = select(Folder).where(Folder.owner_subject_id == user.subject_id)
+    else:
+        # The folders of a record are everybody's who can open it, not only
+        # those the caller happened to create.
+        await get_patient_or_404(db, patient_id=patient_id, user=user, request=request)
+        stmt = select(Folder).where(Folder.patient_id == patient_id)
     reach = assistant_patients(user)
     if reach is not None:
         stmt = stmt.where(Folder.patient_id.in_(reach))
@@ -289,7 +267,9 @@ async def get_folder(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(require_user)],
 ) -> FolderDetailOut:
-    folder = await _load_owned_folder(db, folder_id, user, request)
+    folder = await get_folder_or_404(
+        db, folder_id=folder_id, user=user, request=request, action=READ_METADATA
+    )
     items = (
         (await db.execute(select(FolderItem).where(FolderItem.folder_id == folder.id)))
         .scalars()
@@ -347,7 +327,9 @@ async def list_folder_export_items(
     from bvphoenix.db.models import Document, DocumentFile, ImagingStudy
     from bvphoenix.db.models import Instance as _Instance
 
-    folder = await _load_owned_folder(db, folder_id, user, request)
+    folder = await get_folder_or_404(
+        db, folder_id=folder_id, user=user, request=request, action=READ_METADATA
+    )
     items = (
         (await db.execute(select(FolderItem).where(FolderItem.folder_id == folder.id)))
         .scalars()
@@ -479,7 +461,9 @@ async def update_folder(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(require_user)],
 ) -> FolderOut:
-    folder = await _load_owned_folder(db, folder_id, user, request)
+    folder = await get_folder_or_404(
+        db, folder_id=folder_id, user=user, request=request, action=WRITE_REPORT
+    )
     update_data = body.model_dump(exclude_unset=True)
     # The patient root is the materialised default container; renaming
     # or reparenting it would either break the no-orphan invariant
@@ -498,12 +482,7 @@ async def update_folder(
         ).scalar_one_or_none()
         if new_parent is None:
             raise HTTPException(status_code=404, detail="parent folder not found")
-        # Same lens as create_folder: ownership OR patient-scope.
-        if not (
-            user.is_admin
-            or new_parent.owner_subject_id == user.subject_id
-            or new_parent.patient_id is not None
-        ):
+        if not await can_on_folder(db, user=user, folder=new_parent, action=WRITE_REPORT):
             raise HTTPException(status_code=404, detail="parent folder not found")
         # patient_id is the subtree's scope and must match across the
         # parent edge. A move that crosses scopes (None ↔ X, X ↔ Y)
@@ -578,7 +557,7 @@ async def _refuse_item_out_of_place(
             raise not_found
     elif resource_kind == "subfolder":
         sub = await db.get(Folder, resource_id)
-        if sub is None or not (user.is_admin or sub.owner_subject_id == user.subject_id):
+        if sub is None or not await can_on_folder(db, user=user, folder=sub, action=READ_METADATA):
             raise not_found
     elif resource_kind == "study":
         study = await db.get(ImagingStudy, resource_id)
@@ -596,7 +575,9 @@ async def add_item_to_folder(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(require_user)],
 ) -> dict:
-    folder = await _load_owned_folder(db, folder_id, user, request)
+    folder = await get_folder_or_404(
+        db, folder_id=folder_id, user=user, request=request, action=WRITE_REPORT
+    )
     await _refuse_item_out_of_place(db, folder, body.resource_kind, body.resource_id, user)
     # Idempotent: filing an already-filed resource into the same folder
     # is a no-op, mirroring ``remove_item_from_folder`` which 204s when
@@ -638,7 +619,9 @@ async def remove_item_from_folder(
     Per kinds non-document (study/series/...) il comportamento è
     invariato: rimuove la riga e basta.
     """
-    await _load_owned_folder(db, folder_id, user, request)
+    folder = await get_folder_or_404(
+        db, folder_id=folder_id, user=user, request=request, action=WRITE_REPORT
+    )
     item = (
         await db.execute(
             select(FolderItem).where(
@@ -671,7 +654,18 @@ async def remove_item_from_folder(
         await db.commit()
         return None
 
-    # Last hardlink → trigger soft-delete with reference guard.
+    # Last hardlink: from here on this deletes the document, which asks
+    # for more than filing does.
+    if not await can_on_folder(db, user=user, folder=folder, action=DELETE):
+        await db.rollback()
+        raise problem(
+            403,
+            "access_level_too_low",
+            "this is the document's last folder, and your access does not include deleting it",
+            extra={"required": DELETE},
+        )
+
+    # Soft-delete with reference guard.
     from bvphoenix.services.documents.references import collect_blocking_references
 
     blocking = await collect_blocking_references(db, resource_id)
@@ -710,7 +704,9 @@ async def delete_folder(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(require_user)],
 ) -> None:
-    folder = await _load_owned_folder(db, folder_id, user, request)
+    folder = await get_folder_or_404(
+        db, folder_id=folder_id, user=user, request=request, action=DELETE
+    )
     if folder.is_root:
         raise HTTPException(
             status_code=409,
@@ -743,7 +739,9 @@ async def share_folder(
     folder's own grant — if the grantor wants it — must be issued
     separately. This keeps the cascade explicit and auditable.
     """
-    folder = await _load_owned_folder(db, folder_id, user, request)
+    folder = await get_folder_or_404(
+        db, folder_id=folder_id, user=user, request=request, action=SHARE
+    )
 
     valid_until = None
     if body.expires_in_hours is not None:

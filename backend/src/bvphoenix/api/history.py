@@ -23,7 +23,11 @@ from bvphoenix.auth import enforce_agent_patient_scope, require_user
 from bvphoenix.db.models import Patient, User
 from bvphoenix.db.session import get_db
 from bvphoenix.middleware.audit_dependency import AuditDep
-from bvphoenix.services.permissions import READ_METADATA, can_patient
+from bvphoenix.services.permissions import (
+    READ_METADATA,
+    can_patient,
+    writes_directly,
+)
 from bvphoenix.services.versioning import (
     ActorContext,
     RevertConflict,
@@ -585,18 +589,6 @@ async def get_ref_log(
     ]
 
 
-def _is_owner(patient: Patient, user: User) -> bool:
-    """Owner of the fascicolo: the managing physician or the patient
-    themselves (for self-managed records). Admins are treated as owners
-    so admin-driven reverts on main are not gated behind a consultation.
-    """
-    return (
-        patient.managed_by_subject_id == user.subject_id
-        or patient.self_user_subject_id == user.subject_id
-        or user.is_admin
-    )
-
-
 def _actor_for_request(request: Request, user: User) -> ActorContext:
     """Build an ``ActorContext`` from the auth context.
 
@@ -624,7 +616,7 @@ async def _resolve_branch_or_http(
     patient_id: uuid.UUID,
     user: User,
     consultation_id: uuid.UUID | None,
-    is_owner: bool,
+    writes_main: bool,
 ) -> str:
     """Wrapper that translates :func:`resolve_branch_for_write` errors
     into HTTP responses (403 / 404), mirroring the convention in
@@ -636,7 +628,7 @@ async def _resolve_branch_or_http(
             patient_id=patient_id,
             user_subject_id=user.subject_id,
             consultation_id=consultation_id,
-            is_owner=is_owner,
+            writes_main=writes_main,
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -660,9 +652,9 @@ async def post_revert_commit(
 ) -> RevertResultOut:
     """Append a revert commit that undoes ``commit_hash`` on the routed branch.
 
-    Routing follows the standard write rules: owner → main, non-owner
-    must supply ``consultation_id`` and the revert lands on that
-    consultation's branch.
+    Routing follows the standard write rules: who writes the record
+    directly lands on main, anybody else must supply ``consultation_id``
+    and the revert lands on that consultation's branch.
 
     Returns 409 with the conflict list if any entity touched by
     ``commit_hash`` has been modified since.
@@ -690,7 +682,7 @@ async def post_revert_commit(
         patient_id=patient.id,
         user=user,
         consultation_id=body.consultation_id,
-        is_owner=_is_owner(patient, user),
+        writes_main=await writes_directly(db, user=user, patient=patient),
     )
     actor = _actor_for_request(request, user)
 
@@ -791,7 +783,7 @@ async def post_restore_entity(
         patient_id=patient.id,
         user=user,
         consultation_id=body.consultation_id,
-        is_owner=_is_owner(patient, user),
+        writes_main=await writes_directly(db, user=user, patient=patient),
     )
     actor = _actor_for_request(request, user)
 

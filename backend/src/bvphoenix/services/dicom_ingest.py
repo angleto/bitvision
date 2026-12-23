@@ -33,6 +33,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.db.models import ClinicalEvent, ImagingStudy, Instance, Series, Subject
+from bvphoenix.services.permissions import subject_writes_record
 from bvphoenix.services.pixel_deid import classify_pixel_risk
 from bvphoenix.storage import S3Storage
 
@@ -222,6 +223,14 @@ def s3_key_for(
     return f"{prefix}/studies/{study_id}/series/{series_id}/instances/{instance_id}.dcm"
 
 
+class StudyInAnotherRecordError(ValueError):
+    """The uploader's copy of this study is in a record this upload may not
+    touch."""
+
+    def __init__(self) -> None:
+        super().__init__("this study is already in another health record")
+
+
 class DicomIngestor:
     """Ingest DICOM blobs one-by-one into S3 + Postgres.
 
@@ -239,6 +248,7 @@ class DicomIngestor:
         owner: Subject,
         tier: str = "t1",
         is_public: bool = False,
+        into_patient_id: uuid.UUID | None = None,
     ) -> None:
         self._db = db
         self._storage = storage
@@ -246,6 +256,7 @@ class DicomIngestor:
         self._owner = owner
         self._tier = tier
         self._is_public = is_public
+        self._into_patient_id = into_patient_id
         self._study_cache: dict[str, ImagingStudy] = {}
         self._series_cache: dict[str, Series] = {}
 
@@ -441,7 +452,13 @@ class DicomIngestor:
         sem = asyncio.Semaphore(max_concurrency)
         for (study_uid, series_uid), members in groups.items():
             first_ds = members[0][1]
-            study = await self._get_or_create_study(first_ds, study_uid)
+            try:
+                study = await self._get_or_create_study(first_ds, study_uid)
+            except StudyInAnotherRecordError as exc:
+                stats.errors.extend(
+                    UploadError(filename=f"blob[{idx}]", message=str(exc)) for idx, _, _ in members
+                )
+                continue
             series = await self._get_or_create_series(first_ds, study, series_uid)
 
             # Bind the loop variables so the coroutine doesn't close
@@ -538,6 +555,19 @@ class DicomIngestor:
                 )
             )
         ).scalar_one_or_none()
+        if row is not None and row.patient_id is not None:
+            # Uploading the same files again reaches the study already
+            # there. Towards another record it would carry it away, with
+            # its reports; towards none it would add to a record the
+            # uploader may have lost.
+            if self._into_patient_id is not None:
+                allowed = row.patient_id == self._into_patient_id
+            else:
+                allowed = await subject_writes_record(
+                    self._db, subject_id=self._owner.id, patient_id=row.patient_id
+                )
+            if not allowed:
+                raise StudyInAnotherRecordError
         if row is None:
             row = ImagingStudy(
                 study_instance_uid=study_uid,

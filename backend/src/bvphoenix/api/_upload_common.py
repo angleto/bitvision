@@ -19,12 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bvphoenix.auth import enforce_agent_patient_scope
 from bvphoenix.db.models import Folder, Patient, Subject, User
 from bvphoenix.services.permissions import (
-    DELETE,
-    READ_METADATA,
     WRITE_REPORT,
     can_access_folder,
-    can_patient,
-    effective_permissions_on_patient,
+    require_on_patient,
 )
 
 
@@ -51,11 +48,7 @@ async def resolve_patient(
     if patient is None:
         raise HTTPException(status_code=404, detail="patient not found")
     enforce_agent_patient_scope(request, patient.id)
-    if not await can_patient(db, user=user, action=READ_METADATA, patient=patient):
-        raise HTTPException(status_code=404, detail="patient not found")
-    perms = await effective_permissions_on_patient(db, user=user, patient=patient)
-    if WRITE_REPORT not in perms and DELETE not in perms:
-        raise HTTPException(status_code=403, detail="cannot write to this patient")
+    await require_on_patient(db, user=user, patient=patient, action=WRITE_REPORT)
     return patient
 
 

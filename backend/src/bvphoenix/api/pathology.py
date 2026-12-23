@@ -31,10 +31,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth import optional_user
 from bvphoenix.config import get_settings
-from bvphoenix.db.models import PathologySlide, User
+from bvphoenix.db.models import PathologySlide, Patient, User
 from bvphoenix.db.session import get_db
 from bvphoenix.services.pathology_keys import dzi_tile_key
-from bvphoenix.services.permissions import platform_owner_subject_id
+from bvphoenix.services.permissions import platform_owner_subject_id, visible_patients_filter
 from bvphoenix.storage import get_s3_storage
 
 router = APIRouter(tags=["pathology"])
@@ -111,11 +111,12 @@ class PathologySlideOut(BaseModel):
         return out
 
 
-def _visible_slides_where(user: User | None) -> ColumnElement[bool]:
+async def _visible_slides_where(db: AsyncSession, user: User | None) -> ColumnElement[bool]:
     """SQL predicate for the slides a caller may see. Single source of
     truth shared by the list query and the single-slide loader so they
     cannot drift (a drift here is a PHI-leak vector). Anonymous → public
-    only; admin → all; otherwise public OR OpenData OR own."""
+    only; admin → all; otherwise public OR OpenData OR in a record they can open. A slide
+    is always in a record, so having uploaded it gives no say of its own."""
     if user is None:
         return PathologySlide.is_public.is_(True)
     if getattr(user, "is_admin", False):
@@ -123,7 +124,9 @@ def _visible_slides_where(user: User | None) -> ColumnElement[bool]:
     return or_(
         PathologySlide.is_public.is_(True),
         PathologySlide.owner_subject_id == platform_owner_subject_id(),
-        PathologySlide.owner_subject_id == user.subject_id,
+        PathologySlide.patient_id.in_(
+            (await visible_patients_filter(db, user)).with_only_columns(Patient.id)
+        ),
     )
 
 
@@ -134,7 +137,9 @@ async def _load_visible_slide(
     404 both for a missing row and a hidden one (no existence leak)."""
     row = (
         await db.execute(
-            select(PathologySlide).where(PathologySlide.id == slide_id, _visible_slides_where(user))
+            select(PathologySlide).where(
+                PathologySlide.id == slide_id, await _visible_slides_where(db, user)
+            )
         )
     ).scalar_one_or_none()
     if row is None:
@@ -166,7 +171,7 @@ async def list_pathology_slides(
         # the flag.
         stmt = stmt.where(PathologySlide.is_public.is_(True))
     else:
-        stmt = stmt.where(_visible_slides_where(user))
+        stmt = stmt.where(await _visible_slides_where(db, user))
     if patient_id is not None:
         stmt = stmt.where(PathologySlide.patient_id == patient_id)
     stmt = stmt.order_by(PathologySlide.created_at.desc()).limit(limit).offset(offset)

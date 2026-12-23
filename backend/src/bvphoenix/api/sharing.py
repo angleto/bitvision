@@ -13,6 +13,7 @@ import json
 import logging
 import secrets
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -87,7 +88,14 @@ from bvphoenix.services.invitations import (
     transfer_link_to_account,
 )
 from bvphoenix.services.permissions import (
+    PUBLISH,
+    READ_METADATA,
+    SHARE,
     SHARED_DOWNLOAD,
+    can_manage_grant,
+    can_revoke_grant,
+    effective_permissions_on_study,
+    get_folder_or_404,
     grant_within_assistant_reach,
     grants_within_assistant_reach,
 )
@@ -665,6 +673,22 @@ def _share_audit_metadata(
     return metadata
 
 
+async def _require_on_study(
+    db: AsyncSession, *, user: User, study: ImagingStudy, action: str
+) -> None:
+    """404 to who cannot open the study, 403 to who can but not do this."""
+    held = await effective_permissions_on_study(db, user=user, study=study)
+    if READ_METADATA not in held:
+        raise HTTPException(status_code=404, detail="study not found")
+    if action not in held:
+        raise problem(
+            403,
+            "access_level_too_low",
+            "your access to this study does not include this action",
+            extra={"required": action},
+        )
+
+
 @router.post(
     "/studies/{study_id}/share",
     response_model=ShareLinkOut,
@@ -690,8 +714,7 @@ async def create_share_link(
     # owner check so a leaked token cannot enumerate cross-patient
     # ownership via the 403-vs-404 distinction.
     enforce_agent_patient_scope(request, study.patient_id)
-    if not (user.is_admin or study.owner_subject_id == user.subject_id):
-        raise HTTPException(status_code=403, detail="only the owner can share")
+    await _require_on_study(db, user=user, study=study, action=SHARE)
 
     valid_until = None
     if body.expires_in_hours is not None:
@@ -833,11 +856,13 @@ async def create_folder_share_link(
     """
     _validate_share_create(body)
 
-    from bvphoenix.api.folders import _ITEM_KIND_TO_GRANT_KIND, _load_owned_folder
+    from bvphoenix.api.folders import _ITEM_KIND_TO_GRANT_KIND
     from bvphoenix.api.patient_export import _resolve_folder_scope
     from bvphoenix.db.models import FolderItem
 
-    folder = await _load_owned_folder(db, folder_id, user, request)
+    folder = await get_folder_or_404(
+        db, folder_id=folder_id, user=user, request=request, action=SHARE
+    )
     patient, study_ids, document_ids = await _resolve_folder_scope(db, folder_id)
 
     valid_until = None
@@ -981,8 +1006,7 @@ async def list_share_links(
     if study is None:
         raise HTTPException(status_code=404, detail="study not found")
     enforce_agent_patient_scope(request, study.patient_id)
-    if not (user.is_admin or study.owner_subject_id == user.subject_id):
-        raise HTTPException(status_code=403, detail="only the owner can view shares")
+    await _require_on_study(db, user=user, study=study, action=SHARE)
 
     rows = (
         await db.execute(
@@ -1026,6 +1050,30 @@ class ShareLinkUpdateIn(BaseModel):
     )
 
 
+async def _managed_link_or_404(
+    db: AsyncSession,
+    *,
+    user: User,
+    link_id: uuid.UUID,
+    allowed: Callable[..., Awaitable[bool]],
+) -> tuple[ShareLink, Grant]:
+    """A share link ``user`` may change, with its grant. ``allowed`` is
+    ``can_manage_grant`` or ``can_revoke_grant``.
+
+    What an assistant may reach is asked first: for it a share of another
+    patient does not exist, and a refusal would say that it does.
+    """
+    link = await db.get(ShareLink, link_id)
+    grant = await db.get(Grant, link.grant_id) if link is not None else None
+    if link is None or grant is None or not await grant_within_assistant_reach(db, user, grant):
+        raise HTTPException(status_code=404, detail="share link not found")
+    if not await allowed(db, user=user, grant=grant):
+        raise HTTPException(
+            status_code=403, detail="your access does not let you change this share"
+        )
+    return link, grant
+
+
 @router.patch("/share-links/{link_id}", response_model=ShareLinkOut)
 async def update_share_link(
     link_id: uuid.UUID,
@@ -1041,14 +1089,9 @@ async def update_share_link(
     the grantor (or an admin) can edit. Revoked links are immutable —
     create a new one rather than reviving a revoked share.
     """
-    link = (await db.execute(select(ShareLink).where(ShareLink.id == link_id))).scalar_one_or_none()
-    if link is None:
-        raise HTTPException(status_code=404, detail="share link not found")
-    grant = (await db.execute(select(Grant).where(Grant.id == link.grant_id))).scalar_one()
-    if not (user.is_admin or grant.grantor_subject_id == user.subject_id):
-        raise HTTPException(status_code=403, detail="only the grantor can edit")
-    if not await grant_within_assistant_reach(db, user, grant):
-        raise HTTPException(status_code=404, detail="share link not found")
+    link, grant = await _managed_link_or_404(
+        db, user=user, link_id=link_id, allowed=can_manage_grant
+    )
     if grant.revoked_at is not None:
         raise HTTPException(
             status_code=409,
@@ -1219,12 +1262,9 @@ async def extend_share_link(
     the grantor (or admin) can extend, and only on non-revoked
     links; revoked is intentional and stays terminal.
     """
-    link = (await db.execute(select(ShareLink).where(ShareLink.id == link_id))).scalar_one_or_none()
-    if link is None:
-        raise HTTPException(status_code=404, detail="share link not found")
-    grant = (await db.execute(select(Grant).where(Grant.id == link.grant_id))).scalar_one()
-    if not (user.is_admin or grant.grantor_subject_id == user.subject_id):
-        raise HTTPException(status_code=403, detail="only the grantor can extend")
+    link, grant = await _managed_link_or_404(
+        db, user=user, link_id=link_id, allowed=can_manage_grant
+    )
     if grant.revoked_at is not None:
         raise HTTPException(
             status_code=409,
@@ -1459,12 +1499,9 @@ async def notify_share_link(
     password out-of-band (SMS, voice, in-person), matching how
     transactional credentials are handled in any clinical workflow.
     """
-    link = (await db.execute(select(ShareLink).where(ShareLink.id == link_id))).scalar_one_or_none()
-    if link is None:
-        raise HTTPException(status_code=404, detail="share link not found")
-    grant = (await db.execute(select(Grant).where(Grant.id == link.grant_id))).scalar_one()
-    if not (user.is_admin or grant.grantor_subject_id == user.subject_id):
-        raise HTTPException(status_code=403, detail="only the grantor can notify")
+    link, grant = await _managed_link_or_404(
+        db, user=user, link_id=link_id, allowed=can_manage_grant
+    )
     if grant.revoked_at is not None:
         raise HTTPException(status_code=409, detail="share link is revoked")
     if not link.recipient_email:
@@ -2213,14 +2250,9 @@ async def delete_share_link(
     explicitly retire-then-purge in two steps. Audit log gets a
     ``share_purge`` entry that survives the row deletion.
     """
-    link = (await db.execute(select(ShareLink).where(ShareLink.id == link_id))).scalar_one_or_none()
-    if link is None:
-        raise HTTPException(status_code=404, detail="share link not found")
-    grant = (await db.execute(select(Grant).where(Grant.id == link.grant_id))).scalar_one()
-    if not (user.is_admin or grant.grantor_subject_id == user.subject_id):
-        raise HTTPException(status_code=403, detail="only the grantor can revoke")
-    if not await grant_within_assistant_reach(db, user, grant):
-        raise HTTPException(status_code=404, detail="share link not found")
+    link, grant = await _managed_link_or_404(
+        db, user=user, link_id=link_id, allowed=can_revoke_grant
+    )
 
     if purge:
         if grant.revoked_at is None:
@@ -3031,8 +3063,7 @@ async def publish_study(
     ).scalar_one_or_none()
     if study is None:
         raise HTTPException(status_code=404, detail="study not found")
-    if not (user.is_admin or study.owner_subject_id == user.subject_id):
-        raise HTTPException(status_code=403, detail="only the owner can publish")
+    await _require_on_study(db, user=user, study=study, action=PUBLISH)
     study.is_public = True
     await db.commit()
     return {"is_public": True}
@@ -3049,8 +3080,7 @@ async def unpublish_study(
     ).scalar_one_or_none()
     if study is None:
         raise HTTPException(status_code=404, detail="study not found")
-    if not (user.is_admin or study.owner_subject_id == user.subject_id):
-        raise HTTPException(status_code=403, detail="only the owner can unpublish")
+    await _require_on_study(db, user=user, study=study, action=PUBLISH)
     study.is_public = False
     await db.commit()
     return {"is_public": False}

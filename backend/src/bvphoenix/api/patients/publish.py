@@ -48,12 +48,7 @@ async def publish_patient(
     ).scalar_one_or_none()
     if patient is None:
         raise HTTPException(status_code=404, detail="patient not found")
-    is_owner = (
-        patient.managed_by_subject_id == user.subject_id
-        or patient.self_user_subject_id == user.subject_id
-    )
-    if not (is_owner or user.is_admin):
-        raise HTTPException(status_code=403, detail="only the owner can publish a patient")
+    await require_on_patient(db, user=user, patient=patient, action=PUBLISH)
 
     actor = ActorContext(subject_id=user.subject_id, kind="human")
     result = await publish_patient_to_opendata(

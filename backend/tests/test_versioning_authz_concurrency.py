@@ -250,7 +250,7 @@ class TestProposalEndpointAuthz:
             proposer_sid=consultant.subject_id,
         )
         # Grant the consultant READ_METADATA so they reach the
-        # is_owner_or_admin check rather than 404.
+        # write-access check rather than 404.
         from bvphoenix.db.models import Grant
 
         grant = Grant(
@@ -272,7 +272,7 @@ class TestProposalEndpointAuthz:
                 json={"review_notes": "trying to bypass"},
             )
             assert r.status_code == 403, r.text
-            assert "owner" in r.text.lower()
+            assert "write access" in r.text
         finally:
             await client.aclose()
             app.dependency_overrides.clear()

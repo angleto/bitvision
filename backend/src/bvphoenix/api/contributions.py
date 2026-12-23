@@ -35,6 +35,7 @@ from bvphoenix.db.session import get_db
 from bvphoenix.services.arq_redis import redis_settings
 from bvphoenix.services.deidentify import deidentify_dicom_bytes
 from bvphoenix.services.etag import enforce_if_match_value
+from bvphoenix.services.permissions import PUBLISH, READ_METADATA, can
 from bvphoenix.services.pixel_deid import PixelDeidResult, clean_pixel_data, render_instance_png
 from bvphoenix.services.pixel_deid_eval import GtBox, RedactionScore, score_redaction
 from bvphoenix.services.public_contribution.profile import PROFILE_NAME, PUBLIC_CONTRIBUTION_PROFILE
@@ -244,18 +245,18 @@ async def offer_submission(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(require_user)],
 ) -> SubmissionOut:
-    """Offer a study to the OpenData library. The owner (or an admin) submits;
+    """Offer a study to the OpenData library. Whoever may publish it submits;
     the auto-check pass runs in the worker before any human review."""
     if body.target_tier not in SUBMISSION_TARGET_TIERS:
         raise HTTPException(
             status_code=422, detail=f"target_tier must be one of {SUBMISSION_TARGET_TIERS}"
         )
     study = await db.get(ImagingStudy, body.study_id)
-    if study is None:
+    if study is None or not await can(db, user=user, action=READ_METADATA, study=study):
         raise HTTPException(status_code=404, detail="study not found")
-    if not (getattr(user, "is_admin", False) or study.owner_subject_id == user.subject_id):
+    if not await can(db, user=user, action=PUBLISH, study=study):
         raise HTTPException(
-            status_code=403, detail="only the study owner can offer it for contribution"
+            status_code=403, detail="only a holder of the study can offer it for contribution"
         )
 
     # One live-or-published submission per (study, tier). Re-offering a study

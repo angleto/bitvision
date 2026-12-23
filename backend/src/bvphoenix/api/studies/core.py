@@ -122,9 +122,7 @@ async def change_study_tier(
 
     # Ownership gate. We deliberately refuse 404 to non-owners so the
     # existence of someone else's study is not leaked.
-    is_owner = study.owner_subject_id == user.subject_id
-    is_admin = bool(getattr(user, "is_admin", False))
-    if not (is_owner or is_admin):
+    if not await can(db, user=user, action=PUBLISH, study=study):
         raise HTTPException(status_code=404, detail="study not found")
 
     old_tier = study.contribution_tier
@@ -225,9 +223,7 @@ async def revoke_training_consent(
     if study is None:
         raise HTTPException(status_code=404, detail="study not found")
 
-    is_owner = study.owner_subject_id == user.subject_id
-    is_admin = bool(getattr(user, "is_admin", False))
-    if not (is_owner or is_admin):
+    if not await can(db, user=user, action=PUBLISH, study=study):
         raise HTTPException(status_code=404, detail="study not found")
 
     old_tier = study.contribution_tier
@@ -315,7 +311,11 @@ async def get_study(
         series_out.append(so)
     study_out = StudyOut.model_validate(study)
     study_out.indexed = bool(embedded)
-    return StudyDetailOut(**study_out.model_dump(), series=series_out)
+    return StudyDetailOut(
+        **study_out.model_dump(),
+        series=series_out,
+        my_permissions=sorted(await effective_permissions_on_study(db, user=user, study=study)),
+    )
 
 
 class RedactionCategoryOut(BaseModel):

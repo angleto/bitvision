@@ -46,12 +46,7 @@ async def create_patient_share(
     ).scalar_one_or_none()
     if patient is None:
         raise HTTPException(status_code=404, detail="patient not found")
-    if not (
-        user.is_admin
-        or patient.managed_by_subject_id == user.subject_id
-        or patient.self_user_subject_id == user.subject_id
-    ):
-        raise HTTPException(status_code=403, detail="only the owner can share")
+    await require_on_patient(db, user=user, patient=patient, action=SHARE)
 
     valid_until = None
     if body.expires_in_hours is not None:

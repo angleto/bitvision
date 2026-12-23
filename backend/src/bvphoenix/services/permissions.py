@@ -32,7 +32,7 @@ from sqlalchemy import ColumnElement, Select, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
-from bvphoenix.auth.assistant_reach import assistant_patients
+from bvphoenix.auth.assistant_reach import assistant_patients, within_assistant_reach
 from bvphoenix.auth.deps import enforce_agent_patient_scope
 from bvphoenix.config import get_settings
 from bvphoenix.db.models import (
@@ -140,7 +140,12 @@ REVIEW_PUBLIC_CONTRIBUTION = "review:contributions"
 PUBLISH = "publish"
 LIST_FOR_SALE = "list:for_sale"
 TRANSFER_OWNERSHIP = "transfer:ownership"
+# Deletes material inside a record: documents, studies, folders.
 DELETE = "delete"
+# Deletes the record itself. Apart from ``DELETE`` because a manager holds
+# that one and must not be able to erase everything, the holder's own
+# access included.
+ERASE_RECORD = "erase:record"
 COMMERCIAL_USE = "commercial:use"
 
 PUBLIC_READ_PERMS: frozenset[str] = frozenset({READ_METADATA, READ_PIXELS, READ_ANNOTATIONS})
@@ -161,8 +166,15 @@ ALL_PERMS: frozenset[str] = frozenset(
         LIST_FOR_SALE,
         TRANSFER_OWNERSHIP,
         DELETE,
+        ERASE_RECORD,
     }
 )
+# What a session opened from a link never does, whatever level the link
+# carries: a link can be forwarded, so whoever holds it is not known. What
+# they write is a proposal the holder reviews, never a change made straight
+# into the record. The level applies in full once the person attaches the
+# link to an account.
+NOT_FROM_A_LINK: frozenset[str] = frozenset({SHARE, SHARE_DELEGATE, DELETE, WRITE_REPORT})
 
 
 async def principal_set(db: AsyncSession, user: User | None) -> set[uuid.UUID]:
@@ -174,6 +186,17 @@ async def principal_set(db: AsyncSession, user: User | None) -> set[uuid.UUID]:
         select(Membership.parent_subject_id).where(Membership.subject_id == user.subject_id)
     )
     return {user.subject_id, *(r[0] for r in rows.all())}
+
+
+def _uploaded_by(user: User, study: ImagingStudy) -> bool:
+    """Whether ``study`` is ``user``'s own: theirs, and in no health record.
+
+    Once it is in a record the record decides, for whoever uploaded it as
+    for anybody else. Uploading used to keep every power over the study
+    for good, so a relative whose access had been taken away could still
+    open it, share it and publish it.
+    """
+    return study.patient_id is None and study.owner_subject_id == user.subject_id
 
 
 async def effective_permissions_on_study(
@@ -194,7 +217,7 @@ async def effective_permissions_on_study(
     if is_opendata and not is_platform_owner(user):
         # Read-only access to OpenData for all authenticated users.
         perms |= PUBLIC_READ_PERMS
-    if user.is_admin or study.owner_subject_id == user.subject_id:
+    if user.is_admin or (is_opendata and is_platform_owner(user)) or _uploaded_by(user, study):
         # is_admin keeps full power (incl. on OpenData) so a designated
         # human curator can run the platform; PLATFORM_OWNER acting as
         # itself also enters this branch.
@@ -210,12 +233,16 @@ async def effective_permissions_on_study(
             and study.patient_id == share.resource_id
         ):
             perms.update(share.permissions)
-        return frozenset(perms)
+        return frozenset(perms - NOT_FROM_A_LINK)
+    # A study in a record follows the record: its holder has every power
+    # over a study a relative uploaded, and a delegate has the ones of
+    # their level.
+    if study.patient_id is not None:
+        patient = await db.get(Patient, study.patient_id)
+        if patient is not None:
+            perms |= await effective_permissions_on_patient(db, user=user, patient=patient)
     principals = await principal_set(db, user)
-    if not principals:
-        return frozenset(perms)
     now = datetime.now(UTC)
-    # Direct study grants
     rows = await db.execute(
         select(Grant.permissions).where(
             Grant.resource_kind == "study",
@@ -228,20 +255,6 @@ async def effective_permissions_on_study(
     )
     for (granted,) in rows.all():
         perms.update(granted)
-    # Patient-level grants cascade to studies
-    if study.patient_id is not None:
-        patient_rows = await db.execute(
-            select(Grant.permissions).where(
-                Grant.resource_kind == "patient",
-                Grant.resource_id == study.patient_id,
-                Grant.grantee_subject_id.in_(principals),
-                Grant.revoked_at.is_(None),
-                Grant.valid_from <= now,
-                or_(Grant.valid_until.is_(None), Grant.valid_until >= now),
-            )
-        )
-        for (granted,) in patient_rows.all():
-            perms.update(granted)
     return frozenset(perms)
 
 
@@ -267,7 +280,7 @@ async def identifiers_hidden_for(
     """
     if should_deidentify(None, study):
         return True
-    if user is None or user.is_admin or study.owner_subject_id == user.subject_id:
+    if user is None or user.is_admin or _uploaded_by(user, study):
         return False
     share = _share_scope(user)
     if share is not None:
@@ -349,9 +362,13 @@ async def visible_studies_filter(db: AsyncSession, user: User | None) -> Select:
             # studies regardless of grant. Read-only access enforced in
             # effective_permissions_on_study + can_*.
             ImagingStudy.owner_subject_id == platform_owner_subject_id(),
-            ImagingStudy.owner_subject_id == user.subject_id,
+            and_(
+                ImagingStudy.patient_id.is_(None),
+                ImagingStudy.owner_subject_id == user.subject_id,
+            ),
             ImagingStudy.id.in_(grant_subq),
             ImagingStudy.patient_id.in_(patient_grant_subq),
+            ImagingStudy.patient_id.in_(select(Patient.id).where(_held_by(user))),
         )
     )
 
@@ -445,6 +462,14 @@ def holds_record(user: User, patient: Patient) -> bool:
     )
 
 
+def _held_by(user: User) -> ColumnElement[bool]:
+    """``holds_record`` as a condition on ``Patient``."""
+    return or_(
+        Patient.managed_by_subject_id == user.subject_id,
+        Patient.self_user_subject_id == user.subject_id,
+    )
+
+
 async def effective_permissions_on_patient(
     db: AsyncSession, *, user: User | None, patient: Patient
 ) -> frozenset[str]:
@@ -466,11 +491,9 @@ async def effective_permissions_on_patient(
     share = _share_scope(user)
     if share is not None:
         if share.resource_kind == "patient" and share.resource_id == patient.id:
-            return frozenset(share.permissions)
+            return frozenset(share.permissions) - NOT_FROM_A_LINK
         return frozenset()
-    if patient.managed_by_subject_id == user.subject_id:
-        return ALL_PERMS
-    if patient.self_user_subject_id == user.subject_id:
+    if holds_record(user, patient):
         return ALL_PERMS
     principals = await principal_set(db, user)
     if not principals:
@@ -496,6 +519,53 @@ async def can_patient(
     db: AsyncSession, *, user: User | None, action: str, patient: Patient
 ) -> bool:
     return action in await effective_permissions_on_patient(db, user=user, patient=patient)
+
+
+async def require_on_patient(
+    db: AsyncSession, *, user: User | None, patient: Patient, action: str
+) -> None:
+    """Refuse a caller who may not ``action`` on this record.
+
+    Somebody who cannot even read it is told it does not exist; somebody
+    who can is told, with a stable slug, that their access does not cover
+    this.
+    """
+    # Local: ``middleware`` imports ``auth``, which this module needs.
+    from bvphoenix.middleware.problem_details import problem
+
+    held = await effective_permissions_on_patient(db, user=user, patient=patient)
+    if READ_METADATA not in held:
+        raise HTTPException(status_code=404, detail="patient not found")
+    if action not in held:
+        raise problem(
+            403,
+            "access_level_too_low",
+            "your access to this health record does not include this action",
+            extra={"required": action},
+        )
+
+
+async def writes_directly(db: AsyncSession, *, user: User, patient: Patient) -> bool:
+    """Whether a clinical change by ``user`` goes straight into the record,
+    rather than onto a consultation branch the holder reviews."""
+    return await can_patient(db, user=user, action=WRITE_REPORT, patient=patient)
+
+
+async def subject_writes_record(
+    db: AsyncSession, *, subject_id: uuid.UUID, patient_id: uuid.UUID
+) -> bool:
+    """:func:`writes_directly` for work done on behalf of a subject, outside
+    a request. The library's own subject has no account, yet holds its
+    records."""
+    patient = await db.get(Patient, patient_id)
+    if patient is None:
+        return False
+    if subject_id in (patient.managed_by_subject_id, patient.self_user_subject_id):
+        return True
+    user = (
+        await db.execute(select(User).where(User.subject_id == subject_id))
+    ).scalar_one_or_none()
+    return user is not None and await writes_directly(db, user=user, patient=patient)
 
 
 async def get_patient_or_404(
@@ -562,8 +632,7 @@ async def visible_patients_filter(db: AsyncSession, user: User | None) -> Select
     )
     return base.where(
         or_(
-            Patient.managed_by_subject_id == user.subject_id,
-            Patient.self_user_subject_id == user.subject_id,
+            _held_by(user),
             Patient.id.in_(grant_subq),
             # OpenData patients are visible to every authenticated user.
             Patient.managed_by_subject_id == platform_owner_subject_id(),
@@ -618,25 +687,94 @@ async def can_access_folder(db: AsyncSession, *, user: User | None, folder_id: u
         patient = (
             await db.execute(select(Patient).where(Patient.id == folder.patient_id))
         ).scalar_one_or_none()
-        if patient is None:
-            return False
-        if patient.managed_by_subject_id == user.subject_id:
-            return True
-        if patient.self_user_subject_id == user.subject_id:
-            return True
-        patient_grant = await db.execute(
-            select(Grant.id).where(
-                Grant.resource_kind == "patient",
-                Grant.resource_id == folder.patient_id,
-                Grant.grantee_subject_id.in_(principals),
-                Grant.revoked_at.is_(None),
-                Grant.valid_from <= now,
-                or_(Grant.valid_until.is_(None), Grant.valid_until >= now),
-            )
+        return patient is not None and await can_patient(
+            db, user=user, action=READ_METADATA, patient=patient
         )
-        if patient_grant.first() is not None:
-            return True
     return False
+
+
+async def can_on_folder(db: AsyncSession, *, user: User, folder: Folder, action: str) -> bool:
+    """Whether ``user`` may ``action`` on a folder.
+
+    A folder of a record follows the record, whoever created it: created
+    by a relative, it used to be out of the holder's reach. A folder of no
+    patient belongs to the person who made it.
+    """
+    if user.is_admin:
+        return True
+    if folder.patient_id is None:
+        return folder.owner_subject_id == user.subject_id
+    patient = await db.get(Patient, folder.patient_id)
+    if patient is None:
+        return False
+    return await can_patient(db, user=user, action=action, patient=patient)
+
+
+async def get_folder_or_404(
+    db: AsyncSession,
+    *,
+    folder_id: uuid.UUID,
+    user: User,
+    request: Request,
+    action: str = READ_METADATA,
+) -> Folder:
+    """Load a folder ``user`` may ``action`` on; the folder counterpart of
+    :func:`get_patient_or_404`. A caller who can open the folder but not do
+    this gets a 403 that says so."""
+    # Local: ``middleware`` imports ``auth``, which this module needs.
+    from bvphoenix.middleware.problem_details import problem
+
+    folder = await db.get(Folder, folder_id)
+    if (
+        folder is None
+        or not within_assistant_reach(user, folder.patient_id)
+        or not await can_on_folder(db, user=user, folder=folder, action=READ_METADATA)
+    ):
+        raise HTTPException(status_code=404, detail="folder not found")
+    enforce_agent_patient_scope(request, folder.patient_id, scope="patients:read")
+    if not await can_on_folder(db, user=user, folder=folder, action=action):
+        raise problem(
+            403,
+            "access_level_too_low",
+            "your access to this health record does not include this action",
+            extra={"required": action},
+        )
+    return folder
+
+
+# ---- Shares: who may change one after it exists ----
+
+
+async def can_manage_grant(db: AsyncSession, *, user: User, grant: Grant) -> bool:
+    """Whether ``user`` may edit, extend or send again ``grant``: whoever
+    may share the thing it opens today. Having issued it is not enough,
+    or somebody whose access was taken away could go on renewing it.
+    """
+    if user.is_admin:
+        return True
+    if grant.resource_kind == "patient":
+        patient = await db.get(Patient, grant.resource_id)
+        return patient is not None and await can_patient(
+            db, user=user, action=SHARE, patient=patient
+        )
+    if grant.resource_kind == "study":
+        study = await db.get(ImagingStudy, grant.resource_id)
+        return study is not None and await can(db, user=user, action=SHARE, study=study)
+    if grant.resource_kind == "folder":
+        folder = await db.get(Folder, grant.resource_id)
+        return folder is not None and await can_on_folder(
+            db, user=user, folder=folder, action=SHARE
+        )
+    return False
+
+
+async def can_revoke_grant(db: AsyncSession, *, user: User, grant: Grant) -> bool:
+    """Whether ``user`` may stop ``grant``: whoever may share the thing it
+    opens, and whoever issued it even after losing that power, since
+    stopping a share only takes access away."""
+    return grant.grantor_subject_id == user.subject_id or await can_manage_grant(
+        db, user=user, grant=grant
+    )
 
 
 # ---- What an AI assistant reaches, for checks made by hand ----

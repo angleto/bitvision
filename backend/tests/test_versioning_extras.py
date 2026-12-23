@@ -371,7 +371,7 @@ class TestConsultationBranchIsolation:
 class TestOwnerAsProposerPolicy:
     """The owner may open a consultation on their own patient (e.g. to
     capture their own reasoning for review). The proposals endpoints
-    only check ``_is_owner_or_admin`` for merge — so the owner can
+    only ask for direct write access to merge — so the owner can
     self-merge their own proposal. This test pins the policy so a
     future stricter rule (segregation of duties) cannot be added
     without an explicit decision.

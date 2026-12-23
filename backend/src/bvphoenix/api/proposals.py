@@ -47,6 +47,7 @@ from bvphoenix.middleware.audit_dependency import AuditDep
 from bvphoenix.services.permissions import (
     READ_METADATA,
     can_patient,
+    writes_directly,
 )
 from bvphoenix.services.versioning import (
     ActorContext,
@@ -280,14 +281,6 @@ async def _check_read_patient(
     return patient
 
 
-def _is_owner_or_admin(user: User, patient: Patient) -> bool:
-    return (
-        user.is_admin
-        or patient.managed_by_subject_id == user.subject_id
-        or patient.self_user_subject_id == user.subject_id
-    )
-
-
 # ---- Endpoints ----
 
 
@@ -350,8 +343,10 @@ async def resolve_conflict(
 ) -> ConflictOut:
     p = await _proposal_or_404(db, proposal_id)
     patient = await _check_read_patient(db, request, user, p["patient_id"])
-    if not _is_owner_or_admin(user, patient):
-        raise HTTPException(status_code=403, detail="only the patient owner can resolve conflicts")
+    if not await writes_directly(db, user=user, patient=patient):
+        raise HTTPException(
+            status_code=403, detail="resolving conflicts needs write access to the record"
+        )
     if p["status"] != "open":
         raise HTTPException(status_code=409, detail=f"proposal is in status '{p['status']}'")
 
@@ -436,8 +431,10 @@ async def merge_proposal(
 ) -> ProposalOut:
     p = await _proposal_or_404(db, proposal_id)
     patient = await _check_read_patient(db, request, user, p["patient_id"])
-    if not _is_owner_or_admin(user, patient):
-        raise HTTPException(status_code=403, detail="only the patient owner can merge")
+    if not await writes_directly(db, user=user, patient=patient):
+        raise HTTPException(
+            status_code=403, detail="accepting a proposal needs write access to the record"
+        )
     if p["status"] != "open":
         raise HTTPException(status_code=409, detail=f"proposal is in status '{p['status']}'")
 
@@ -571,7 +568,7 @@ async def withdraw_proposal(
     # withdraw. The proposer self-withdraw is the natural "I changed
     # my mind" path; owner-withdraw is the rejection.
     is_proposer = p["proposer_subject_id"] == user.subject_id
-    if not (is_proposer or _is_owner_or_admin(user, patient)):
+    if not (is_proposer or await writes_directly(db, user=user, patient=patient)):
         raise HTTPException(status_code=403, detail="cannot withdraw this proposal")
     if p["status"] != "open":
         raise HTTPException(status_code=409, detail=f"proposal is in status '{p['status']}'")
@@ -631,11 +628,11 @@ async def reject_proposal(
     """
     p = await _proposal_or_404(db, proposal_id)
     patient = await _check_read_patient(db, request, user, p["patient_id"])
-    if not _is_owner_or_admin(user, patient):
+    if not await writes_directly(db, user=user, patient=patient):
         raise HTTPException(
             status_code=403,
             detail=(
-                "only the patient owner or an admin can reject; "
+                "rejecting a proposal needs write access to the record; "
                 "the proposer should use /withdraw instead"
             ),
         )

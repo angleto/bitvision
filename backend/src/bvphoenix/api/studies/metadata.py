@@ -39,9 +39,8 @@ async def patch_study_metadata(
         raise _problem(404, "not_found", "study not found")
     if not await can(db, user=user, action=READ_PIXELS, study=study):
         raise _problem(404, "not_found", "study not found")
-    is_owner = study.owner_subject_id == user.subject_id or getattr(user, "is_admin", False)
-    if not is_owner:
-        raise _problem(403, "forbidden", "study metadata write requires ownership")
+    if not await can(db, user=user, action=WRITE_ANNOTATIONS, study=study):
+        raise _problem(403, "forbidden", "study metadata write needs write access to the study")
 
     fields = body.model_dump(exclude_unset=True)
     unknown = set(fields.keys()) - _STUDY_EDITABLE
@@ -87,6 +86,7 @@ async def patch_study_metadata(
     return StudyDetailOut(
         **StudyOut.model_validate(study).model_dump(),
         series=[SeriesOut.model_validate(s) for s in series_rows],
+        my_permissions=sorted(await effective_permissions_on_study(db, user=user, study=study)),
     )
 
 
@@ -125,9 +125,8 @@ async def patch_series_metadata(
     series, study = row
     if not await can(db, user=user, action=READ_PIXELS, study=study):
         raise _problem(404, "not_found", "series not found")
-    is_owner = study.owner_subject_id == user.subject_id or getattr(user, "is_admin", False)
-    if not is_owner:
-        raise _problem(403, "forbidden", "series metadata write requires ownership")
+    if not await can(db, user=user, action=WRITE_ANNOTATIONS, study=study):
+        raise _problem(403, "forbidden", "series metadata write needs write access to the study")
 
     fields = body.model_dump(exclude_unset=True)
     unknown = set(fields.keys()) - _SERIES_EDITABLE

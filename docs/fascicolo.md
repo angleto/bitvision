@@ -56,8 +56,8 @@ The **Timeline** is a chronological view across all sections.
 GET    /api/patients                    # paginated list, search by name/tax_id/external_id
 POST   /api/patients                    # create with full demographics
 GET    /api/patients/{id}               # detail with demographics
-PATCH  /api/patients/{id}               # update demographics
-DELETE /api/patients/{id}               # owner/admin only
+PATCH  /api/patients/{id}               # update demographics (collaborator and up)
+DELETE /api/patients/{id}               # holders only
 ```
 
 ### Fascicolo index
@@ -250,7 +250,7 @@ distinct semantic role:
 2. **Clinical notes (sticky)** (`ClinicalNotesSticky`): a sticky compact card
    that previews `patient.notes` (free-form markdown). Roughly five lines tall
    in collapsed state, with a soft `mask-image` fade-out and an `Espandi /
-   Comprimi` toggle for the full text. When `isOwner`, an inline `Modifica`
+   Comprimi` toggle for the full text. For whoever may write, an inline `Modifica`
    button opens an `EvidenceEditor` that saves via `PATCH /api/patients/{id}`
    with the standard `If-Match` ETag flow. The card stays visible (CSS `position:
    sticky`) while the user navigates the Health Record below; it is reset to

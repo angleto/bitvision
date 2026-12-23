@@ -89,10 +89,18 @@ from bvphoenix.services.documents.link_kind import coerce_link_kind
 from bvphoenix.services.etag import etag_for_branch, format_etag, parse_if_match, require_if_match
 from bvphoenix.services.permissions import (
     DELETE,
+    ERASE_RECORD,
+    PUBLISH,
     READ_METADATA,
+    SHARE,
+    SHARE_DELEGATE,
+    TRANSFER_OWNERSHIP,
+    WRITE_REPORT,
     can_patient,
     effective_permissions_on_patient,
+    holds_record,
     platform_owner_subject_id,
+    require_on_patient,
     visible_patients_filter,
 )
 from bvphoenix.services.publish import publish_patient_to_opendata
@@ -218,6 +226,10 @@ class PatientOut(BaseModel):
     # for unauthenticated reads (won't happen in practice since the
     # list endpoint requires auth, but kept conservative).
     origin: str | None = None
+    # What the caller may do on this record, as the server decides it
+    # (``services.permissions``), so the interface offers exactly what
+    # will succeed. Sent with a single record; ``None`` in a list.
+    my_permissions: list[str] | None = None
     created_at: str
     # Mirrors the ``ETag`` response header on PATCH. Hex of the latest
     # versioning commit on the patient's ``main`` branch (ADR 0001).
@@ -347,7 +359,7 @@ def _patient_origin(p: Patient, user: User | None) -> str | None:
     """
     if user is None:
         return None
-    if p.managed_by_subject_id == user.subject_id or p.self_user_subject_id == user.subject_id:
+    if holds_record(user, p):
         return "mine"
     if p.managed_by_subject_id == platform_owner_subject_id():
         return "public"
@@ -377,6 +389,7 @@ def _patient_out(
     user: User | None = None,
     contacts: list[PatientContact] | None = None,
     notes_editor_display_name: str | None = None,
+    permissions: frozenset[str] | None = None,
 ) -> PatientOut:
     """Project a Patient row to the API shape.
 
@@ -436,6 +449,7 @@ def _patient_out(
         managed_by_subject_id=str(p.managed_by_subject_id) if p.managed_by_subject_id else None,
         self_user_subject_id=str(p.self_user_subject_id) if p.self_user_subject_id else None,
         origin=_patient_origin(p, user),
+        my_permissions=sorted(permissions) if permissions is not None else None,
         created_at=p.created_at.isoformat(),
     )
 
@@ -1295,10 +1309,16 @@ class PublishIn(BaseModel):
 # that python's default `import *` semantics would otherwise drop.
 __all__ = [
     "DELETE",
+    "ERASE_RECORD",
     "PUBLIC_SUBJECT_ID",
+    "PUBLISH",
     "READ_METADATA",
     "SEARCH_SECTIONS",
+    "SHARE",
+    "SHARE_DELEGATE",
+    "TRANSFER_OWNERSHIP",
     "UTC",
+    "WRITE_REPORT",
     "_BULK_UPDATE_ASYNC_THRESHOLD",
     "_BULK_UPDATE_HARD_CAP",
     "_DEFAULT_PURGE_AFTER_DAYS",
@@ -1425,6 +1445,7 @@ __all__ = [
     "get_s3_storage",
     "get_settings",
     "hash_password",
+    "holds_record",
     "idempotent",
     "is_supported_thumbnail_mime",
     "level_to_permissions",
@@ -1440,6 +1461,7 @@ __all__ = [
     "record_versioned_change",
     "render_document_thumbnail",
     "require_if_match",
+    "require_on_patient",
     "require_user",
     "router",
     "secrets",

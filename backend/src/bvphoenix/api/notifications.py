@@ -70,7 +70,12 @@ from bvphoenix.services.notifications.telegram_link import (
     unlink_telegram,
 )
 from bvphoenix.services.notifications.webhook_secret import encrypt_secret
-from bvphoenix.services.permissions import READ_METADATA, can_patient
+from bvphoenix.services.permissions import (
+    READ_METADATA,
+    SHARE_DELEGATE,
+    can_patient,
+    require_on_patient,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -466,6 +471,7 @@ async def cancel_dispatch(
     ):
         raise HTTPException(status_code=404, detail="dispatch not found")
     enforce_agent_patient_scope(request, patient.id)
+    await require_on_patient(db, user=user, patient=patient, action=SHARE_DELEGATE)
 
     if row.status == "pending":
         row.status = "cancelled"
@@ -485,7 +491,7 @@ class ConfigureChannelIn(BaseModel):
 
     Each field is optional; only the supplied keys are applied. The
     matching write-permission is the same as for general PatientContact
-    edits (``WRITE_REPORT`` at the patient level)."""
+    edits: managing the people around the record."""
 
     preferred_locale: str | None = Field(default=None, max_length=8)
     telegram_chat_id: str | None = Field(default=None, max_length=64)
@@ -518,11 +524,12 @@ async def _load_contact_with_access(
     patient = (
         await db.execute(select(Patient).where(Patient.id == patient_id))
     ).scalar_one_or_none()
-    if patient is None or not await can_patient(
-        db, user=user, action=READ_METADATA, patient=patient
-    ):
+    if patient is None:
         raise HTTPException(status_code=404, detail="patient not found")
     enforce_agent_patient_scope(request, patient.id)
+    # Where a person's notices go, and to which web address, is part of
+    # managing the people around the record: reading it is not enough.
+    await require_on_patient(db, user=user, patient=patient, action=SHARE_DELEGATE)
     contact = (
         await db.execute(
             select(PatientContact).where(

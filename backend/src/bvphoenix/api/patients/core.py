@@ -246,7 +246,12 @@ async def create_patient(
         db, target_kind="patient", target_id=patient.id, text=patient_embed_text(patient)
     )
     contacts = await _load_patient_contacts(db, patient.id)
-    return _patient_out(patient, user=user, contacts=contacts)
+    return _patient_out(
+        patient,
+        user=user,
+        contacts=contacts,
+        permissions=await effective_permissions_on_patient(db, user=user, patient=patient),
+    )
 
 
 @router.get("/patients/{patient_id}", response_model=PatientOut)
@@ -270,6 +275,7 @@ async def get_patient(
         patient,
         user=user,
         contacts=contacts,
+        permissions=await effective_permissions_on_patient(db, user=user, patient=patient),
         notes_editor_display_name=editor_name,
     )
     # Surface the current main-branch commit hash so callers can chain
@@ -308,11 +314,13 @@ async def update_patient(
         return idem.replay  # type: ignore[return-value]
 
     patient = await _get_patient_or_404(db, patient_id, user, request)
-    perms = await effective_permissions_on_patient(db, user=user, patient=patient)
-    if DELETE not in perms and READ_METADATA not in perms:
-        raise HTTPException(status_code=403, detail="cannot update this patient")
+    await require_on_patient(db, user=user, patient=patient, action=WRITE_REPORT)
 
     updates = body.model_dump(exclude_unset=True)
+    if "contacts" in updates:
+        # A contact carries who can open the record, so the list needs the
+        # same permission here as on the contacts routes.
+        await require_on_patient(db, user=user, patient=patient, action=SHARE_DELEGATE)
     # ``contacts`` is no longer a column on ``patients``; it lives in
     # the dedicated 1:N table. Pop it out of the column-update map so
     # ``setattr`` doesn't try to assign it onto the ORM row, and
@@ -526,6 +534,7 @@ async def update_patient(
         patient,
         user=user,
         contacts=fresh_contacts,
+        permissions=await effective_permissions_on_patient(db, user=user, patient=patient),
         notes_editor_display_name=editor_name,
     )
     out.etag = new_etag
@@ -608,7 +617,8 @@ async def delete_patient(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="agents cannot delete patients (human-only)",
         )
-    patient = await _get_patient_or_404(db, patient_id, user, request, action=DELETE)
+    patient = await _get_patient_or_404(db, patient_id, user, request)
+    await require_on_patient(db, user=user, patient=patient, action=ERASE_RECORD)
     await db.delete(patient)
     await db.commit()
     await audit.log(

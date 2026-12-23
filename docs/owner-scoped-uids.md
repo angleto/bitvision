@@ -46,6 +46,10 @@ row = await db.execute(
 )
 ```
 
+A study found this way that is already in a health record is refused when the
+upload is meant for another record, or when the uploader may no longer write to
+that one: otherwise uploading the files again would carry it away.
+
 The same pattern applies to `_get_or_create_series` (filters by
 `study_id`) and to the SOP-UID dedup inside `ingest_blob` (filters by
 `series_id`). `cli/import_dicom.py` mirrors the pattern for the

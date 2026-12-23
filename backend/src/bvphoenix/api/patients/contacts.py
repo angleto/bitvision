@@ -8,35 +8,18 @@
 from __future__ import annotations
 
 from fastapi import APIRouter
+from sqlalchemy.exc import IntegrityError
 
 from bvphoenix.api.patients._shared import *  # noqa: F403
+from bvphoenix.auth.deps import require_person
 
 router = APIRouter()
 
-
-async def _require_contact_owner(db, *, user, patient) -> None:
-    """Refuse a caller who may read this patient but not write its contacts.
-
-    Owner only, the same action ``/delegate`` and ``/undelegate`` below
-    require: a contact carries the delegation pointers, so writing one is
-    managing who can reach the record. These routes used to admit anyone
-    holding ``read:metadata``, so a viewer grant or a share-link visitor
-    could add, edit and remove contacts and revoke a delegation with
-    ``revoke_delegation=true``.
-
-    Runs after ``_get_patient_or_404``, which each route still calls
-    itself (the cross-patient guard test reads the route bodies): somebody
-    who cannot read the patient got 404 there, as everywhere else.
-    Somebody who can read it already knows it exists, and gets a 403 with
-    a stable slug instead of being told the record they are looking at
-    was not found.
-    """
-    if not await can_patient(db, user=user, action=DELETE, patient=patient):
-        raise problem(
-            403,
-            "contacts_owner_only",
-            "only the owner of this health record can change its contacts",
-        )
+# Writing a contact, and giving or taking its access, asks for
+# ``share:delegate``: a contact carries the pointers to who can open the
+# record, so editing one is deciding who gets in. These routes once
+# admitted anybody holding ``read:metadata``, and a guest from a link
+# could remove contacts and revoke a delegation.
 
 
 # ``uq_patient_contacts_patient_email`` (alembic 0049) is what actually
@@ -94,7 +77,7 @@ async def create_patient_contact(
     replace-all semantics on ``update_patient.contacts``."""
     enforce_agent_scope(request, "patients:write")
     patient = await _get_patient_or_404(db, patient_id, user, request)
-    await _require_contact_owner(db, user=user, patient=patient)
+    await require_on_patient(db, user=user, patient=patient, action=SHARE_DELEGATE)
     from bvphoenix.services import patient_contacts as svc
 
     try:
@@ -192,7 +175,7 @@ async def patch_patient_contact(
     other primary on the same patient atomically."""
     enforce_agent_scope(request, "patients:write")
     patient = await _get_patient_or_404(db, patient_id, user, request)
-    await _require_contact_owner(db, user=user, patient=patient)
+    await require_on_patient(db, user=user, patient=patient, action=SHARE_DELEGATE)
     from bvphoenix.services import patient_contacts as svc
 
     fields = body.model_dump(exclude_unset=True)
@@ -255,7 +238,7 @@ async def delete_patient_contact(
     """
     enforce_agent_scope(request, "patients:write")
     patient = await _get_patient_or_404(db, patient_id, user, request)
-    await _require_contact_owner(db, user=user, patient=patient)
+    await require_on_patient(db, user=user, patient=patient, action=SHARE_DELEGATE)
     from bvphoenix.services import patient_contacts as svc
 
     outcome = await svc.delete_contact(
@@ -325,7 +308,8 @@ async def delegate_contact(
     """
     from bvphoenix.services import patient_delegation as svc
 
-    patient = await _get_patient_or_404(db, patient_id, user, request, action=DELETE)
+    patient = await _get_patient_or_404(db, patient_id, user, request)
+    await require_on_patient(db, user=user, patient=patient, action=SHARE_DELEGATE)
 
     if body.password and body.autogen_password:
         raise HTTPException(
@@ -399,7 +383,8 @@ async def revoke_contact_delegate(
     """
     from bvphoenix.services import patient_delegation as svc
 
-    patient = await _get_patient_or_404(db, patient_id, user, request, action=DELETE)
+    patient = await _get_patient_or_404(db, patient_id, user, request)
+    await require_on_patient(db, user=user, patient=patient, action=SHARE_DELEGATE)
     try:
         await svc.revoke_contact_delegation(db, patient=patient, contact_id=contact_id)
     except svc.ContactNotFoundError as exc:
@@ -411,4 +396,121 @@ async def revoke_contact_delegate(
         resource_kind="patient",
         resource_id=patient.id,
         metadata={"contact_id": contact_id},
+    )
+
+
+async def _account_of_contact(db, *, patient: Patient, contact_id: uuid.UUID) -> User:
+    """The verified account behind a contact who can open this record."""
+    from bvphoenix.db.models import PatientContact as ContactRow
+
+    contact = await db.get(ContactRow, contact_id)
+    if contact is None or contact.patient_id != patient.id:
+        raise HTTPException(status_code=404, detail="contact not found")
+    account = (
+        await db.get(User, contact.delegation_subject_id)
+        if contact.delegation_subject_id is not None
+        else None
+    )
+    # The pointer outlives a grant that was revoked or has expired, so the
+    # account's access is asked for and not inferred from it.
+    if (
+        account is None
+        or account.email_verified_at is None
+        or not await can_patient(db, user=account, action=READ_METADATA, patient=patient)
+    ):
+        raise problem(
+            409,
+            "contact_has_no_account",
+            "this contact has not opened the record with an account of their own yet",
+        )
+    return account
+
+
+@router.put(
+    "/patients/{patient_id}/contacts/{contact_id}/holder",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def name_contact_as_patient(
+    request: Request,
+    patient_id: uuid.UUID,
+    contact_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(require_person)],
+    audit: AuditDep,
+) -> None:
+    """Say that this contact is the patient, who becomes a holder of the record.
+
+    A record a relative opened and manages left the patient a contact like
+    any other: they could not see who had access to their own data. Only a
+    holder can say so, about a person who already opens the record with a
+    verified account, because what it gives is everything: sharing,
+    publishing and erasing included. Whoever manages the record stays a
+    holder too.
+    """
+    patient = await _get_patient_or_404(db, patient_id, user, request)
+    await require_on_patient(db, user=user, patient=patient, action=TRANSFER_OWNERSHIP)
+    account = await _account_of_contact(db, patient=patient, contact_id=contact_id)
+    if patient.self_user_subject_id == account.subject_id:
+        return
+    if patient.self_user_subject_id is not None:
+        raise problem(
+            409,
+            "record_has_a_patient_account",
+            "another account is already named as the patient of this record",
+        )
+    patient.self_user_subject_id = account.subject_id
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        # ``patients.self_user_subject_id`` is unique: an account is the
+        # patient of one record.
+        raise problem(
+            409,
+            "account_is_another_patient",
+            "this account is already the patient of another health record",
+        ) from exc
+    await audit.log(
+        action="patient_holder_name",
+        actor_subject_id=user.subject_id,
+        resource_kind="patient",
+        resource_id=patient_id,
+        metadata={"contact_id": str(contact_id), "holder_subject_id": str(account.subject_id)},
+    )
+
+
+@router.delete(
+    "/patients/{patient_id}/holder",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def withdraw_patient_holder(
+    request: Request,
+    patient_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(require_person)],
+    audit: AuditDep,
+) -> None:
+    """Undo a wrong ``name_contact_as_patient``. The person goes back to the
+    level their contact gives them."""
+    patient = await _get_patient_or_404(db, patient_id, user, request)
+    await require_on_patient(db, user=user, patient=patient, action=TRANSFER_OWNERSHIP)
+    if patient.self_user_subject_id is None:
+        return
+    if patient.managed_by_subject_id is None:
+        # The patient is the only holder: without them nobody could manage
+        # the record again.
+        raise problem(
+            409,
+            "record_needs_a_holder",
+            "this record has no other holder",
+        )
+    withdrawn = patient.self_user_subject_id
+    patient.self_user_subject_id = None
+    await db.commit()
+    await audit.log(
+        action="patient_holder_withdraw",
+        actor_subject_id=user.subject_id,
+        resource_kind="patient",
+        resource_id=patient_id,
+        metadata={"holder_subject_id": str(withdrawn)},
     )

@@ -35,6 +35,8 @@ class _FakeStudy:
     def __init__(self, *, owner_subject_id: uuid.UUID, tier: str = "t1") -> None:
         self.id = uuid.uuid4()
         self.owner_subject_id = owner_subject_id
+        # Filed under no record: only whoever uploaded it has a say.
+        self.patient_id = None
         self.contribution_tier = tier
         self.is_public = tier == "t4"
 
@@ -45,6 +47,10 @@ class _ScalarOne:
 
     def scalar_one_or_none(self) -> Any:
         return self._value
+
+    def all(self) -> list[Any]:
+        """No grants: the caller reaches the study only by owning it."""
+        return []
 
 
 class _StubSession:

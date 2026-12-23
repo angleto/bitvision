@@ -149,9 +149,10 @@ async def _set_for_write(
     if study is None or not await can(db, user=user, action=READ_PIXELS, study=study):
         raise _problem(404, "not_found", "phase-enhancement-set not found")
     enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
-    is_owner = study.owner_subject_id == user.subject_id or getattr(user, "is_admin", False)
-    if not is_owner:
-        raise _problem(403, "forbidden", "phase-enhancement-set write requires study ownership")
+    if not await can(db, user=user, action=WRITE_ANNOTATIONS, study=study):
+        raise _problem(
+            403, "forbidden", "phase-enhancement-set write needs write access to the study"
+        )
     # An agent token cannot mutate a human-authored measurement.
     if (
         getattr(request.state, "is_agent", False)
@@ -187,9 +188,10 @@ async def create_phase_enhancement_set(
         raise _problem(404, "not_found", "study not found")
     enforce_agent_scope(request, "findings:write")
     enforce_agent_patient_scope(request, study.patient_id, scope="imaging:read")
-    is_owner = study.owner_subject_id == user.subject_id or getattr(user, "is_admin", False)
-    if not is_owner:
-        raise _problem(403, "forbidden", "phase-enhancement-set write requires study ownership")
+    if not await can(db, user=user, action=WRITE_ANNOTATIONS, study=study):
+        raise _problem(
+            403, "forbidden", "phase-enhancement-set write needs write access to the study"
+        )
     if study.patient_id is None:
         raise _problem(422, "no_patient", "study has no patient; cannot persist a measurement")
 

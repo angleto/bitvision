@@ -5,6 +5,21 @@ toggle that can be added to any level — a Viewer with download can
 see and download, a Viewer without download can only see in the
 browser.
 
+What each level means on a health record, which is also what the web app
+tells the person choosing it:
+
+* ``viewer`` reads;
+* ``editor`` also writes: documents, notes, consultations, folders and
+  the patient's details;
+* ``manager`` also decides who else gets in (``share`` for links and
+  shares, ``share:delegate`` for contacts and their access) and deletes
+  material (``delete``).
+
+No level carries what stays with the holder of the record (the person
+managing it, or the patient themselves): erasing the whole record,
+publishing it, and naming the patient's account as a holder. See
+``permissions.ALL_PERMS``.
+
 Usage:
     perms = level_to_permissions("editor", download=True)
     level = permissions_to_level(perms)
@@ -16,7 +31,7 @@ VIEWER_PERMS = frozenset({"read:metadata", "read:pixels", "read:annotations"})
 
 EDITOR_PERMS = VIEWER_PERMS | frozenset({"write:annotations", "write:report", "run:llm"})
 
-MANAGER_PERMS = EDITOR_PERMS | frozenset({"share", "share:delegate", "transfer:ownership"})
+MANAGER_PERMS = EDITOR_PERMS | frozenset({"share", "share:delegate", "delete"})
 
 DOWNLOAD_PERMS = frozenset({"download:dicom", "download:derivative"})
 
