@@ -177,9 +177,16 @@ export const authApi = {
       method: "POST",
       json: { token },
     }),
-  /** From the notice to the old address; also discards the password. */
-  undoEmailChange: (token: string) =>
-    request<{ email: string }>("/api/auth/email-change/undo", { method: "POST", json: { token } }),
+  /** From the notice to the old address, with the password in use when it
+   *  changed; also discards that password. */
+  undoEmailChange: (token: string, password: string) =>
+    request<{ email: string }>("/api/auth/email-change/undo", {
+      method: "POST",
+      json: { token, password },
+    }),
+  /** The same link without the password: closes the account to everybody. */
+  freezeAccount: (token: string) =>
+    request<void>("/api/auth/email-change/freeze", { method: "POST", json: { token } }),
   /** No password: the mailed link sets it, so that only whoever reads
    * the mail can choose it. Never opens a session. */
   register: (email: string, displayName: string) =>

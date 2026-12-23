@@ -35,6 +35,9 @@ class EmailChange(Base):
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     undo_token_hash: Mapped[str | None] = mapped_column(Text, unique=True)
     undo_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The password of the account when it moved: the undo asks for it.
+    old_password_hash: Mapped[str | None] = mapped_column(Text)
+    frozen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

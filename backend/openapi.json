@@ -8371,6 +8371,27 @@
         "title": "EmailChangeTokenIn",
         "type": "object"
       },
+      "EmailChangeUndoIn": {
+        "properties": {
+          "password": {
+            "maxLength": 1024,
+            "title": "Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 512,
+            "minLength": 16,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ],
+        "title": "EmailChangeUndoIn",
+        "type": "object"
+      },
       "EmailChangedOut": {
         "properties": {
           "email": {
@@ -29720,15 +29741,47 @@
         "summary": "Confirm"
       }
     },
-    "/api/auth/email-change/undo": {
+    "/api/auth/email-change/freeze": {
       "post": {
-        "description": "The link in the notice to the old address: puts it back, ends every\nsession and discards the password. A new one comes from the reset.",
-        "operationId": "undo_api_auth_email_change_undo_post",
+        "description": "The same link from somebody who does not know the password: closes the\naccount to everybody until an administrator has checked who is who.",
+        "operationId": "freeze_api_auth_email_change_freeze_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/EmailChangeTokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Freeze"
+      }
+    },
+    "/api/auth/email-change/undo": {
+      "post": {
+        "description": "The link in the notice to the old address, with the password of the\nmoment of the change: puts the address back, ends every session and\ndiscards the password. A new one comes from the reset.",
+        "operationId": "undo_api_auth_email_change_undo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeUndoIn"
               }
             }
           },

@@ -360,7 +360,9 @@ function UserRow({
         </span>
         {u.blocked_reason && (
           <div className="meta" style={{ fontSize: "0.72rem" }}>
-            {u.blocked_reason}
+            {u.blocked_reason === "email_change_disputed"
+              ? t("blockedEmailDisputed")
+              : u.blocked_reason}
           </div>
         )}
       </td>

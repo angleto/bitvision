@@ -477,7 +477,8 @@
     "recoverCheckHint": "Stai ridando l'accesso all'account {email}. Fallo solo dopo aver verificato l'identità, per esempio richiamando un numero che avevi già. Quello che scrivi resta nel registro.",
     "recoverCodeDone": "Il codice è stato tolto e gli accessi aperti sono stati chiusi. La persona è stata avvisata per email.",
     "recoverEmailDone": "Se l'indirizzo è libero, gli è arrivato il link di conferma. L'account cambia solo quando viene aperto.",
-    "recoverFailed": "Non ha funzionato. Riprova."
+    "recoverFailed": "Non ha funzionato. Riprova.",
+    "blockedEmailDisputed": "Cambio email contestato dal vecchio indirizzo: verifica chi è il proprietario prima di riattivarlo"
   },
   "contributionsReview": {
     "title": "Revisione contributi pubblici",
@@ -4852,7 +4853,7 @@
       "action": "Vai all'accesso",
       "last": "Non ricordi nemmeno la password? Una persona deve controllare che sei davvero tu, poi il tuo account passa al nuovo indirizzo."
     },
-    "writeTo": "Scrivi a <email></email>.",
+    "writeTo": "Scrivi a <email></email>. Di' che cosa è successo, senza allegare documenti medici e senza scrivere password.",
     "writeOperator": "Rivolgiti a chi gestisce questo servizio.",
     "neverAsk": "Nessuno di noi ti chiederà mai la password o un codice, né per telefono né per email. Se qualcuno lo fa, è una truffa.",
     "meanwhile": "Intanto, se hai dato l'accesso al fascicolo a un familiare o al medico, loro possono aprirlo come sempre.",
@@ -4872,11 +4873,22 @@
     },
     "undo": {
       "title": "Non sei stato tu a cambiare indirizzo?",
-      "body": "Rimettiamo il vecchio indirizzo, chiudiamo tutti gli accessi e annulliamo la password. Poi ne scegli una nuova.",
+      "body": "Scrivi la password che usavi prima del cambio. Rimettiamo il vecchio indirizzo e chiudiamo tutti gli accessi. Poi scegli una nuova password.",
       "action": "Non sono stato io: annulla",
       "doneTitle": "L'account è di nuovo tuo",
       "doneBody": "L'indirizzo è tornato {email}. Scegli subito una nuova password: quella di prima non vale più. Poi apri il fascicolo e guarda in «Persone e accessi» che ci siano solo le persone che conosci.",
-      "next": "Scegli una nuova password"
+      "next": "Scegli una nuova password",
+      "password": "Password che usavi prima del cambio",
+      "wrong": "La password non è quella che usavi prima del cambio. Controlla le maiuscole e riprova.",
+      "locked": "Troppi tentativi. Aspetta 15 minuti, oppure blocca l'account qui sotto."
+    },
+    "freeze": {
+      "title": "Non ricordo la password",
+      "body": "Blocca l'account: da subito non ci entra più nessuno, nemmeno tu, e i tuoi documenti restano al sicuro. Poi una persona controlla che sei davvero tu e te lo ridà.",
+      "action": "Blocca l'account",
+      "doneTitle": "L'account è bloccato",
+      "doneBody": "Nessuno può entrare. Adesso chiedi aiuto per riaverlo: ti serve una persona che controlli chi sei.",
+      "next": "Chiedi aiuto"
     }
   },
   "accountSettings": {

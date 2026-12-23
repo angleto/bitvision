@@ -92,6 +92,14 @@ CRON_JOBS = [
         minute=13,
         run_at_startup=False,
     ),
+    # Nightly, away from the slots above: addresses and password hashes of
+    # changes of address that are over.
+    cron(
+        "bvworkers.tasks.purge_email_changes.purge_email_changes",
+        hour=3,
+        minute=24,
+        run_at_startup=False,
+    ),
     # Sprint C (v3.5): outbound notification dispatcher. Scans
     # ``notification_dispatches`` for pending rows past their
     # scheduled time and ships them through the configured channel

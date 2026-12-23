@@ -9,22 +9,29 @@ then on. Four things keep that with the account holder:
 * nothing changes until a link sent to the *new* address is opened, so a typo
   cannot send the account to a stranger;
 * the old mailbox is told when it happens, and can put the address back for
-  ``UNDO_DAYS``. Undoing also ends every session, discards the password,
+  ``UNDO_DAYS`` together with the password of that moment. Neither is enough
+  alone: whoever stole the password does not read that mailbox, whoever stole
+  the mailbox does not know the password. A password is only ever set through
+  the mailbox, so a thief cannot have replaced it before the move. Undoing also ends every session, discards the password,
   which whoever made the change knew, and unlinks the outside identity, which
   they may have linked from the new mailbox;
 * the change ends every session and every other pending link of the account.
 
 A change an administrator started has no undo. It is for somebody whose
 mailbox is lost, perhaps stolen, and a person checked who they are: that
-outranks a mailbox. The old address is told, and told who to write to.
+outranks a mailbox. The same person is the way back for whoever has the link
+and not the password. Meanwhile the link alone can stop the account, once: it
+opens nothing to anybody, which for medical records is the safe side to be
+wrong on. Administrators are exempt from suspension (``auth.deps``), so for
+them stopping only ends the sessions; they are required to have a second
+factor. The old address is told, and told who to write to.
 
 An address that already has an account is refused only in the mailbox: the
 answer to the caller is the same, or the form would say who has an account.
 
-Not covered: somebody who holds the old mailbox as well can swallow the
-notice, or undo a change the owner made. The second factor is the answer to
-that, and this never touches it, not even one a thief switched on: an
-administrator takes that off.
+Not covered: somebody who holds both the old mailbox and the password. The
+second factor is the answer to that, and this never touches it, not even one a
+thief switched on: an administrator takes that off.
 """
 
 from __future__ import annotations
@@ -33,7 +40,7 @@ import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth.passwords import hash_password
@@ -56,6 +63,9 @@ from bvphoenix.services.mailbox_proof import end_every_credential
 LINK_HOURS = 24
 # Long enough for somebody who reads that mailbox once a week.
 UNDO_DAYS = 14
+# ``users.blocked_reason`` of an account stopped from the notice; the list of
+# users says it in words.
+DISPUTED = "email_change_disputed"
 
 
 class LinkNotValid(Exception):
@@ -127,6 +137,13 @@ async def request_email_change(
     return PendingVerification(delivery_id=delivery.id, message=message)
 
 
+def _settle_dispute(user: User) -> None:
+    """Whose account it is has been answered. A suspension an administrator
+    decided for another reason stays."""
+    if user.blocked_reason == DISPUTED:
+        user.is_active, user.blocked_at, user.blocked_reason = True, None, None
+
+
 def _by_operator(row: EmailChange) -> bool:
     return row.requested_by_subject_id != row.user_subject_id
 
@@ -180,6 +197,7 @@ async def confirm_email_change(
     row.confirmed_at = now
     if not _by_operator(row):
         row.undo_until = now + timedelta(days=UNDO_DAYS)
+        row.old_password_hash = user.password_hash
     else:
         # What came with the lost mailbox no longer speaks for the account:
         # neither the undo links of earlier changes nor an outside identity.
@@ -189,6 +207,7 @@ async def confirm_email_change(
             .values(undo_until=None)
         )
         user.oidc_subject = None
+        _settle_dispute(user)
     await end_every_credential(db, user=user, reason="email_change")
     attached = await _move(db, user, row.new_email)
     message = _changed_message(user, row, settings)
@@ -204,17 +223,42 @@ async def confirm_email_change(
     return user, PendingVerification(delivery_id=delivery.id, message=message), attached
 
 
-async def undo_email_change(db: AsyncSession, *, raw: str) -> User:
-    """The old mailbox says it was not them. Flushes, never commits."""
-    now = datetime.now(UTC)
+async def open_undo(db: AsyncSession, *, raw: str) -> tuple[User, EmailChange]:
+    """The account and the change an undo link is about, locked."""
     row = (
         await db.execute(
             select(EmailChange).where(EmailChange.undo_token_hash == _hash(raw)).with_for_update()
         )
     ).scalar_one_or_none()
-    if row is None or row.undone_at or row.undo_until is None or row.undo_until <= now:
+    if (
+        row is None
+        or row.undone_at
+        or row.undo_until is None
+        or row.undo_until <= datetime.now(UTC)
+    ):
         raise LinkNotValid
-    user = await _user(db, row)
+    return await _user(db, row), row
+
+
+async def freeze_account(db: AsyncSession, *, user: User, row: EmailChange) -> None:
+    """The old mailbox says it was not them, without the password: nobody gets
+    in until an administrator has checked. Flushes, never commits."""
+    if row.frozen_at is not None:
+        # Once: after the operator's answer the link must not stop it again.
+        raise LinkNotValid
+    now = datetime.now(UTC)
+    row.frozen_at = now
+    if user.is_active:
+        user.is_active = False
+        user.blocked_at = now
+        user.blocked_reason = DISPUTED
+    await end_every_credential(db, user=user, reason="email_change_disputed")
+
+
+async def undo_email_change(db: AsyncSession, *, user: User, row: EmailChange) -> None:
+    """The old mailbox says it was not them, and the caller has checked
+    ``row.old_password_hash``. Flushes, never commits."""
+    now = datetime.now(UTC)
     holder = await _account_at(db, row.old_email)
     if holder is not None and holder.subject_id != user.subject_id:
         if holder.email_verified_at or holder.password_hash or holder.oidc_subject:
@@ -245,9 +289,18 @@ async def undo_email_change(db: AsyncSession, *, raw: str) -> User:
     # The owner's own comes back by itself at the next sign-in with it, from
     # the verified address.
     user.oidc_subject = None
+    _settle_dispute(user)
     await end_every_credential(db, user=user, reason="email_change_undone")
     await _move(db, user, row.old_email)
-    return user
+
+
+async def purge_finished(db: AsyncSession) -> int:
+    """Delete the changes nothing can be done with any more, with the
+    addresses and the password hash they hold. Flushes, never commits."""
+    limit = datetime.now(UTC) - timedelta(days=UNDO_DAYS)
+    ended = func.coalesce(EmailChange.confirmed_at, EmailChange.expires_at)
+    result = await db.execute(delete(EmailChange).where(ended < limit))
+    return result.rowcount
 
 
 async def _rebuild_changed(db: AsyncSession, delivery) -> EmailMessage | None:
@@ -283,8 +336,12 @@ register_builder("email_change", _no_retry)
 register_builder("email_changed", _rebuild_changed)
 
 __all__ = [
+    "DISPUTED",
     "LinkNotValid",
     "confirm_email_change",
+    "freeze_account",
+    "open_undo",
+    "purge_finished",
     "request_email_change",
     "undo_email_change",
 ]

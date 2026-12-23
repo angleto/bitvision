@@ -310,6 +310,18 @@ button.danger:hover {
 .notice--warning {
   background: var(--bv-warning-soft);
 }
+/* Inside a sentence colour alone does not tell a link from the words. */
+:where(p, li) > a:not(.button-link) {
+  text-decoration: underline;
+}
+
+.form details {
+  margin-top: var(--bv-s-4);
+}
+.form summary {
+  padding: var(--bv-s-3) 0;
+  cursor: pointer;
+}
 
 /* Keyboard focus: one visible ring everywhere. */
 :where(a, button, summary, [tabindex]):focus-visible {

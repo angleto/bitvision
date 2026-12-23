@@ -382,8 +382,10 @@ def _to_stdlib(msg: EmailMessage, settings: Settings) -> StdlibEmailMessage:
         else settings.smtp_from_address
     )
     out["To"] = msg.to
-    if msg.reply_to:
-        out["Reply-To"] = msg.reply_to
+    # The sender address receives nothing, and people do answer these mails.
+    reply_to = msg.reply_to or settings.support_email
+    if reply_to:
+        out["Reply-To"] = reply_to
     if msg.list_unsubscribe_url:
         # RFC 2369 / RFC 8058. Mail clients render an "Unsubscribe"
         # affordance when ``List-Unsubscribe`` is present; the
@@ -715,8 +717,9 @@ def build_email_changed_email(
         text = (
             f"From now on you sign in to bitvision phoenix with {new_email}.\n\n"
             "If it was you, there is nothing to do.\n\n"
-            f"If it was NOT you, open this link within {days} days. It puts this address "
-            "back, closes every login and lets you choose a new password:\n\n"
+            f"If it was NOT you, open this link within {days} days. We ask for the password "
+            "you used until today, put this address back and close every login. If you do "
+            "not remember it, from the same page you can stop the account:\n\n"
             f"{undo_link}"
         )
     else:
@@ -724,8 +727,9 @@ def build_email_changed_email(
         text = (
             f"Da adesso entri in bitvision phoenix con {new_email}.\n\n"
             "Se sei stato tu, non devi fare niente.\n\n"
-            f"Se NON sei stato tu, apri questo link entro {days} giorni. Rimette questo "
-            "indirizzo, chiude tutti gli accessi e ti fa scegliere una nuova password:\n\n"
+            f"Se NON sei stato tu, apri questo link entro {days} giorni. Ti chiediamo la "
+            "password che usavi fino a oggi, rimettiamo questo indirizzo e chiudiamo tutti "
+            "gli accessi. Se non la ricordi, dalla stessa pagina puoi bloccare l'account:\n\n"
             f"{undo_link}"
         )
     return EmailMessage(to=to, subject=subject, body_text=text)

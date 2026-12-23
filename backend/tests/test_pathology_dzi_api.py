@@ -161,8 +161,13 @@ async def test_get_private_slide_anonymous_404(slides) -> None:
     assert resp.status_code == 404
 
 
-async def test_dzi_409_when_not_ready(slides) -> None:
+async def test_dzi_409_when_there_is_nothing_to_tile(slides) -> None:
+    """A slide not tiled yet is tiled live from its source, so only one
+    without a source answers 409. Until 2026-12-23 this expected a 409 for
+    any pending slide, and failed on the missing bucket instead."""
     session, user, s = slides
+    s["private_pending"].s3_source_key = ""
+    await session.flush()
     async with _client_for(session, user) as client:
         resp = await client.get(f"/api/pathology-slides/{s['private_pending'].id}/dzi")
     assert resp.status_code == 409

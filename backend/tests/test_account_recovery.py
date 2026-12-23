@@ -235,7 +235,9 @@ async def test_the_old_mailbox_takes_the_account_back_from_a_thief(
     await _move(http, user, mails, thief)
     await http.post("/api/auth/email-change/confirm", json={"token": _token(mails[-1])})
     notice = mails[-1]
-    undone = await http.post("/api/auth/email-change/undo", json={"token": _token(notice, "undo")})
+    undone = await http.post(
+        "/api/auth/email-change/undo", json={"token": _token(notice, "undo"), "password": PASSWORD}
+    )
     assert undone.status_code == 200 and undone.json()["email"] == old
     # The thief knew the password: it is gone, and the owner's mailbox sets
     # a new one.
@@ -264,10 +266,103 @@ async def test_a_thief_cannot_block_the_way_back_by_registering_the_old_address(
     squatter = (
         await db_session.execute(select(User.subject_id).where(User.email == old))
     ).scalar_one()
-    undone = await http.post("/api/auth/email-change/undo", json={"token": undo})
+    undone = await http.post(
+        "/api/auth/email-change/undo", json={"token": undo, "password": PASSWORD}
+    )
     assert undone.status_code == 200, undone.text
     left = select(Subject.id).where(Subject.id == squatter)
     assert (await db_session.execute(left)).all() == [], "nobody proved it: it goes"
+
+
+async def _moved_away(http, user, mails) -> str:
+    """The account has moved; the undo link its old mailbox got."""
+    await _move(http, user, mails, f"new-{uuid.uuid4().hex[:8]}@example.com")
+    await http.post("/api/auth/email-change/confirm", json={"token": _token(mails[-1])})
+    return _token(mails[-1], "undo")
+
+
+@pytest.mark.asyncio
+async def test_a_stolen_mailbox_alone_never_gets_the_account(
+    http, account, mails, db_session
+) -> None:
+    """Seen failing on c649e81: the link alone answered 200 and moved it."""
+    user = await account()
+    undo = await _moved_away(http, user, mails)
+    target = user.email
+    for guess in ("", "a guess", NEW_PASSWORD):
+        tried = await http.post(
+            "/api/auth/email-change/undo", json={"token": undo, "password": guess}
+        )
+        assert tried.status_code == 403, tried.text
+    await db_session.refresh(user)
+    assert user.email == target and user.is_active
+    # A password set from the new mailbox since is not the one asked for.
+    user.password_hash = hash_password(NEW_PASSWORD)
+    await db_session.commit()
+    later = await http.post(
+        "/api/auth/email-change/undo", json={"token": undo, "password": NEW_PASSWORD}
+    )
+    assert later.status_code == 403
+    for _ in range(rate_limit.LOGIN_LOCKOUT_THRESHOLD):
+        last = await http.post("/api/auth/email-change/undo", json={"token": undo, "password": "x"})
+    assert last.status_code == 423, "guessing has to stop"
+
+
+@pytest.mark.asyncio
+async def test_the_link_alone_stops_the_account_once_and_the_password_still_settles_it(
+    http, account, mails, db_session
+) -> None:
+    user = await account()
+    undo = await _moved_away(http, user, mails)
+    target = user.email
+    frozen = await http.post("/api/auth/email-change/freeze", json={"token": undo})
+    assert frozen.status_code == 204, frozen.text
+    refused = await _login(http, target, PASSWORD)
+    assert refused.status_code == 403 and "account_blocked" in refused.text
+    # The operator found the owner behind the new address and reopened it.
+    await db_session.refresh(user)
+    user.is_active, user.blocked_reason = True, None
+    await db_session.commit()
+    again = await http.post("/api/auth/email-change/freeze", json={"token": undo})
+    assert again.status_code == 400, "the link must not stop it for ever"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("reason", "reopened"), [(None, True), ("unpaid", False)])
+async def test_the_undo_reopens_only_what_the_link_closed(
+    http, account, mails, db_session, reason, reopened
+) -> None:
+    user = await account()
+    undo = await _moved_away(http, user, mails)
+    if reason:
+        user.is_active, user.blocked_reason = False, reason
+        await db_session.commit()
+    await http.post("/api/auth/email-change/freeze", json={"token": undo})
+    undone = await http.post(
+        "/api/auth/email-change/undo", json={"token": undo, "password": PASSWORD}
+    )
+    assert undone.status_code == 200, undone.text
+    await db_session.refresh(user)
+    assert user.is_active is reopened
+
+
+@pytest.mark.asyncio
+async def test_a_finished_change_is_forgotten(http, account, mails, db_session) -> None:
+    from datetime import timedelta
+
+    from bvphoenix.db.models import EmailChange
+    from bvphoenix.services.email_change import UNDO_DAYS, purge_finished
+
+    ended, live = await account(), await account()
+    await _moved_away(http, ended, mails)
+    await _moved_away(http, live, mails)
+    rows = {r.user_subject_id: r for r in (await db_session.execute(select(EmailChange))).scalars()}
+    rows[ended.subject_id].confirmed_at = datetime.now(UTC) - timedelta(days=UNDO_DAYS, hours=1)
+    await db_session.commit()
+    await purge_finished(db_session)
+    await db_session.commit()
+    left = set((await db_session.execute(select(EmailChange.user_subject_id))).scalars())
+    assert ended.subject_id not in left and live.subject_id in left
 
 
 @pytest.mark.asyncio
@@ -281,7 +376,9 @@ async def test_an_outside_identity_linked_by_a_thief_goes_with_the_undo(
     undo = _token(mails[-1], "undo")
     user.oidc_subject = f"thief-{uuid.uuid4().hex}"
     await db_session.commit()
-    undone = await http.post("/api/auth/email-change/undo", json={"token": undo})
+    undone = await http.post(
+        "/api/auth/email-change/undo", json={"token": undo, "password": PASSWORD}
+    )
     assert undone.status_code == 200
     await db_session.refresh(user)
     assert user.oidc_subject is None
@@ -307,7 +404,9 @@ async def test_an_erased_account_keeps_no_address_and_cannot_be_undone(
     await db_session.commit()
     kept = select(EmailChange.id).where(EmailChange.user_subject_id == user.subject_id)
     assert (await db_session.execute(kept)).all() == []
-    late = await http.post("/api/auth/email-change/undo", json={"token": undo})
+    late = await http.post(
+        "/api/auth/email-change/undo", json={"token": undo, "password": PASSWORD}
+    )
     assert late.status_code == 400
 
 
@@ -354,7 +453,9 @@ async def test_a_lost_notice_is_sent_again_with_a_link_that_works(
     ).scalar_one()
     rebuilt = await email_delivery._BUILDERS["email_changed"](db_session, row)
     await db_session.commit()
-    undone = await http.post("/api/auth/email-change/undo", json={"token": _token(rebuilt, "undo")})
+    undone = await http.post(
+        "/api/auth/email-change/undo", json={"token": _token(rebuilt, "undo"), "password": PASSWORD}
+    )
     assert undone.status_code == 200
 
 
@@ -395,6 +496,17 @@ async def test_only_an_administrator_takes_a_lost_second_factor_off(http, accoun
     assert "disattivato il codice" in _body(mails[-1])
     http.cookies.clear()
     assert (await _login(http, user.email, PASSWORD)).status_code == 200
+
+
+def test_an_answer_to_a_mail_reaches_whoever_helps() -> None:
+    """The sender address receives nothing."""
+    from bvphoenix.services.email import EmailMessage, _to_stdlib
+
+    message = EmailMessage(to="a@example.com", subject="s", body_text="b")
+    helped = get_settings().model_copy(update={"support_email": "help@example.com"})
+    assert _to_stdlib(message, helped)["Reply-To"] == "help@example.com"
+    silent = get_settings().model_copy(update={"support_email": ""})
+    assert _to_stdlib(message, silent)["Reply-To"] is None
 
 
 @pytest.mark.asyncio

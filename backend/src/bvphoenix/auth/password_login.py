@@ -116,6 +116,26 @@ async def authenticate_password(
 
 
 async def confirm_password(user: User, *, request: Request, password: str | None, audit) -> bool:
+    """:func:`confirm_known_password` for the password the account has now."""
+    return await confirm_known_password(
+        user,
+        request=request,
+        password=password,
+        password_hash=user.password_hash,
+        counter=user.email.strip().lower(),
+        audit=audit,
+    )
+
+
+async def confirm_known_password(
+    user: User,
+    *,
+    request: Request,
+    password: str | None,
+    password_hash: str | None,
+    counter: str,
+    audit,
+) -> bool:
     """Re-check the password of somebody already signed in.
 
     For the actions a stolen cookie must not be able to take on its own,
@@ -125,25 +145,25 @@ async def confirm_password(user: User, *, request: Request, password: str | None
     the attacker the check exists to stop. This applies the login's
     lockout and failure record instead: the same secret, the same
     counter, so guessing it here and guessing it at ``/auth/login`` add
-    up.
+    up. ``counter`` names it: the address, unless what is checked is not the
+    account's present password.
 
     Returns whether the password was right. Raises 423 while the origin
     (or the account) is locked out, whatever the password, so the
     lockout cannot be used to test a guess either.
     """
-    email = user.email.strip().lower()
     origin = client_ip(request)
-    if await is_locked_out(email, origin):
+    if await is_locked_out(counter, origin):
         raise problem(
             status.HTTP_423_LOCKED,
             "login_locked",
             "too many failed sign-in attempts; try again later",
             headers={"Retry-After": str(LOGIN_LOCKOUT_SECONDS)},
         )
-    if not password or not user.password_hash or not verify_password(password, user.password_hash):
-        await record_failure(user, email=email, origin=origin, audit=audit)
+    if not password or not password_hash or not verify_password(password, password_hash):
+        await record_failure(user, email=counter, origin=origin, audit=audit)
         return False
-    await clear_login_failures(email, origin)
+    await clear_login_failures(counter, origin)
     return True
 
 

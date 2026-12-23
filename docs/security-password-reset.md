@@ -40,9 +40,16 @@ stays: lifting it would hand a distributed guesser a clean slate.
   must not be able to hand the account over.
 - Nothing moves until the new mailbox opens its link
   (`POST /api/auth/email-change/confirm`). Every session then ends.
-- The old mailbox is told, with a link that puts the address back and
-  discards the password (`POST /api/auth/email-change/undo`). This is the
-  owner's way back when the change was made by whoever stole the password.
+- The old mailbox is told, with a link that, **together with the password in
+  use when the address changed**, puts the address back and discards that
+  password (`POST /api/auth/email-change/undo`). This is the owner's way back
+  when the change was made by whoever stole the password. Wrong passwords are
+  counted per change, with the login's thresholds.
+- Without the password the same link only stops the account, once
+  (`POST /api/auth/email-change/freeze`): nobody gets in until an
+  administrator has checked who is who.
+- `purge_email_changes` deletes the rows nightly once the undo window is over,
+  addresses and password hash included.
 - A password reset cancels a change still waiting.
 - An address that already has an account gets the same answer; only its
   mailbox is told.
@@ -55,12 +62,17 @@ stays: lifting it would hand a distributed guesser a clean slate.
   again at the next sign-in with it.
 - Erasing an account deletes its rows here, addresses and undo link included.
 
+Why two things and not the link alone, as it was at first: an owner may move
+*because* the old mailbox was stolen, and then the link reaches the thief.
+Whoever stole the password does not read the mailbox; whoever stole the
+mailbox does not know the password, because a password is only ever set
+through the mailbox and the owner set the present one. Nor can a password
+thief replace it before the move, for the same reason.
+
 What it does not protect against, for an account with no second factor:
-somebody who holds the old mailbox can undo the change for fourteen days and
-then reset the password, also when the owner moved *because* that mailbox was
-stolen. The other choice, no undo, leaves the owner of a stolen password with
-no way back; it was rejected because a stolen password is the likelier case.
-A second factor covers both, and the undo never removes one.
+somebody who holds both. And the stop can be used against an owner by whoever
+stole the old mailbox: it costs them a wait, once, and shows nothing to the
+thief.
 
 ## When neither the password nor the mailbox is left
 
