@@ -21,9 +21,10 @@ unless the clinician explicitly opts out. Consent is snapshotted alongside (see
 
 Usage:
 
-    from bvphoenix.services.deidentify import deidentify_dicom_bytes, should_deidentify
+    from bvphoenix.services.deidentify import deidentify_dicom_bytes
+    from bvphoenix.services.permissions import identifiers_hidden_for
 
-    if should_deidentify(grant, study):
+    if await identifiers_hidden_for(db, user=user, study=study):
         dcm = deidentify_dicom_bytes(dcm)
 
 The DICOM function is pure (input bytes -> output bytes) so it runs safely from

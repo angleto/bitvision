@@ -77,7 +77,11 @@ from bvphoenix.services.email_delivery import (
 from bvphoenix.services.email_delivery import (
     run_in_background as run_email_delivery,
 )
-from bvphoenix.services.grants import resolve_deidentify_default
+from bvphoenix.services.grants import (
+    grant_and_cascaded,
+    resolve_deidentify_default,
+    verified_account_subject,
+)
 from bvphoenix.services.invitations import (
     reconcile_invitations_for_user,
     transfer_link_to_account,
@@ -187,6 +191,7 @@ async def _prepare_folder_share_export(
     patient_id: uuid.UUID,
     study_ids: list[uuid.UUID],
     document_ids: list[uuid.UUID],
+    deidentify: bool,
     owner_subject_id: uuid.UUID,
     is_admin: bool,
 ) -> None:
@@ -214,6 +219,9 @@ async def _prepare_folder_share_export(
         "scope_document_ids": sorted(str(x) for x in document_ids),
         "scope_kind": "folder",
         "scope_folder_id": str(folder_id),
+        # The job runs as the grantor, who sees the identifiers: the choice
+        # made for the recipient has to travel with it.
+        "deidentify": deidentify,
     }
 
     try:
@@ -572,22 +580,12 @@ _PASSWORD_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789abcdefghjkmnpqrstuvwxyz"
 
 
 async def _verified_account_for(db: AsyncSession, email: str) -> uuid.UUID:
-    """The account a share addressed to ``email`` is issued to.
-
-    Only an account that has proved the mailbox: an unverified one merely
-    carries the address, and anyone can create one (for instance by
-    claiming a share link with somebody else's address). Sharing with it
-    directly would hand the record to whoever registered first. An
-    address without a verified account is answered as absent; the grantor
-    can send a link instead, which reaches the real owner and attaches
-    when they prove the mailbox (``services.invitations``).
-    """
-    target = (
-        await db.execute(select(User).where(User.email == email.lower()))
-    ).scalar_one_or_none()
-    if target is None or target.email_verified_at is None:
+    """``verified_account_subject`` for a route: an address without a verified
+    account is answered as absent, and the grantor can send a link instead."""
+    subject_id = await verified_account_subject(db, email)
+    if subject_id is None:
         raise HTTPException(status_code=404, detail=f"no user with email {email}")
-    return target.subject_id
+    return subject_id
 
 
 def _autogen_password(length: int = 24) -> str:
@@ -622,6 +620,49 @@ def _validate_share_create(body: ShareCreateIn) -> None:
                     "required for mode='anonymous'"
                 ),
             )
+
+
+def _new_share_link(grant: Grant, body: ShareCreateIn) -> tuple[ShareLink, str | None]:
+    """The link of a new share, and its generated password when one was asked
+    for (returned to the grantor once, never stored)."""
+    generated_password = _autogen_password() if body.autogen_password else None
+    plaintext_password = generated_password or body.password
+    link = ShareLink(
+        grant_id=grant.id,
+        token=secrets.token_urlsafe(32),
+        password_hash=hash_password(plaintext_password) if plaintext_password else None,
+        label=body.label,
+        max_uses=body.max_uses,
+        mode=body.mode,
+        recipient_name=(body.recipient_name or "").strip() or None,
+        recipient_email=(body.recipient_email or "").strip().lower() or None,
+        recipient_phone=(body.recipient_phone or "").strip() or None,
+        ai_sponsorship_cap_cents=body.ai_sponsorship_cap_cents,
+    )
+    return link, generated_password
+
+
+def _share_audit_metadata(
+    grant: Grant, link: ShareLink | None, body: ShareCreateIn
+) -> dict[str, Any]:
+    """What the audit trail records of a new share, whatever is shared."""
+    metadata: dict[str, Any] = {
+        "grant_id": str(grant.id),
+        "target_kind": body.target.kind,
+        "access_level": body.access_level,
+        "download": body.download,
+        "deidentify": grant.deidentify,
+        "deidentify_explicit": body.deidentify is not None,
+        "expires_at": grant.valid_until.isoformat() if grant.valid_until else None,
+        "share_mode": body.mode,
+        "password_set": bool(body.password) or body.autogen_password,
+        "password_autogen": body.autogen_password,
+    }
+    if link is not None:
+        metadata["link_id"] = str(link.id)
+        if body.recipient_name:
+            metadata["recipient_name"] = body.recipient_name
+    return metadata
 
 
 @router.post(
@@ -708,22 +749,7 @@ async def create_share_link(
     link: ShareLink | None = None
     generated_password: str | None = None
     if body.target.kind in ("link_public", "link_org"):
-        plaintext_password = body.password
-        if body.autogen_password:
-            generated_password = _autogen_password()
-            plaintext_password = generated_password
-        link = ShareLink(
-            grant_id=grant.id,
-            token=secrets.token_urlsafe(32),
-            password_hash=hash_password(plaintext_password) if plaintext_password else None,
-            label=body.label,
-            max_uses=body.max_uses,
-            mode=body.mode,
-            recipient_name=(body.recipient_name or "").strip() or None,
-            recipient_email=(body.recipient_email or "").strip().lower() or None,
-            recipient_phone=(body.recipient_phone or "").strip() or None,
-            ai_sponsorship_cap_cents=body.ai_sponsorship_cap_cents,
-        )
+        link, generated_password = _new_share_link(grant, body)
         db.add(link)
 
     await db.commit()
@@ -751,22 +777,7 @@ async def create_share_link(
         except Exception:
             logger.warning("share pre-export enqueue failed", exc_info=True)
 
-    audit_metadata: dict = {
-        "grant_id": str(grant.id),
-        "target_kind": body.target.kind,
-        "access_level": body.access_level,
-        "download": body.download,
-        "deidentify": grant.deidentify,
-        "deidentify_explicit": body.deidentify is not None,
-        "expires_at": grant.valid_until.isoformat() if grant.valid_until else None,
-        "share_mode": body.mode,
-        "password_set": bool(body.password) or body.autogen_password,
-        "password_autogen": body.autogen_password,
-    }
-    if link is not None:
-        audit_metadata["link_id"] = str(link.id)
-        if body.recipient_name:
-            audit_metadata["recipient_name"] = body.recipient_name
+    audit_metadata = _share_audit_metadata(grant, link, body)
     await audit.log(
         action="share_create",
         actor_subject_id=user.subject_id,
@@ -904,22 +915,7 @@ async def create_folder_share_link(
     link: ShareLink | None = None
     generated_password: str | None = None
     if body.target.kind in ("link_public", "link_org"):
-        plaintext_password = body.password
-        if body.autogen_password:
-            generated_password = _autogen_password()
-            plaintext_password = generated_password
-        link = ShareLink(
-            grant_id=folder_grant.id,
-            token=secrets.token_urlsafe(32),
-            password_hash=hash_password(plaintext_password) if plaintext_password else None,
-            label=body.label,
-            max_uses=body.max_uses,
-            mode=body.mode,
-            recipient_name=(body.recipient_name or "").strip() or None,
-            recipient_email=(body.recipient_email or "").strip().lower() or None,
-            recipient_phone=(body.recipient_phone or "").strip() or None,
-            ai_sponsorship_cap_cents=body.ai_sponsorship_cap_cents,
-        )
+        link, generated_password = _new_share_link(folder_grant, body)
         db.add(link)
 
     await db.commit()
@@ -937,26 +933,15 @@ async def create_folder_share_link(
                 patient_id=patient.id,
                 study_ids=list(study_ids),
                 document_ids=list(document_ids),
+                deidentify=bool(folder_grant.deidentify),
                 owner_subject_id=user.subject_id,
                 is_admin=bool(user.is_admin),
             )
         except Exception:
             logger.warning("folder share pre-export enqueue failed", exc_info=True)
 
-    audit_metadata: dict = {
-        "grant_id": str(folder_grant.id),
-        "target_kind": body.target.kind,
-        "access_level": body.access_level,
-        "download": body.download,
-        "deidentify": folder_grant.deidentify,
-        "expires_at": folder_grant.valid_until.isoformat() if folder_grant.valid_until else None,
-        "share_mode": body.mode,
-        "password_set": bool(body.password) or body.autogen_password,
-        "password_autogen": body.autogen_password,
-        "cascaded_count": len(cascaded),
-    }
-    if link is not None:
-        audit_metadata["link_id"] = str(link.id)
+    audit_metadata = _share_audit_metadata(folder_grant, link, body)
+    audit_metadata["cascaded_count"] = len(cascaded)
     await audit.log(
         action="share_create",
         actor_subject_id=user.subject_id,
@@ -1105,6 +1090,10 @@ async def update_share_link(
         grant.deidentify = bool(body.deidentify)
         link.prepared_job_id = None
         fields_changed.append("deidentify")
+    for held in await grant_and_cascaded(db, grant):
+        held.permissions = list(grant.permissions)
+        held.valid_until = grant.valid_until
+        held.deidentify = grant.deidentify
 
     await db.commit()
     await db.refresh(link)
@@ -2252,8 +2241,10 @@ async def delete_share_link(
         await db.commit()
         return
 
-    grant.revoked_at = datetime.now(UTC)
-    grant.revoked_by_subject_id = user.subject_id
+    revoked_at = datetime.now(UTC)
+    for held in await grant_and_cascaded(db, grant):
+        held.revoked_at = held.revoked_at or revoked_at
+        held.revoked_by_subject_id = held.revoked_by_subject_id or user.subject_id
     await db.commit()
 
     # Cancel the prep job too — but only if no other still-active

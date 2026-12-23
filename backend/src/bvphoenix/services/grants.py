@@ -33,9 +33,10 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from bvphoenix.db.models import Grant, User
 from bvphoenix.db.models.sharing import PUBLIC_SUBJECT_ID
 
 
@@ -115,4 +116,42 @@ async def resolve_deidentify_default(
     )
 
 
-__all__ = ["is_external_grantee", "resolve_deidentify_default"]
+async def grant_and_cascaded(db: AsyncSession, grant: Grant) -> list[Grant]:
+    """``grant`` with the grants issued under it.
+
+    Sharing a folder also issues one grant per study inside it. Whatever
+    changes the share (revoking it, editing it, attaching it to an account)
+    applies to all of them: applied to the folder's row alone, a revoked
+    recipient kept opening every study.
+    """
+    children = (
+        (await db.execute(select(Grant).where(Grant.parent_grant_id == grant.id))).scalars().all()
+    )
+    return [grant, *children]
+
+
+async def verified_account_subject(db: AsyncSession, email: str) -> uuid.UUID | None:
+    """The account a share addressed to ``email`` may be issued to, if any.
+
+    Only an account that has proved the mailbox: an unverified one merely
+    carries the address, and anyone can create one (for instance by
+    claiming a share link with somebody else's address). Sharing with it
+    directly would hand the record to whoever registered first. A link
+    reaches the real owner instead and attaches when they prove the
+    mailbox (``services.invitations``).
+    """
+    return (
+        await db.execute(
+            select(User.subject_id).where(
+                User.email == email.strip().lower(), User.email_verified_at.is_not(None)
+            )
+        )
+    ).scalar_one_or_none()
+
+
+__all__ = [
+    "grant_and_cascaded",
+    "is_external_grantee",
+    "resolve_deidentify_default",
+    "verified_account_subject",
+]

@@ -899,24 +899,3 @@ def enforce_agent_patient_scope(
             )
     if scope is not None:
         enforce_agent_scope(request, scope)
-
-
-async def active_share_grant(
-    creds: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> Grant | None:
-    """Return the share-link ``Grant`` encoded in the caller's token, if any.
-
-    Returns ``None`` when the request isn't share-link-authenticated (the
-    token has no ``grant_id`` claim, or there's no token at all). Routes
-    use this to decide whether grant-scoped transforms like DICOM
-    de-identification apply.
-    """
-    if creds is None:
-        return None
-    payload = decode_token(creds.credentials)
-    if payload is None or payload.grant_id is None:
-        return None
-    return (
-        await db.execute(select(Grant).where(Grant.id == payload.grant_id))
-    ).scalar_one_or_none()

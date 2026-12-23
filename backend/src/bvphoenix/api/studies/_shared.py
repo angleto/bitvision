@@ -42,7 +42,6 @@ from bvphoenix.api._schemas import (
     StudyOut,
 )
 from bvphoenix.auth import (
-    active_share_grant,
     enforce_agent_scope,
     optional_user,
     require_scope_if_agent,
@@ -57,7 +56,7 @@ from bvphoenix.services.consent_auto import (
     ensure_tier_consents,
     revoke_tier_consent_for_study,
 )
-from bvphoenix.services.deidentify import deidentify_dicom_bytes, should_deidentify
+from bvphoenix.services.deidentify import deidentify_dicom_bytes
 from bvphoenix.services.derivative_keys import (
     volume_earl_key,
     volume_key,
@@ -77,6 +76,7 @@ from bvphoenix.services.permissions import (
     WRITE_REPORT,
     can,
     can_patient,
+    identifiers_hidden_for,
     visible_studies_filter,
 )
 from bvphoenix.services.thumbnails import (
@@ -816,7 +816,6 @@ __all__ = [
     "_registration_to_out",
     "_suggested_wl_from_middle_instance",
     "_volume_response",
-    "active_share_grant",
     "annotations",
     "apply_earl_harmonization",
     "asyncio",
@@ -833,6 +832,7 @@ __all__ = [
     "get_s3_storage",
     "get_settings",
     "gzip",
+    "identifiers_hidden_for",
     "io",
     "is_embeddable_modality",
     "is_image_sop_class",
@@ -848,7 +848,6 @@ __all__ = [
     "revoke_tier_consent_for_study",
     "router",
     "select",
-    "should_deidentify",
     "status",
     "text",
     "uuid",

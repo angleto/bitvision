@@ -46,6 +46,7 @@ from bvphoenix.db.models import (
     Subject,
     User,
 )
+from bvphoenix.services.deidentify import should_deidentify
 
 
 def platform_owner_subject_id() -> uuid.UUID:
@@ -248,6 +249,56 @@ async def can(db: AsyncSession, *, user: User | None, action: str, study: Imagin
     return action in await effective_permissions_on_study(db, user=user, study=study)
 
 
+async def identifiers_hidden_for(
+    db: AsyncSession, *, user: User | None, study: ImagingStudy
+) -> bool:
+    """Whether the DICOM files of ``study`` reach ``user`` with the patient's
+    identifiers removed.
+
+    Decided from the grants the reader holds and not from how they signed in.
+    The former check read the grant from the ``Authorization`` header only, so
+    a share made with the name hidden was honoured for that one kind of
+    session and served in clear both to the cookie session the web app uses
+    and to a recipient whose share is attached to their account.
+
+    A reader who also holds a grant that shows the identifiers (a relative
+    with delegated access) keeps seeing them. Covers the DICOM files only:
+    reports and documents carry whatever their authors wrote in them.
+    """
+    if should_deidentify(None, study):
+        return True
+    if user is None or user.is_admin or study.owner_subject_id == user.subject_id:
+        return False
+    share = _share_scope(user)
+    if share is not None:
+        return bool(share.deidentify)
+    if study.patient_id is not None:
+        patient = await db.get(Patient, study.patient_id)
+        if patient is not None and holds_record(user, patient):
+            return False
+    study_grants = and_(Grant.resource_kind == "study", Grant.resource_id == study.id)
+    in_scope = (
+        study_grants
+        if study.patient_id is None
+        else or_(
+            study_grants,
+            and_(Grant.resource_kind == "patient", Grant.resource_id == study.patient_id),
+        )
+    )
+    now = datetime.now(UTC)
+    rows = await db.execute(
+        select(Grant.deidentify).where(
+            in_scope,
+            Grant.grantee_subject_id.in_(await principal_set(db, user)),
+            Grant.revoked_at.is_(None),
+            Grant.valid_from <= now,
+            or_(Grant.valid_until.is_(None), Grant.valid_until >= now),
+        )
+    )
+    hidden = list(rows.scalars())
+    return bool(hidden) and all(hidden)
+
+
 def _active_grant_subqueries(principals: set[uuid.UUID]) -> tuple[Select, Select]:
     """The study-id and patient-id subqueries of grants currently active for
     ``principals`` (un-revoked, inside the validity window). Shared by
@@ -377,6 +428,21 @@ async def narrow_to_scope(
 
 
 # ---- Patient-level permissions ----
+
+
+def holds_record(user: User, patient: Patient) -> bool:
+    """Whether ``user`` is a holder of this record: the person managing it,
+    or the patient themselves.
+
+    The one place that says so. Everything else asks for a permission
+    (``can_patient``), which a delegate may also hold; a comparison of
+    ``managed_by_subject_id`` written in a route is how a manager came to
+    be promised "sharing and deletion" and refused both.
+    """
+    return _share_scope(user) is None and user.subject_id in (
+        patient.managed_by_subject_id,
+        patient.self_user_subject_id,
+    )
 
 
 async def effective_permissions_on_patient(

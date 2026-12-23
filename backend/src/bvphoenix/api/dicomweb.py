@@ -13,7 +13,7 @@ Design invariants:
   ``S3Storage.iter_object``; a bucket name / key / presigned URL never
   crosses the response boundary (``feedback_storage_isolation``).
 * **De-identification is honoured on egress.** WADO retrieve / metadata
-  reuse ``should_deidentify`` + ``deidentify_dicom_bytes`` — the exact
+  reuse ``identifiers_hidden_for`` + ``deidentify_dicom_bytes`` — the exact
   policy of ``GET /instances/{id}/file`` — so a share-link recipient or a
   T3 study is scrubbed per PS3.15 before the bytes leave.
 
@@ -38,18 +38,19 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bvphoenix.auth import active_share_grant, require_scope_if_agent
+from bvphoenix.auth import require_scope_if_agent
 from bvphoenix.auth.deps import public_user
 from bvphoenix.config import get_settings
-from bvphoenix.db.models import Grant, ImagingStudy, Instance, Series, User
+from bvphoenix.db.models import ImagingStudy, Instance, Series, User
 from bvphoenix.db.session import get_db
 from bvphoenix.middleware.audit_dependency import AuditDep
 from bvphoenix.services import dicomweb as dw
-from bvphoenix.services.deidentify import deidentify_dicom_bytes, should_deidentify
+from bvphoenix.services.deidentify import deidentify_dicom_bytes
 from bvphoenix.services.face_deid import get_defacer
 from bvphoenix.services.permissions import (
     DOWNLOAD_DICOM,
     can,
+    identifiers_hidden_for,
     visible_studies_filter,
 )
 from bvphoenix.services.pixel_egress import (
@@ -565,13 +566,9 @@ async def _pixel_gate_rows(
 
 
 def _stream_dicom(
-    request: Request, study: ImagingStudy, rows: list[_StreamRow], grant: Grant | None
+    request: Request, study: ImagingStudy, rows: list[_StreamRow], *, scrub: bool
 ) -> StreamingResponse:
     storage = get_s3_storage()
-    deid = should_deidentify(grant, study)
-    current = get_settings().deid_method_version
-    already = study.deidentified_at is not None and study.deid_method_version == current
-    scrub = deid and not already
     base = _wado_base(request)
 
     def _source(inst: Instance, substituted: bool):
@@ -611,7 +608,6 @@ async def _retrieve(
     request: Request,
     db: AsyncSession,
     user: User | None,
-    grant: Grant | None,
     audit,
     *,
     study_uid: str,
@@ -642,7 +638,7 @@ async def _retrieve(
             "pixel_withheld": len(rows) - len(gated),
         },
     )
-    return _stream_dicom(request, study, gated, grant)
+    return _stream_dicom(request, study, gated, scrub=await _scrub_needed(db, user, study))
 
 
 @router.get("/studies/{study_uid}")
@@ -652,11 +648,10 @@ async def wado_study(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User | None, Depends(public_user)],
     audit: AuditDep,
-    grant: Annotated[Grant | None, Depends(active_share_grant)] = None,
     _scope: None = _AGENT_IMAGES,
 ) -> StreamingResponse:
     return await _retrieve(
-        request, db, user, grant, audit, study_uid=study_uid, series_uid=None, sop_uid=None
+        request, db, user, audit, study_uid=study_uid, series_uid=None, sop_uid=None
     )
 
 
@@ -668,11 +663,10 @@ async def wado_series(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User | None, Depends(public_user)],
     audit: AuditDep,
-    grant: Annotated[Grant | None, Depends(active_share_grant)] = None,
     _scope: None = _AGENT_IMAGES,
 ) -> StreamingResponse:
     return await _retrieve(
-        request, db, user, grant, audit, study_uid=study_uid, series_uid=series_uid, sop_uid=None
+        request, db, user, audit, study_uid=study_uid, series_uid=series_uid, sop_uid=None
     )
 
 
@@ -685,11 +679,10 @@ async def wado_instance(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User | None, Depends(public_user)],
     audit: AuditDep,
-    grant: Annotated[Grant | None, Depends(active_share_grant)] = None,
     _scope: None = _AGENT_IMAGES,
 ) -> StreamingResponse:
     return await _retrieve(
-        request, db, user, grant, audit, study_uid=study_uid, series_uid=series_uid, sop_uid=sop_uid
+        request, db, user, audit, study_uid=study_uid, series_uid=series_uid, sop_uid=sop_uid
     )
 
 
@@ -724,8 +717,8 @@ async def _load_instance_bytes_scrubbed(
     return await asyncio.to_thread(_read)
 
 
-def _scrub_needed(grant: Grant | None, study: ImagingStudy) -> bool:
-    deid = should_deidentify(grant, study)
+async def _scrub_needed(db: AsyncSession, user: User | None, study: ImagingStudy) -> bool:
+    deid = await identifiers_hidden_for(db, user=user, study=study)
     current = get_settings().deid_method_version
     already = study.deidentified_at is not None and study.deid_method_version == current
     return deid and not already
@@ -741,7 +734,6 @@ async def wado_frames(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User | None, Depends(public_user)],
     audit: AuditDep,
-    grant: Annotated[Grant | None, Depends(active_share_grant)] = None,
     _scope: None = _AGENT_IMAGES,
 ) -> StreamingResponse:
     if not _accepts(request, "multipart/related"):
@@ -752,7 +744,7 @@ async def wado_frames(
         raise HTTPException(status_code=403, detail="retrieve not permitted")
     series = await _resolve_series(db, study, series_uid)
     inst = await _resolve_instance(db, series, sop_uid)
-    scrub = _scrub_needed(grant, study)
+    scrub = await _scrub_needed(db, user, study)
     raw = await _load_instance_bytes_scrubbed(inst, scrub=scrub, study=study)
     try:
         transfer_syntax, frames = await asyncio.to_thread(dw.extract_frames, raw, frames_req)
@@ -794,7 +786,6 @@ async def wado_bulkdata(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User | None, Depends(public_user)],
     audit: AuditDep,
-    grant: Annotated[Grant | None, Depends(active_share_grant)] = None,
     _scope: None = _AGENT_IMAGES,
 ) -> StreamingResponse:
     if not _accepts(request, "multipart/related"):
@@ -808,7 +799,7 @@ async def wado_bulkdata(
         raise HTTPException(status_code=403, detail="retrieve not permitted")
     series = await _resolve_series(db, study, series_uid)
     inst = await _resolve_instance(db, series, sop_uid)
-    scrub = _scrub_needed(grant, study)
+    scrub = await _scrub_needed(db, user, study)
     raw = await _load_instance_bytes_scrubbed(inst, scrub=scrub, study=study)
     data = await asyncio.to_thread(dw.extract_bulkdata, raw, tag_int)
     if data is None:
@@ -835,7 +826,6 @@ async def _metadata(
     request: Request,
     db: AsyncSession,
     user: User | None,
-    grant: Grant | None,
     *,
     study_uid: str,
     series_uid: str | None,
@@ -847,7 +837,7 @@ async def _metadata(
     if not rows:
         raise HTTPException(status_code=404, detail="no instances")
     storage = get_s3_storage()
-    scrub = _scrub_needed(grant, study)
+    scrub = await _scrub_needed(db, user, study)
     base = _wado_base(request)
 
     def _read_header(inst: Instance, series_uid: str) -> dict:
@@ -870,12 +860,9 @@ async def wado_study_metadata(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User | None, Depends(public_user)],
-    grant: Annotated[Grant | None, Depends(active_share_grant)] = None,
     _scope: None = _AGENT_READ,
 ) -> Response:
-    return await _metadata(
-        request, db, user, grant, study_uid=study_uid, series_uid=None, sop_uid=None
-    )
+    return await _metadata(request, db, user, study_uid=study_uid, series_uid=None, sop_uid=None)
 
 
 @router.get("/studies/{study_uid}/series/{series_uid}/metadata")
@@ -885,11 +872,10 @@ async def wado_series_metadata(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User | None, Depends(public_user)],
-    grant: Annotated[Grant | None, Depends(active_share_grant)] = None,
     _scope: None = _AGENT_READ,
 ) -> Response:
     return await _metadata(
-        request, db, user, grant, study_uid=study_uid, series_uid=series_uid, sop_uid=None
+        request, db, user, study_uid=study_uid, series_uid=series_uid, sop_uid=None
     )
 
 
@@ -901,9 +887,8 @@ async def wado_instance_metadata(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User | None, Depends(public_user)],
-    grant: Annotated[Grant | None, Depends(active_share_grant)] = None,
     _scope: None = _AGENT_READ,
 ) -> Response:
     return await _metadata(
-        request, db, user, grant, study_uid=study_uid, series_uid=series_uid, sop_uid=sop_uid
+        request, db, user, study_uid=study_uid, series_uid=series_uid, sop_uid=sop_uid
     )

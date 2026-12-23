@@ -201,6 +201,7 @@ async def test_patient_share_to_existing_account_binds_real_subject(
     owner = await make_user(email=f"shareowner-{uuid.uuid4().hex[:8]}@test.local")
     recip_email = f"sharerecip-{uuid.uuid4().hex[:8]}@test.local"
     recipient = await make_user(email=recip_email)
+    recipient.email_verified_at = datetime.now(UTC)
     patient = Patient(
         id=uuid.uuid4(),
         managed_by_subject_id=owner.subject_id,

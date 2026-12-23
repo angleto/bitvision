@@ -2,7 +2,7 @@
 
 This note covers three MEDIUM-severity fixes shipped together: encryption
 at rest for object storage, a DICOM Basic-Profile de-identification
-filter on share-link downloads, and hardened browser-facing headers.
+filter on everything a share recipient can download, and hardened browser-facing headers.
 
 ## 1. S3 server-side encryption
 
@@ -44,8 +44,17 @@ All writer call sites verified:
 ## 2. DICOM de-identification on share links
 
 `Grant` rows gain a `deidentify: bool` column (migration
-`0005_grants_deidentify.py`). When set, the instance-download endpoint
-scrubs PHI before responding.
+`0005_grants_deidentify.py`). When set, DICOM files are scrubbed before
+they reach the recipient, whichever way they leave: the instance
+download, DICOMweb, and the ZIP exports.
+
+The decision is `services.permissions.identifiers_hidden_for(db, user=,
+study=)`, taken from the grants the reader holds and not from how they
+signed in (link session, cookie, or an account the share is attached to).
+A reader who also holds a grant that shows the identifiers, such as a
+relative with delegated access, keeps seeing them. The archive prepared in
+advance for a share is built as the grantor, so the choice is passed to the
+job explicitly.
 
 ### Profile applied
 
@@ -79,17 +88,21 @@ on the output per PS3.3 C.12.1.
 - **Private tags** — vendor-specific tags may still carry identifiers.
   A future revision should drop all groups ≥ 0x0008 that aren't on an
   allow-list.
+- **The record's own pages and documents** — the flag covers DICOM files.
+  A recipient of a whole record still reads the patient's name in the
+  page header, in reports and in uploaded documents.
 - **Structured reports / key-object selections** — text content inside
   SR documents is not scrubbed. Share-with-de-ID of SRs is currently
   best-avoided.
 
 ### Request flow
 
-1. Owner calls `POST /studies/{id}/share` with `deidentify: true`.
-2. API persists the grant with `deidentify=true` and mints a share
-   link.
-3. Recipient opens the link, `POST /shared/{token}/verify` issues a JWT
-   that carries `grant_id`.
+1. Owner shares a study, a folder or a whole record. `deidentify` defaults
+   to on for anyone outside the owner's organisation.
+2. API persists the choice on the grant (and on each study grant issued
+   under a folder's).
+3. Recipient opens the link and gets a guest session, or finds the share on
+   their account.
 4. Recipient's download of `GET /instances/{id}/file` is served
    **inline** (not as a 307 redirect to S3) — the handler downloads
    the raw bytes, runs them through `deidentify_dicom_bytes`, and
@@ -103,15 +116,12 @@ redirect path unchanged.
 ### Helper
 
 ```python
-from bvphoenix.services.deidentify import deidentify_dicom_bytes, should_deidentify
+from bvphoenix.services.deidentify import deidentify_dicom_bytes
+from bvphoenix.services.permissions import identifiers_hidden_for
 
-if should_deidentify(grant):
+if await identifiers_hidden_for(db, user=user, study=study):
     dcm = deidentify_dicom_bytes(dcm)
 ```
-
-`should_deidentify(grant)` accepts a `Grant` ORM row, a `ShareLink`, or
-a plain mapping — returns `False` when the object doesn't expose the
-flag so accidental misuse defaults to **don't claim we scrubbed**.
 
 ## 2b. Free-text de-identification for OpenData publish
 

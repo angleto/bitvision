@@ -198,6 +198,9 @@ async def export_patient_zip(
                     on_progress=_progress,
                     scope_study_ids=scope_study_ids,
                     scope_document_ids=scope_document_ids,
+                    # Set for a share's archive, which is built as the grantor;
+                    # for a reader's own export the plan decides per study.
+                    deidentify_dicom=bool(canonical_input.get("deidentify")),
                     layout=layout,
                 )
             except Exception as exc:

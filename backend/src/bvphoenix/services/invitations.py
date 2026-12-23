@@ -93,6 +93,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.db.models import Grant, PatientContact, ShareLink, User
 from bvphoenix.db.models.sharing import PUBLIC_SUBJECT_ID
+from bvphoenix.services.grants import grant_and_cascaded
 
 logger = logging.getLogger(__name__)
 
@@ -176,7 +177,8 @@ async def transfer_link_to_account(
     ``/verify`` answers 409 ``claimed``), so a guest keeps access up to
     this moment and loses it here.
     """
-    grant.grantee_subject_id = user.subject_id
+    for held in await grant_and_cascaded(db, grant):
+        held.grantee_subject_id = user.subject_id
     if link.claimed_at is None:
         link.claimed_by_subject_id = user.subject_id
         link.claimed_at = now

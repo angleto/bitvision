@@ -67,6 +67,7 @@ from bvphoenix.services.permissions import (
     READ_METADATA,
     can,
     effective_permissions_on_patient,
+    identifiers_hidden_for,
 )
 from bvphoenix.storage import get_s3_storage
 
@@ -884,6 +885,11 @@ async def _build_export_plan(
             study_dicom_ok = include_dicom and await can(
                 db, user=user, action=DOWNLOAD_DICOM, study=study
             )
+            # The caller's flag can only add hiding: an archive never shows
+            # identifiers that the single-file download would remove.
+            hide_identifiers = deidentify_dicom or (
+                study_dicom_ok and await identifiers_hidden_for(db, user=user, study=study)
+            )
             series_rows: list[Series] = list(
                 (
                     await db.execute(
@@ -939,7 +945,7 @@ async def _build_export_plan(
                                 # routine would crash on a non-DICOM
                                 # header. Limited to instance blobs
                                 # by where this branch lives.
-                                "deidentify": deidentify_dicom,
+                                "deidentify": hide_identifiers,
                             }
                         )
                         manifest["counts"]["dicom_files"] += 1

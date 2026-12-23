@@ -37,6 +37,7 @@ from bvphoenix.services.folders import (
     link_resource_to_folder,
     patient_of_folder_item,
 )
+from bvphoenix.services.grants import resolve_deidentify_default
 from bvphoenix.services.permissions import READ_METADATA, can, can_patient
 
 router = APIRouter(prefix="/folders", tags=["folders"])
@@ -750,6 +751,13 @@ async def share_folder(
     perms = level_to_permissions(body.access_level, download=body.download)
     purpose = body.label or f"{body.access_level} access via folder {folder.name}"
 
+    deidentify = await resolve_deidentify_default(
+        db,
+        grantor_subject_id=user.subject_id,
+        grantee_subject_id=body.grantee_subject_id,
+        explicit=None,
+    )
+
     # 1) Folder-level grant — lets the grantee list the folder.
     folder_grant = Grant(
         resource_kind="folder",
@@ -759,6 +767,7 @@ async def share_folder(
         permissions=perms,
         conditions={"scope": "folder"},
         valid_until=valid_until,
+        deidentify=deidentify,
         purpose=purpose,
     )
     db.add(folder_grant)
@@ -787,6 +796,7 @@ async def share_folder(
             permissions=perms,
             conditions={"scope": "folder", "folder_id": str(folder.id)},
             valid_until=valid_until,
+            deidentify=deidentify,
             purpose=purpose,
         )
         for item in items

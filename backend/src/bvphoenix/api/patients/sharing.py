@@ -10,6 +10,15 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from bvphoenix.api.patients._shared import *  # noqa: F403
+from bvphoenix.api.sharing import (
+    ShareCreateIn,
+    _new_share_link,
+    _share_audit_metadata,
+    _validate_share_create,
+    _verified_account_for,
+)
+from bvphoenix.middleware.audit_dependency import AuditDep
+from bvphoenix.services.grants import resolve_deidentify_default, verified_account_subject
 
 router = APIRouter()
 
@@ -25,7 +34,9 @@ async def create_patient_share(
     body: ShareCreateIn,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(require_user)],
+    audit: AuditDep,
 ) -> ShareLinkOut:
+    _validate_share_create(body)
     # Cross-patient guard for agent tokens: the bearer must hold this
     # patient in its scoped set, otherwise even a legitimately-owned
     # token cannot mint a share-link against a foreign patient.
@@ -50,30 +61,24 @@ async def create_patient_share(
 
     grantee_id = PUBLIC_SUBJECT_ID
     if body.target.kind == "email" and body.target.email:
-        target_user = (
-            await db.execute(select(User).where(User.email == body.target.email.lower()))
-        ).scalar_one_or_none()
-        if not target_user:
-            raise HTTPException(status_code=404, detail=f"no user with email {body.target.email}")
-        grantee_id = target_user.subject_id
+        grantee_id = await _verified_account_for(db, body.target.email)
     elif body.target.kind in ("org", "link_org") and body.target.org_subject_id:
         grantee_id = uuid.UUID(body.target.org_subject_id)
     elif body.target.kind == "link_public" and (body.recipient_email or "").strip():
-        # If the recipient already has an account, bind the grant straight
-        # to their subject so they get access on their NEXT LOGIN — no
-        # claim dance required. A link_public grant left on
-        # PUBLIC_SUBJECT_ID only works through the magic-link session and
-        # (until the recipient claims/binds it) never reattaches to their
-        # real login. That is exactly how a delegate who had already
-        # registered kept seeing "patient not found": the grant sat on
-        # PUBLIC while their account had none. Falls back to PUBLIC when
-        # the recipient has no account yet; the claim/bind flow reattaches
-        # the grant once they create or sign into one.
-        recipient = (
-            await db.execute(select(User).where(User.email == body.recipient_email.strip().lower()))
-        ).scalar_one_or_none()
-        if recipient is not None:
-            grantee_id = recipient.subject_id
+        # A recipient who already has an account gets the grant on it, and
+        # finds the record at their next login. Left on PUBLIC_SUBJECT_ID it
+        # would only work through the link's own session, which is how a
+        # registered delegate kept seeing "patient not found". Without a
+        # verified account it stays there until the claim/bind flow
+        # reattaches it.
+        grantee_id = await verified_account_subject(db, body.recipient_email) or PUBLIC_SUBJECT_ID
+
+    deidentify = await resolve_deidentify_default(
+        db,
+        grantor_subject_id=user.subject_id,
+        grantee_subject_id=grantee_id,
+        explicit=body.deidentify,
+    )
 
     grant = Grant(
         resource_kind="patient",
@@ -83,64 +88,33 @@ async def create_patient_share(
         permissions=perms,
         conditions={"scope": body.target.kind},
         valid_until=valid_until,
+        deidentify=deidentify,
         purpose=body.label or f"{body.access_level} access to Health Record",
     )
     db.add(grant)
     await db.flush()
 
+    link: ShareLink | None = None
+    generated_password: str | None = None
     if body.target.kind in ("link_public", "link_org"):
-        # Same hardening surface as /studies/{id}/share: validate
-        # mutual exclusion + anonymous-mode preconditions BEFORE
-        # touching the DB so a bad payload never leaves orphaned
-        # rows.
-        if body.autogen_password and body.password:
-            raise HTTPException(
-                status_code=400,
-                detail="autogen_password and password are mutually exclusive",
-            )
-        if body.mode == "anonymous":
-            if not body.recipient_name or not body.recipient_name.strip():
-                raise HTTPException(
-                    status_code=400,
-                    detail="recipient_name is required for mode='anonymous'",
-                )
-            has_email = body.recipient_email and body.recipient_email.strip()
-            has_phone = body.recipient_phone and body.recipient_phone.strip()
-            if not (has_email or has_phone):
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        "at least one of recipient_email / recipient_phone "
-                        "is required for mode='anonymous'"
-                    ),
-                )
-
-        token = secrets.token_urlsafe(32)
-        plaintext_password = body.password
-        generated_password: str | None = None
-        if body.autogen_password:
-            generated_password = _autogen_share_password()
-            plaintext_password = generated_password
-
-        link = ShareLink(
-            grant_id=grant.id,
-            token=token,
-            password_hash=hash_password(plaintext_password) if plaintext_password else None,
-            label=body.label,
-            max_uses=body.max_uses,
-            mode=body.mode,
-            recipient_name=(body.recipient_name or "").strip() or None,
-            recipient_email=(body.recipient_email or "").strip().lower() or None,
-            recipient_phone=(body.recipient_phone or "").strip() or None,
-        )
+        link, generated_password = _new_share_link(grant, body)
         db.add(link)
-        await db.commit()
-        await db.refresh(link)
-        await db.refresh(grant)
-        return _link_out(link, grant, generated_password=generated_password)
 
     await db.commit()
     await db.refresh(grant)
+    if link is not None:
+        await db.refresh(link)
+    await audit.log(
+        action="share_create",
+        actor_subject_id=user.subject_id,
+        resource_kind="patient",
+        resource_id=patient.id,
+        metadata=_share_audit_metadata(grant, link, body),
+    )
+
+    if link is not None:
+        return _link_out(link, grant, generated_password=generated_password)
+
     return ShareLinkOut(
         id=str(grant.id),
         token="",

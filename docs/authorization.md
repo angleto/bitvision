@@ -383,8 +383,10 @@ purchases (
   default; de-anonymization is an explicit opt-in step with extra
   confirmation in the UI.
   - Implementation lives on the dedicated `grants.deidentify` boolean
-    column (not inside `conditions`), evaluated on every download
-    through `services.deidentify.should_deidentify`. The external / not
+    column (not inside `conditions`), evaluated wherever DICOM
+    bytes leave (single file, DICOMweb, ZIP exports) through
+    `services.permissions.identifiers_hidden_for`, from the grants the
+    reader holds. The external / not
     in owner's orgs classification + default-ON policy is enforced in
     `services/grants.py:resolve_deidentify_default`; the column's
     server-side default stays False so the rule stays at the service

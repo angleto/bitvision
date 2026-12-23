@@ -21575,6 +21575,148 @@
         "title": "SettingPatchIn",
         "type": "object"
       },
+      "ShareCreateIn": {
+        "properties": {
+          "access_level": {
+            "default": "viewer",
+            "description": "viewer | editor | manager",
+            "title": "Access Level",
+            "type": "string"
+          },
+          "ai_sponsorship_cap_cents": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional AI budget the share creator sponsors for the recipient. When set, claiming the link (anonymous mode) auto-creates a WalletSponsorship of the creator's wallet with this cap, scope=patient (or consultation), so the recipient can run AI on the shared record at the creator's expense. NULL = recipient pays from their own wallet (legacy behaviour).",
+            "title": "Ai Sponsorship Cap Cents"
+          },
+          "autogen_password": {
+            "default": false,
+            "title": "Autogen Password",
+            "type": "boolean"
+          },
+          "deidentify": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Strip PHI (PS3.15 Basic Profile) from DICOMs served via this grant. ``None`` (the default) applies the authorization.md §7 policy: external grants (public links, grantees outside the grantor's orgs) ship with de-identification ON; internal grants default to OFF. Pass an explicit boolean to override.",
+            "title": "Deidentify"
+          },
+          "download": {
+            "default": false,
+            "description": "Allow DICOM download",
+            "title": "Download",
+            "type": "boolean"
+          },
+          "expires_in_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 168,
+            "title": "Expires In Hours"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "max_uses": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Uses"
+          },
+          "mode": {
+            "default": "claim",
+            "pattern": "^(claim|anonymous)$",
+            "title": "Mode",
+            "type": "string"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          },
+          "recipient_email": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Email"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Name"
+          },
+          "recipient_phone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Phone"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ShareTarget"
+          }
+        },
+        "title": "ShareCreateIn",
+        "type": "object"
+      },
       "ShareInfoOut": {
         "properties": {
           "bindable": {
@@ -21783,7 +21925,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/bvphoenix__api__sharing__ShareLinkOut"
+              "$ref": "#/components/schemas/ShareLinkOut"
             },
             "title": "Items",
             "type": "array"
@@ -21793,6 +21935,261 @@
           "items"
         ],
         "title": "ShareLinkListOut",
+        "type": "object"
+      },
+      "ShareLinkOut": {
+        "properties": {
+          "ai_sponsorship_cap_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Sponsorship Cap Cents"
+          },
+          "ai_sponsorship_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Sponsorship Id"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "deidentify": {
+            "default": false,
+            "title": "Deidentify",
+            "type": "boolean"
+          },
+          "download_count": {
+            "default": 0,
+            "title": "Download Count",
+            "type": "integer"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "generated_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated Password"
+          },
+          "grantor_subject_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grantor Subject Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "max_uses": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Uses"
+          },
+          "mode": {
+            "default": "claim",
+            "title": "Mode",
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "prepared_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prepared Job Id"
+          },
+          "prepared_progress_done": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prepared Progress Done"
+          },
+          "prepared_progress_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prepared Progress Total"
+          },
+          "prepared_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prepared Status"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "recipient_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Email"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Name"
+          },
+          "recipient_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Phone"
+          },
+          "requires_password": {
+            "title": "Requires Password",
+            "type": "boolean"
+          },
+          "resource_id": {
+            "default": "",
+            "title": "Resource Id",
+            "type": "string"
+          },
+          "resource_kind": {
+            "default": "study",
+            "title": "Resource Kind",
+            "type": "string"
+          },
+          "revoked": {
+            "title": "Revoked",
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "use_count": {
+            "title": "Use Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "token",
+          "url",
+          "label",
+          "permissions",
+          "expires_at",
+          "revoked",
+          "use_count",
+          "max_uses",
+          "requires_password",
+          "created_at"
+        ],
+        "title": "ShareLinkOut",
         "type": "object"
       },
       "ShareLinkUpdateIn": {
@@ -26641,258 +27038,6 @@
         "title": "FolderUpdateIn",
         "type": "object"
       },
-      "bvphoenix__api__patients___shared__ShareCreateIn": {
-        "properties": {
-          "access_level": {
-            "default": "viewer",
-            "description": "viewer | editor | manager",
-            "title": "Access Level",
-            "type": "string"
-          },
-          "autogen_password": {
-            "default": false,
-            "title": "Autogen Password",
-            "type": "boolean"
-          },
-          "download": {
-            "default": false,
-            "title": "Download",
-            "type": "boolean"
-          },
-          "expires_in_hours": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": 168,
-            "title": "Expires In Hours"
-          },
-          "label": {
-            "anyOf": [
-              {
-                "maxLength": 255,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Label"
-          },
-          "max_uses": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Uses"
-          },
-          "mode": {
-            "default": "claim",
-            "pattern": "^(claim|anonymous)$",
-            "title": "Mode",
-            "type": "string"
-          },
-          "password": {
-            "anyOf": [
-              {
-                "maxLength": 256,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Password"
-          },
-          "recipient_email": {
-            "anyOf": [
-              {
-                "maxLength": 255,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Email"
-          },
-          "recipient_name": {
-            "anyOf": [
-              {
-                "maxLength": 255,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Name"
-          },
-          "recipient_phone": {
-            "anyOf": [
-              {
-                "maxLength": 64,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Phone"
-          },
-          "target": {
-            "$ref": "#/components/schemas/ShareTarget"
-          }
-        },
-        "title": "ShareCreateIn",
-        "type": "object"
-      },
-      "bvphoenix__api__patients___shared__ShareLinkOut": {
-        "properties": {
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
-          },
-          "generated_password": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Generated Password"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Label"
-          },
-          "max_uses": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Uses"
-          },
-          "mode": {
-            "default": "claim",
-            "title": "Mode",
-            "type": "string"
-          },
-          "permissions": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Permissions",
-            "type": "array"
-          },
-          "recipient_email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Email"
-          },
-          "recipient_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Name"
-          },
-          "recipient_phone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Phone"
-          },
-          "requires_password": {
-            "title": "Requires Password",
-            "type": "boolean"
-          },
-          "revoked": {
-            "title": "Revoked",
-            "type": "boolean"
-          },
-          "token": {
-            "title": "Token",
-            "type": "string"
-          },
-          "url": {
-            "title": "Url",
-            "type": "string"
-          },
-          "use_count": {
-            "title": "Use Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "token",
-          "url",
-          "label",
-          "permissions",
-          "expires_at",
-          "revoked",
-          "use_count",
-          "max_uses",
-          "requires_password",
-          "created_at"
-        ],
-        "title": "ShareLinkOut",
-        "type": "object"
-      },
       "bvphoenix__api__pet_voi___CenterMm": {
         "description": "3D coordinate in mm (column / row / slice axes, origin at voxel 0).",
         "properties": {
@@ -27020,403 +27165,6 @@
           "size_bytes"
         ],
         "title": "SegmentationOut",
-        "type": "object"
-      },
-      "bvphoenix__api__sharing__ShareCreateIn": {
-        "properties": {
-          "access_level": {
-            "default": "viewer",
-            "description": "viewer | editor | manager",
-            "title": "Access Level",
-            "type": "string"
-          },
-          "ai_sponsorship_cap_cents": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional AI budget the share creator sponsors for the recipient. When set, claiming the link (anonymous mode) auto-creates a WalletSponsorship of the creator's wallet with this cap, scope=patient (or consultation), so the recipient can run AI on the shared record at the creator's expense. NULL = recipient pays from their own wallet (legacy behaviour).",
-            "title": "Ai Sponsorship Cap Cents"
-          },
-          "autogen_password": {
-            "default": false,
-            "title": "Autogen Password",
-            "type": "boolean"
-          },
-          "deidentify": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Strip PHI (PS3.15 Basic Profile) from DICOMs served via this grant. ``None`` (the default) applies the authorization.md §7 policy: external grants (public links, grantees outside the grantor's orgs) ship with de-identification ON; internal grants default to OFF. Pass an explicit boolean to override.",
-            "title": "Deidentify"
-          },
-          "download": {
-            "default": false,
-            "description": "Allow DICOM download",
-            "title": "Download",
-            "type": "boolean"
-          },
-          "expires_in_hours": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": 168,
-            "title": "Expires In Hours"
-          },
-          "label": {
-            "anyOf": [
-              {
-                "maxLength": 255,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Label"
-          },
-          "max_uses": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Uses"
-          },
-          "mode": {
-            "default": "claim",
-            "pattern": "^(claim|anonymous)$",
-            "title": "Mode",
-            "type": "string"
-          },
-          "password": {
-            "anyOf": [
-              {
-                "maxLength": 256,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Password"
-          },
-          "recipient_email": {
-            "anyOf": [
-              {
-                "maxLength": 255,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Email"
-          },
-          "recipient_name": {
-            "anyOf": [
-              {
-                "maxLength": 255,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Name"
-          },
-          "recipient_phone": {
-            "anyOf": [
-              {
-                "maxLength": 64,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Phone"
-          },
-          "target": {
-            "$ref": "#/components/schemas/ShareTarget"
-          }
-        },
-        "title": "ShareCreateIn",
-        "type": "object"
-      },
-      "bvphoenix__api__sharing__ShareLinkOut": {
-        "properties": {
-          "ai_sponsorship_cap_cents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ai Sponsorship Cap Cents"
-          },
-          "ai_sponsorship_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ai Sponsorship Id"
-          },
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "deidentify": {
-            "default": false,
-            "title": "Deidentify",
-            "type": "boolean"
-          },
-          "download_count": {
-            "default": 0,
-            "title": "Download Count",
-            "type": "integer"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
-          },
-          "generated_password": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Generated Password"
-          },
-          "grantor_subject_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Grantor Subject Id"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Label"
-          },
-          "max_uses": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Uses"
-          },
-          "mode": {
-            "default": "claim",
-            "title": "Mode",
-            "type": "string"
-          },
-          "permissions": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Permissions",
-            "type": "array"
-          },
-          "prepared_job_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Prepared Job Id"
-          },
-          "prepared_progress_done": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Prepared Progress Done"
-          },
-          "prepared_progress_total": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Prepared Progress Total"
-          },
-          "prepared_status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Prepared Status"
-          },
-          "received_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Received At"
-          },
-          "recipient_email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Email"
-          },
-          "recipient_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Name"
-          },
-          "recipient_phone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recipient Phone"
-          },
-          "requires_password": {
-            "title": "Requires Password",
-            "type": "boolean"
-          },
-          "resource_id": {
-            "default": "",
-            "title": "Resource Id",
-            "type": "string"
-          },
-          "resource_kind": {
-            "default": "study",
-            "title": "Resource Kind",
-            "type": "string"
-          },
-          "revoked": {
-            "title": "Revoked",
-            "type": "boolean"
-          },
-          "revoked_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Revoked At"
-          },
-          "token": {
-            "title": "Token",
-            "type": "string"
-          },
-          "url": {
-            "title": "Url",
-            "type": "string"
-          },
-          "use_count": {
-            "title": "Use Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "token",
-          "url",
-          "label",
-          "permissions",
-          "expires_at",
-          "revoked",
-          "use_count",
-          "max_uses",
-          "requires_password",
-          "created_at"
-        ],
-        "title": "ShareLinkOut",
         "type": "object"
       },
       "bvphoenix__api__storage__StorageUsageOut": {
@@ -35931,7 +35679,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/bvphoenix__api__sharing__ShareCreateIn"
+                "$ref": "#/components/schemas/ShareCreateIn"
               }
             }
           },
@@ -35942,7 +35690,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/bvphoenix__api__sharing__ShareLinkOut"
+                  "$ref": "#/components/schemas/ShareLinkOut"
                 }
               }
             },
@@ -48198,7 +47946,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/bvphoenix__api__patients___shared__ShareCreateIn"
+                "$ref": "#/components/schemas/ShareCreateIn"
               }
             }
           },
@@ -48209,7 +47957,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/bvphoenix__api__patients___shared__ShareLinkOut"
+                  "$ref": "#/components/schemas/ShareLinkOut"
                 }
               }
             },
@@ -48255,7 +48003,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/bvphoenix__api__patients___shared__ShareLinkOut"
+                    "$ref": "#/components/schemas/ShareLinkOut"
                   },
                   "title": "Response List Patient Shares Api Patients  Patient Id  Shares Get",
                   "type": "array"
@@ -53747,7 +53495,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/bvphoenix__api__sharing__ShareLinkOut"
+                  "$ref": "#/components/schemas/ShareLinkOut"
                 }
               }
             },
@@ -53806,7 +53554,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/bvphoenix__api__sharing__ShareLinkOut"
+                  "$ref": "#/components/schemas/ShareLinkOut"
                 }
               }
             },
@@ -55580,7 +55328,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/bvphoenix__api__sharing__ShareCreateIn"
+                "$ref": "#/components/schemas/ShareCreateIn"
               }
             }
           },
@@ -55591,7 +55339,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/bvphoenix__api__sharing__ShareLinkOut"
+                  "$ref": "#/components/schemas/ShareLinkOut"
                 }
               }
             },
@@ -55640,7 +55388,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/bvphoenix__api__sharing__ShareLinkOut"
+                    "$ref": "#/components/schemas/ShareLinkOut"
                   },
                   "title": "Response List Share Links Api Studies  Study Id  Shares Get",
                   "type": "array"

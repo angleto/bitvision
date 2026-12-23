@@ -217,7 +217,6 @@ async def test_wado_frames_native_byte_identical(db_session, make_user, make_stu
         db_session,
         owner,
         _StubAudit(),
-        grant=None,
     )
     assert "transfer-syntax=1.2.840.10008.1.2.1" not in resp.media_type  # bare type param
     payloads = _multipart_payloads(await _drain(resp), resp.headers["content-type"])
@@ -244,7 +243,6 @@ async def test_wado_frames_encapsulated(db_session, make_user, make_study, monke
         db_session,
         owner,
         _StubAudit(),
-        grant=None,
     )
     assert 'type="image/jp2"' in resp.headers["content-type"]
     payloads = _multipart_payloads(await _drain(resp), resp.headers["content-type"])
@@ -273,7 +271,6 @@ async def test_wado_frames_out_of_range_404(db_session, make_user, make_study, m
             db_session,
             owner,
             _StubAudit(),
-            grant=None,
         )
     assert ei.value.status_code == 404
 
@@ -298,7 +295,6 @@ async def test_wado_bulkdata_pixeldata_round_trip(db_session, make_user, make_st
         db_session,
         owner,
         _StubAudit(),
-        grant=None,
     )
     payloads = _multipart_payloads(await _drain(resp), resp.headers["content-type"])
     assert payloads == [frames[0]]

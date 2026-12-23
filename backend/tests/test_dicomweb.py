@@ -296,7 +296,6 @@ async def test_anonymous_retrieve_public_is_403_no_download_perm(
             db_session,
             None,
             _StubAudit(),
-            grant=None,
         )
     assert ei.value.status_code == 403
 
@@ -320,7 +319,6 @@ async def test_wado_instance_retrieve_is_byte_identical(
         db_session,
         owner,
         _StubAudit(),
-        grant=None,
     )
     assert resp.media_type.startswith("multipart/related")
     body = await _drain(resp)
@@ -354,7 +352,6 @@ async def test_wado_series_retrieve_streams_all_instances(
         db_session,
         owner,
         _StubAudit(),
-        grant=None,
     )
     payloads = _multipart_payloads(await _drain(resp), resp.headers["content-type"])
     got = {hashlib.sha256(p).hexdigest() for p in payloads}
@@ -377,7 +374,6 @@ async def test_wado_instance_metadata_json(db_session, make_user, make_study, mo
         _req(),
         db_session,
         owner,
-        grant=None,
     )
     items = json.loads(resp.body)
     assert resp.media_type == dw.DICOM_JSON_MEDIA_TYPE
@@ -409,7 +405,6 @@ async def test_wado_retrieve_deidentifies_t3_study(db_session, make_user, make_s
         db_session,
         owner,
         _StubAudit(),
-        grant=None,
     )
     # The de-identification branch ran: no-store cache + a still-parseable part.
     assert resp.headers["cache-control"] == "no-store"

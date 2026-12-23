@@ -1271,7 +1271,6 @@ async def download_instance(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User | None, Depends(optional_user)],
     audit: AuditDep,
-    grant: Annotated[Grant | None, Depends(active_share_grant)] = None,
     _scope: None = _AGENT_PATIENT_IMAGES,
 ) -> Response:
     """Return the DICOM instance — bytes streamed through the backend
@@ -1300,7 +1299,7 @@ async def download_instance(
 
     storage = get_s3_storage()
 
-    if should_deidentify(grant, study):
+    if await identifiers_hidden_for(db, user=user, study=study):
         # Fast path: when the study was already de-identified at rest by the
         # CURRENT engine version (stamped by deidentify_reindex), the stored
         # bytes are already scrubbed — serve them directly, no per-download

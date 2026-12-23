@@ -38,7 +38,7 @@ from bvphoenix.api._http import (
 from bvphoenix.api._http import (
     proxy_s3_object,
 )
-from bvphoenix.api.sharing import _link_out
+from bvphoenix.api.sharing import ShareLinkOut, _link_out
 from bvphoenix.auth import (
     enforce_agent_patient_scope,
     enforce_agent_scope,
@@ -337,55 +337,6 @@ class FascicoloIndex(BaseModel):
     total_items: int
 
 
-class ShareTarget(BaseModel):
-    kind: str = Field(description="link_public | link_org | email | org")
-    email: str | None = None
-    org_subject_id: str | None = None
-
-
-class ShareCreateIn(BaseModel):
-    access_level: str = Field(default="viewer", description="viewer | editor | manager")
-    download: bool = Field(default=False)
-    target: ShareTarget = Field(default_factory=lambda: ShareTarget(kind="link_public"))
-    expires_in_hours: int | None = Field(default=24 * 7)
-    password: str | None = Field(default=None, min_length=1, max_length=256)
-    # Server-generated password (24 chars, ~118 bits). Mutually
-    # exclusive with ``password``. Plaintext returned ONCE on POST in
-    # ``generated_password``; mirrors the studies share endpoint.
-    autogen_password: bool = Field(default=False)
-    label: str | None = Field(default=None, max_length=255)
-    max_uses: int | None = Field(default=None, ge=1)
-    # Delivery mode for link shares. ``claim`` (default) is the
-    # claimable-account flow; ``anonymous`` makes the link itself the
-    # credential (treat as API key, every commit attributed via
-    # ActorContext.kind='link'). Anonymous mode requires a recipient.
-    mode: str = Field(default="claim", pattern="^(claim|anonymous)$")
-    recipient_name: str | None = Field(default=None, max_length=255)
-    recipient_email: str | None = Field(default=None, max_length=255)
-    recipient_phone: str | None = Field(default=None, max_length=64)
-
-
-class ShareLinkOut(BaseModel):
-    id: str
-    token: str
-    url: str
-    label: str | None
-    permissions: list[str]
-    expires_at: str | None
-    revoked: bool
-    use_count: int
-    max_uses: int | None
-    requires_password: bool
-    created_at: str
-    mode: str = "claim"
-    recipient_name: str | None = None
-    recipient_email: str | None = None
-    recipient_phone: str | None = None
-    # Plaintext autogen password — returned only on POST and never
-    # again on any GET / PATCH path.
-    generated_password: str | None = None
-
-
 def _patient_origin(p: Patient, user: User | None) -> str | None:
     """Compute the caller's view of how this patient surfaced.
 
@@ -530,13 +481,6 @@ def _doc_out(
             for f in (files or [])
         ],
     )
-
-
-_PWD_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789abcdefghjkmnpqrstuvwxyz"
-
-
-def _autogen_share_password(length: int = 24) -> str:
-    return "".join(secrets.choice(_PWD_ALPHABET) for _ in range(length))
 
 
 async def _get_patient_or_404(
@@ -1361,7 +1305,6 @@ __all__ = [
     "_DOCUMENT_STUDY_LINK_KINDS",
     "_INLINE_TEXT_MAX_BYTES",
     "_PATIENT_SCOPES",
-    "_PWD_ALPHABET",
     "_SEMANTIC_FALLBACK_THRESHOLD",
     "APIRouter",
     "ActorContext",
@@ -1433,10 +1376,8 @@ __all__ = [
     "Request",
     "Response",
     "Series",
-    "ShareCreateIn",
     "ShareLink",
     "ShareLinkOut",
-    "ShareTarget",
     "StreamingResponse",
     "StudyDocumentLinkOut",
     "StudyRefOut",
@@ -1446,7 +1387,6 @@ __all__ = [
     "UnsupportedThumbnailKindError",
     "UploadFile",
     "User",
-    "_autogen_share_password",
     "_content_disposition",
     "_doc_out",
     "_document_binary_target",

@@ -8,7 +8,6 @@ API and for the MCP server, which forwards the caller's bearer.
 """
 
 from bvphoenix.auth.deps import (
-    active_share_grant,
     bearer_scheme,
     enforce_agent_patient_scope,
     enforce_agent_scope,
@@ -24,7 +23,6 @@ from bvphoenix.auth.passwords import hash_password, verify_password
 from bvphoenix.auth.tokens import decode_token, issue_access_token
 
 __all__ = [
-    "active_share_grant",
     "bearer_scheme",
     "decode_token",
     "enforce_agent_patient_scope",
