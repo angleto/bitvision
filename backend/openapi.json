@@ -22011,6 +22011,17 @@
             ],
             "title": "Generated Password"
           },
+          "grantor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grantor Name"
+          },
           "grantor_subject_id": {
             "anyOf": [
               {
@@ -22052,6 +22063,17 @@
             "default": "claim",
             "title": "Mode",
             "type": "string"
+          },
+          "patient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patient Name"
           },
           "permissions": {
             "items": {
@@ -22610,6 +22632,21 @@
         ],
         "title": "SimilarStudyOut",
         "type": "object"
+      },
+      "SkipCode": {
+        "enum": [
+          "already_here",
+          "in_another_record",
+          "not_supported",
+          "disc_program",
+          "empty",
+          "too_large",
+          "damaged",
+          "transfer_failed",
+          "needs_record"
+        ],
+        "title": "SkipCode",
+        "type": "string"
       },
       "SnoozeIn": {
         "description": "``POST /patient-tasks/{id}/snooze``. Wake-up time is required.\nThe task moves to ``snoozed`` and the dispatcher will wake it via\na scheduled job when ``snooze_until`` is reached (a follow-up\nworker; for now the row simply sits until a human or agent calls\n``/wake``).",
@@ -25649,6 +25686,9 @@
       },
       "UploadErrorOut": {
         "properties": {
+          "code": {
+            "$ref": "#/components/schemas/SkipCode"
+          },
           "filename": {
             "title": "Filename",
             "type": "string"
@@ -25660,6 +25700,7 @@
         },
         "required": [
           "filename",
+          "code",
           "message"
         ],
         "title": "UploadErrorOut",
@@ -53440,7 +53481,7 @@
     },
     "/api/share-links": {
       "get": {
-        "description": "List share-links the caller created (cross-patient by default).\n\nFilters: ``patient_id`` narrows to a single fascicolo (matches\nboth patient-scoped and study-scoped grants whose study sits\nunder that patient); ``include_revoked`` / ``include_expired``\nflip in the dismissed rows. Limit is capped at 500 to prevent\naccidentally loading every legacy share into memory.\n\nThe response shape matches POST: callers can render the lista\nUI directly without massaging fields. ``prepared_status`` /\n``prepared_progress_*`` come from a single LEFT JOIN to ``jobs``\nso the table doesn't N+1 against the worker's slow path.",
+        "description": "List share-links: the caller's own, or every one on a record they run.\n\nWithout ``patient_id``: the links the caller created, on any record.\nWith it: every link on that record when the caller may share it, whoever\ncreated the link, because the person who answers for a record has to see\n(and be able to stop) what a relative opened on it; only the caller's own\notherwise. ``grantor_name`` says who made each one.\n\n``patient_id`` matches patient-scoped, study-scoped and folder-scoped\ngrants under that patient; ``include_revoked`` / ``include_expired``\nflip in the dismissed rows. Limit is capped at 500 to prevent\naccidentally loading every legacy share into memory.\n\nThe response shape matches POST: callers can render the lista\nUI directly without massaging fields. ``prepared_status`` /\n``prepared_progress_*`` come from a single LEFT JOIN to ``jobs``\nso the table doesn't N+1 against the worker's slow path.",
         "operationId": "list_my_share_links_api_share_links_get",
         "parameters": [
           {

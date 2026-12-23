@@ -57,7 +57,7 @@ async def list_patient_contacts(
     fascicolo) is enough. Primary contact appears first.
     """
     patient = await _get_patient_or_404(db, patient_id, user, request)
-    return await _load_patient_contacts(db, patient.id)
+    return await _load_patient_contacts(db, patient, reader=user)
 
 
 @router.post(

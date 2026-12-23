@@ -38,11 +38,13 @@ from bvphoenix.services.consent_auto import ensure_tier_consents
 from bvphoenix.services.dicom_ingest import (
     DicomIngestor,
     IngestSummary,
+    StudyInAnotherRecordError,
     UploadError,
     iter_stow_rs_parts,
     parse_related_boundary,
 )
 from bvphoenix.services.ingest_jobs import enqueue_postprocess_jobs
+from bvphoenix.services.ingest_skips import SkipCode
 from bvphoenix.services.quota import check_quota_or_raise
 from bvphoenix.services.rate_limit import STOW_LIMIT, UPLOAD_LIMIT, limiter
 from bvphoenix.services.storage_quota import check_storage_quota
@@ -62,6 +64,7 @@ MAX_STOW_BYTES = 4 * 1024 * 1024 * 1024
 
 class UploadErrorOut(BaseModel):
     filename: str
+    code: SkipCode
     message: str
 
 
@@ -117,12 +120,15 @@ async def _run_ingest(
     summary = IngestSummary()
     for filename, blob in blobs:
         if not blob:
-            summary.errors.append(UploadError(filename=filename, message="empty file"))
+            summary.errors.append(
+                UploadError(filename=filename, code=SkipCode.EMPTY, message="empty file")
+            )
             continue
         if len(blob) > MAX_FILE_BYTES:
             summary.errors.append(
                 UploadError(
                     filename=filename,
+                    code=SkipCode.TOO_LARGE,
                     message=f"file too large ({len(blob)} bytes, max {MAX_FILE_BYTES})",
                 )
             )
@@ -130,10 +136,21 @@ async def _run_ingest(
         try:
             result = await ingestor.ingest_blob(blob)
         except InvalidDicomError as exc:
-            summary.errors.append(UploadError(filename=filename, message=str(exc)))
+            summary.errors.append(
+                UploadError(filename=filename, code=SkipCode.DAMAGED, message=str(exc))
+            )
+            continue
+        except StudyInAnotherRecordError as exc:
+            summary.errors.append(
+                UploadError(filename=filename, code=SkipCode.IN_ANOTHER_RECORD, message=str(exc))
+            )
             continue
         except Exception as exc:  # pragma: no cover — defensive: keep batch alive
-            summary.errors.append(UploadError(filename=filename, message=f"ingest error: {exc}"))
+            summary.errors.append(
+                UploadError(
+                    filename=filename, code=SkipCode.TRANSFER_FAILED, message=f"ingest error: {exc}"
+                )
+            )
             continue
 
         if result.created:
@@ -167,7 +184,10 @@ async def _run_ingest(
             series_created=list(ingestor.touched_series.keys()),
             instances_created=summary.instances_created,
             instances_existing=summary.instances_existing,
-            errors=[UploadErrorOut(filename=e.filename, message=e.message) for e in summary.errors],
+            errors=[
+                UploadErrorOut(filename=e.filename, code=e.code, message=e.message)
+                for e in summary.errors
+            ],
             study_ids=study_ids,
             series_ids=series_ids,
         ),

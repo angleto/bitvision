@@ -44,6 +44,7 @@ from bvphoenix.db.models import Grant, Patient, ShareLink, User
 from bvphoenix.db.models.sharing import PUBLIC_SUBJECT_ID
 from bvphoenix.services.access_levels import level_to_permissions
 from bvphoenix.services.grants import resolve_deidentify_default
+from bvphoenix.services.share_password import generate_share_password
 
 # Whitelist of access levels the delegation flow may use. Mirrors
 # ``services.access_levels.LEVELS`` but rejects "custom" so callers
@@ -90,12 +91,6 @@ class DelegationResult:
     # ``services.invitations`` attaches it).
     recipient_has_account: bool = False
     recipient_email: str | None = None
-
-
-def _autogen_password(length: int = 24) -> str:
-    """Mirror of ``api/sharing._autogen_password``: ~118 bits of entropy
-    in a URL-safe alphabet, returned to the caller exactly once."""
-    return secrets.token_urlsafe(length)[:length]
 
 
 async def _resolve_or_create_grantee(
@@ -216,7 +211,7 @@ async def promote_contact_to_delegate(
     plaintext_password: str | None = explicit_password
     generated_password: str | None = None
     if autogen_password and not explicit_password:
-        generated_password = _autogen_password()
+        generated_password = generate_share_password()
         plaintext_password = generated_password
 
     link = ShareLink(

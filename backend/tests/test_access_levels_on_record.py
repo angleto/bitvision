@@ -352,6 +352,21 @@ async def test_an_uploaded_study_follows_its_record(
     assert await codes() == {"open": 404, "share": 404, "unpublish": 404, "listed": 0} | mine
 
 
+async def test_a_private_study_is_not_published_and_the_answer_says_why(
+    db_session: AsyncSession, record: Record
+) -> None:
+    """Only a study given to the public catalogue can be public.
+
+    On 7ec0793 the database constraint was the only refusal and reached the
+    caller as an unhandled ``IntegrityError``.
+    """
+    study_id = await record.study(record.owner_id)
+    async with client_as(db_session, record.owner) as client:
+        answer = await client.post(f"/api/studies/{study_id}/publish")
+    assert answer.status_code == 409
+    assert answer.json()["type"].endswith("/study_not_publishable")
+
+
 async def test_a_share_is_not_renewed_by_somebody_who_lost_access(
     db_session: AsyncSession, record: Record
 ) -> None:
@@ -394,7 +409,9 @@ async def test_uploading_again_does_not_carry_a_study_out_of_its_record(
 
     stats, touched = await upload(uuid.uuid4())
     assert not touched
-    assert [e.message for e in stats.errors] == ["this study is already in another health record"]
+    assert [(e.code, e.message) for e in stats.errors] == [
+        ("in_another_record", "this study is already in another health record")
+    ]
     stats, touched = await upload(record.id)
     assert not stats.errors
     assert [s.id for s in touched.values()] == [study_id]

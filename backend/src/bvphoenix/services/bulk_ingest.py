@@ -35,6 +35,7 @@ from bvphoenix.db.models import (
 from bvphoenix.services.consent_auto import ensure_tier_consents
 from bvphoenix.services.dicom_ingest import DicomIngestor, has_dicm_preamble
 from bvphoenix.services.folders import get_or_create_root_folder, link_resource_to_folder
+from bvphoenix.services.ingest_skips import SkipCode
 from bvphoenix.services.storage_staging import stage_upload
 from bvphoenix.storage import get_s3_storage
 
@@ -58,6 +59,7 @@ class StagedFile:
 @dataclass(slots=True)
 class IngestSkipped:
     filename: str
+    code: SkipCode
     reason: str
 
 
@@ -332,7 +334,11 @@ async def process_bulk_ingest(
     for i, sf in enumerate(staged_files):
         if _is_vendor_noise(sf.filename, sf.relative_path):
             summary.skipped.append(
-                IngestSkipped(filename=sf.filename, reason="vendor noise (auto-skipped)")
+                IngestSkipped(
+                    filename=sf.filename,
+                    code=SkipCode.DISC_PROGRAM,
+                    reason="vendor noise (auto-skipped)",
+                )
             )
             continue
         try:
@@ -343,7 +349,11 @@ async def process_bulk_ingest(
             )
         except Exception as exc:
             summary.skipped.append(
-                IngestSkipped(filename=sf.filename, reason=f"staging fetch: {exc}")
+                IngestSkipped(
+                    filename=sf.filename,
+                    code=SkipCode.TRANSFER_FAILED,
+                    reason=f"staging fetch: {exc}",
+                )
             )
             continue
         vfiles.append(_VFile(relative_path=sf.relative_path, filename=sf.filename, data=data))
@@ -402,7 +412,7 @@ async def process_bulk_ingest(
             real_name = dicom_files[idx].filename if 0 <= idx < len(dicom_files) else err.filename
         except (ValueError, IndexError):
             real_name = err.filename
-        summary.skipped.append(IngestSkipped(filename=real_name, reason=err.message))
+        summary.skipped.append(IngestSkipped(filename=real_name, code=err.code, reason=err.message))
 
     if patient is not None:
         for study in ingestor.touched_studies.values():
@@ -435,13 +445,18 @@ async def process_bulk_ingest(
         kind = _classify(vf.data, vf.filename)
         if kind not in ("pdf", "image", "text"):
             summary.skipped.append(
-                IngestSkipped(filename=vf.filename, reason=f"unsupported kind: {kind}")
+                IngestSkipped(
+                    filename=vf.filename,
+                    code=SkipCode.NOT_SUPPORTED,
+                    reason=f"unsupported kind: {kind}",
+                )
             )
             continue
         if patient is None:
             summary.skipped.append(
                 IngestSkipped(
                     filename=vf.filename,
+                    code=SkipCode.NEEDS_RECORD,
                     reason="non-dicom file requires patient_id",
                 )
             )
@@ -459,6 +474,7 @@ async def process_bulk_ingest(
             summary.skipped.append(
                 IngestSkipped(
                     filename=vf.filename,
+                    code=SkipCode.ALREADY_HERE,
                     reason=f"already uploaded ({existing.title})",
                 )
             )
@@ -613,7 +629,9 @@ def summary_to_dict(s: IngestSummary) -> dict[str, Any]:
             }
             for d in s.documents_created
         ],
-        "skipped": [{"filename": k.filename, "reason": k.reason} for k in s.skipped],
+        "skipped": [
+            {"filename": k.filename, "code": k.code.value, "reason": k.reason} for k in s.skipped
+        ],
         "dicomdir_found": s.dicomdir_found,
         "total_files": s.total_files,
         "series_ids": list(s.series_ids),

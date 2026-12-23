@@ -515,6 +515,20 @@ async def effective_permissions_on_patient(
     return frozenset(perms)
 
 
+def reads_people(user: User | None, patient: Patient) -> bool:
+    """Whether the people around a record are shown to this reader.
+
+    The contacts of a record are other people's names, addresses and roles.
+    Whoever was let in by name may know who else is; a visitor holding a link,
+    or anybody reading a public record, is given the clinical material and not
+    the family's address book.
+    """
+    if user is None or _share_scope(user) is not None:
+        return False
+    is_public = patient.managed_by_subject_id == platform_owner_subject_id()
+    return not is_public or user.is_admin or is_platform_owner(user)
+
+
 async def can_patient(
     db: AsyncSession, *, user: User | None, action: str, patient: Patient
 ) -> bool:

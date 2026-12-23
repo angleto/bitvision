@@ -54,6 +54,7 @@ from bvphoenix.db.models import (
 )
 from bvphoenix.db.models.upload_sessions import UPLOAD_SESSION_ACTIVE_STATUSES
 from bvphoenix.services import jobs as jobs_service
+from bvphoenix.services.ingest_skips import SkipCode
 from bvphoenix.storage.s3 import S3Storage
 
 # Fixed client chunk = one S3 part. ≥ 5 MiB (S3 minimum, last part exempt) and
@@ -466,7 +467,7 @@ def _build_canonical_input(
             "s3_key": f.s3_key,
         }
         for f in files
-        if f.declared_size > 0  # zero-byte files were skipped at create
+        if f.declared_size > 0
     ]
     return {
         "manifest": manifest,
@@ -475,7 +476,13 @@ def _build_canonical_input(
         "folder_id": str(session.folder_id) if session.folder_id else None,
         "tier": session.tier,
         "staging_prefix": _staging_prefix(session.id),
-        "stage_skipped": [],
+        # Reported, not dropped: the person sent N files and has to be able to
+        # account for each of them.
+        "stage_skipped": [
+            {"filename": f.filename, "code": SkipCode.EMPTY.value, "reason": "empty file"}
+            for f in files
+            if f.declared_size == 0
+        ],
         "zip_archives_found": 0,
         "iso_archives": [],
         "wrap_iso_in_folder": session.wrap_iso_in_folder,

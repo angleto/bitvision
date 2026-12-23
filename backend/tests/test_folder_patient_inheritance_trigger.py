@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.db.models import Folder, Patient
 from bvphoenix.db.models.principals import Subject
+from bvphoenix.services.folders import get_or_create_root_folder
 
 pytestmark = pytest.mark.skipif(
     not (os.getenv("BVP_DATABASE_URL") or os.getenv("DATABASE_URL")),
@@ -162,3 +163,43 @@ async def test_reparent_across_patients_rejected(db_session, owner_two_patients)
         async with db_session.begin_nested():
             child.parent_folder_id = b_root.id
             await db_session.flush()
+
+
+async def test_a_folder_with_no_parent_goes_under_the_root_of_its_record(
+    db_session: AsyncSession, owner_two_patients
+) -> None:
+    """Seen failing at migration 0059, 2026-12-23: the parent stayed NULL
+    and the record's tree never listed the folder."""
+    owner, pa, _pb = owner_two_patients
+    root = await get_or_create_root_folder(db_session, pa)
+
+    folder = await _add_folder(db_session, owner=owner, name="Visits", patient_id=pa.id)
+
+    assert folder.parent_folder_id == root.id
+
+
+async def test_the_root_adopts_the_folders_made_before_it(
+    db_session: AsyncSession, owner_two_patients
+) -> None:
+    """A folder made on a new record, before its first document created the
+    root. Seen failing at migration 0059, 2026-12-23: parent still NULL."""
+    owner, pa, pb = owner_two_patients
+    waiting = await _add_folder(db_session, owner=owner, name="Visits", patient_id=pa.id)
+    elsewhere = await _add_folder(db_session, owner=owner, name="Visits", patient_id=pb.id)
+    assert waiting.parent_folder_id is None
+
+    root = await get_or_create_root_folder(db_session, pa)
+    await db_session.refresh(waiting)
+    await db_session.refresh(elsewhere)
+
+    assert waiting.parent_folder_id == root.id
+    assert elsewhere.parent_folder_id is None
+
+
+async def test_a_personal_folder_keeps_no_parent(
+    db_session: AsyncSession, owner_two_patients
+) -> None:
+    owner, _pa, _pb = owner_two_patients
+    folder = await _add_folder(db_session, owner=owner, name="Mine")
+    assert folder.parent_folder_id is None
+    assert folder.patient_id is None

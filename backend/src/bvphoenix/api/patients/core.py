@@ -245,7 +245,7 @@ async def create_patient(
     await enqueue_text_embed(
         db, target_kind="patient", target_id=patient.id, text=patient_embed_text(patient)
     )
-    contacts = await _load_patient_contacts(db, patient.id)
+    contacts = await _load_patient_contacts(db, patient, reader=user)
     return _patient_out(
         patient,
         user=user,
@@ -269,7 +269,7 @@ async def get_patient(
         resource_kind="patient",
         resource_id=patient.id,
     )
-    contacts = await _load_patient_contacts(db, patient.id)
+    contacts = await _load_patient_contacts(db, patient, reader=user)
     editor_name = await _resolve_notes_editor_name(db, patient.notes_updated_by_subject_id)
     out = _patient_out(
         patient,
@@ -412,7 +412,7 @@ async def update_patient(
         # Don't reconcile the contacts table on dry-run; the response
         # echoes the would-be contacts list straight from the payload
         # so the caller can preview without touching the DB.
-        current_contacts = await _load_patient_contacts(db, patient.id)
+        current_contacts = await _load_patient_contacts(db, patient, reader=user)
         out_payload = _patient_out(patient, user=user, contacts=current_contacts).model_dump()
         out_payload["etag"] = current_etag
         out_payload["diff"] = diff
@@ -528,7 +528,7 @@ async def update_patient(
             "etag": new_etag,
         },
     )
-    fresh_contacts = await _load_patient_contacts(db, patient.id)
+    fresh_contacts = await _load_patient_contacts(db, patient, reader=user)
     editor_name = await _resolve_notes_editor_name(db, patient.notes_updated_by_subject_id)
     out = _patient_out(
         patient,

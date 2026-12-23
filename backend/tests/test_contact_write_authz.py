@@ -171,3 +171,66 @@ async def test_the_owner_still_can(db_session: AsyncSession, record) -> None:
     async with client_as(db_session, owner) as client:
         codes = await _writes(client, patient, contact)
     assert codes == {"add": 201, "edit": 200, "delete": 204}, codes
+
+
+async def test_a_link_visitor_does_not_read_the_people_of_a_record(
+    db_session: AsyncSession, record
+) -> None:
+    """The contacts are the family's names, addresses and roles. Seen failing
+    on 7ec0793, 2026-12-23: a visitor holding a link received them all."""
+    _owner, patient, contact, grant, person = record
+    pid, label = patient.id, contact.label
+    g = await grant(PUBLIC_SUBJECT_ID, VIEWER_PERMS)
+    token = issue_access_token(
+        subject_id=PUBLIC_SUBJECT_ID, email="shared-link", is_admin=False, grant_id=g.id
+    )
+    async with client_as_bearer(db_session, token) as client:
+        opened = await client.get(f"/api/patients/{pid}")
+        listed = await client.get(f"/api/patients/{pid}/contacts")
+        index = await client.get(f"/api/patients/{pid}/index")
+    assert opened.status_code == 200, opened.text
+    assert opened.json()["contacts"] == []
+    assert listed.json() == []
+    assert index.status_code == 200, index.text
+    assert index.json()["patient"]["contacts"] == []
+
+    # Somebody let in by name still sees who else is.
+    doctor = await person()
+    await grant(doctor.subject_id, VIEWER_PERMS)
+    async with client_as(db_session, doctor) as client:
+        opened = await client.get(f"/api/patients/{pid}")
+    assert [c["label"] for c in opened.json()["contacts"]] == [label]
+
+
+async def test_who_runs_the_record_sees_the_links_others_made_on_it(
+    db_session: AsyncSession, record
+) -> None:
+    """Seen failing on 7ec0793, 2026-12-23: the listing the app shows returned
+    only the caller's own links, so the owner of a record never learned of a
+    link a manager had opened on it."""
+    owner, patient, _contact, grant, person = record
+    pid = patient.id
+    manager, viewer = await person(), await person()
+    await grant(manager.subject_id, MANAGER_PERMS)
+    await grant(viewer.subject_id, VIEWER_PERMS)
+    async with client_as(db_session, manager) as client:
+        made = await client.post(
+            f"/api/patients/{pid}/share",
+            json={
+                "access_level": "viewer",
+                "expires_in_hours": 24,
+                "target": {"kind": "link_public"},
+            },
+        )
+    assert made.status_code == 201, made.text
+
+    async def listed(user) -> list[dict]:
+        async with client_as(db_session, user) as client:
+            r = await client.get(f"/api/share-links?patient_id={pid}")
+        assert r.status_code == 200, r.text
+        return r.json()["items"]
+
+    seen = await listed(owner)
+    assert [i["id"] for i in seen] == [made.json()["id"]]
+    assert seen[0]["grantor_name"].startswith("authz-")
+    assert await listed(viewer) == []

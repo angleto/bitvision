@@ -33,6 +33,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.db.models import ClinicalEvent, ImagingStudy, Instance, Series, Subject
+from bvphoenix.services.ingest_skips import SkipCode
 from bvphoenix.services.permissions import subject_writes_record
 from bvphoenix.services.pixel_deid import classify_pixel_risk
 from bvphoenix.storage import S3Storage
@@ -55,6 +56,7 @@ class InstanceResult:
 @dataclass
 class UploadError:
     filename: str
+    code: SkipCode
     message: str
 
 
@@ -443,7 +445,9 @@ class DicomIngestor:
         groups: dict[tuple[str, str], list[tuple[int, pydicom.Dataset, bytes]]] = {}
         for idx, ds, err in parsed:
             if err is not None or ds is None:
-                stats.errors.append(UploadError(filename=f"blob[{idx}]", message=str(err)))
+                stats.errors.append(
+                    UploadError(filename=f"blob[{idx}]", code=SkipCode.DAMAGED, message=str(err))
+                )
                 continue
             key = (str(ds.StudyInstanceUID), str(ds.SeriesInstanceUID))
             groups.setdefault(key, []).append((idx, ds, blobs[idx]))
@@ -456,7 +460,10 @@ class DicomIngestor:
                 study = await self._get_or_create_study(first_ds, study_uid)
             except StudyInAnotherRecordError as exc:
                 stats.errors.extend(
-                    UploadError(filename=f"blob[{idx}]", message=str(exc)) for idx, _, _ in members
+                    UploadError(
+                        filename=f"blob[{idx}]", code=SkipCode.IN_ANOTHER_RECORD, message=str(exc)
+                    )
+                    for idx, _, _ in members
                 )
                 continue
             series = await self._get_or_create_series(first_ds, study, series_uid)
@@ -494,7 +501,11 @@ class DicomIngestor:
                         )
                 except Exception as exc:
                     stats.errors.append(
-                        UploadError(filename=f"blob[{idx}]", message=f"s3 upload: {exc}")
+                        UploadError(
+                            filename=f"blob[{idx}]",
+                            code=SkipCode.TRANSFER_FAILED,
+                            message=f"s3 upload: {exc}",
+                        )
                     )
                     return None
                 return {

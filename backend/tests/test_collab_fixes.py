@@ -464,7 +464,7 @@ async def test_contacts_hide_delegation_when_grant_not_active(
     db_session.add_all([dead, live])
     await db_session.flush()
 
-    contacts = await _load_patient_contacts(db_session, patient.id)
+    contacts = await _load_patient_contacts(db_session, patient, reader=owner)
     by_label = {c.label: c for c in contacts}
     # Revoked grant → delegation hidden (contact reads as informational).
     assert by_label["Dead delegate"].delegation_level is None

@@ -69,6 +69,7 @@ from bvphoenix.services.archive_guards import (
     is_safe_archive_member_name as _is_safe_archive_member_name,
 )
 from bvphoenix.services.arq_redis import redis_settings
+from bvphoenix.services.ingest_skips import SkipCode
 from bvphoenix.services.iso_extractor import extract_iso
 from bvphoenix.services.quota import check_quota_or_raise
 from bvphoenix.services.rate_limit import BULK_UPLOAD_LIMIT, limiter
@@ -90,6 +91,7 @@ router = APIRouter(tags=["bulk-upload"])
 
 class _SkippedAtStage(BaseModel):
     filename: str
+    code: SkipCode
     reason: str
 
 
@@ -133,6 +135,7 @@ def _unpack_zip(data: bytes, base_path: str, depth: int, staging: _Staging) -> N
         staging.skipped.append(
             _SkippedAtStage(
                 filename=base_path,
+                code=SkipCode.NOT_SUPPORTED,
                 reason=f"zip nesting exceeds depth {MAX_ZIP_DEPTH}",
             )
         )
@@ -140,7 +143,9 @@ def _unpack_zip(data: bytes, base_path: str, depth: int, staging: _Staging) -> N
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
     except (zipfile.BadZipFile, OSError) as exc:
-        staging.skipped.append(_SkippedAtStage(filename=base_path, reason=f"corrupt zip: {exc}"))
+        staging.skipped.append(
+            _SkippedAtStage(filename=base_path, code=SkipCode.DAMAGED, reason=f"corrupt zip: {exc}")
+        )
         return
 
     staging.zip_archives_found += 1
@@ -156,6 +161,7 @@ def _unpack_zip(data: bytes, base_path: str, depth: int, staging: _Staging) -> N
                 staging.skipped.append(
                     _SkippedAtStage(
                         filename=member.filename,
+                        code=SkipCode.NOT_SUPPORTED,
                         reason="zip member name rejected (path traversal or absolute path)",
                     )
                 )
@@ -164,6 +170,7 @@ def _unpack_zip(data: bytes, base_path: str, depth: int, staging: _Staging) -> N
                 staging.skipped.append(
                     _SkippedAtStage(
                         filename=member.filename,
+                        code=SkipCode.TOO_LARGE,
                         reason=f"file too large ({member.file_size} bytes)",
                     )
                 )
@@ -174,6 +181,7 @@ def _unpack_zip(data: bytes, base_path: str, depth: int, staging: _Staging) -> N
                 staging.skipped.append(
                     _SkippedAtStage(
                         filename=member.filename,
+                        code=SkipCode.DAMAGED,
                         reason=f"zip member unreadable: {exc}",
                     )
                 )
@@ -220,6 +228,7 @@ def _unpack_iso_from_path(temp_path: str, base_path: str, staging: _Staging) -> 
                 staging.skipped.append(
                     _SkippedAtStage(
                         filename=rel,
+                        code=SkipCode.NOT_SUPPORTED,
                         reason="iso member name rejected (path traversal or absolute path)",
                     )
                 )
@@ -243,6 +252,7 @@ def _unpack_iso_from_path(temp_path: str, base_path: str, staging: _Staging) -> 
             staging.skipped.append(
                 _SkippedAtStage(
                     filename=base_path,
+                    code=SkipCode.NOT_SUPPORTED,
                     reason="iso extracted zero files (empty volume or unsupported format)",
                 )
             )
@@ -250,7 +260,9 @@ def _unpack_iso_from_path(temp_path: str, base_path: str, staging: _Staging) -> 
         # failure as a skipped row so the rest of the batch still
         # commits. The ISO image itself is excluded from staging.
         staging.skipped.append(
-            _SkippedAtStage(filename=base_path, reason=f"iso parse failed: {exc}")
+            _SkippedAtStage(
+                filename=base_path, code=SkipCode.DAMAGED, reason=f"iso parse failed: {exc}"
+            )
         )
 
 
@@ -386,19 +398,28 @@ async def _stage_and_upload(
                 except Exception as exc:  # pragma: no cover — defensive
                     with contextlib.suppress(OSError, FileNotFoundError):
                         tmp_path.unlink()
-                    out.skipped.append(_SkippedAtStage(filename=name, reason=f"read error: {exc}"))
+                    out.skipped.append(
+                        _SkippedAtStage(
+                            filename=name,
+                            code=SkipCode.TRANSFER_FAILED,
+                            reason=f"read error: {exc}",
+                        )
+                    )
                     continue
                 finally:
                     with contextlib.suppress(Exception):
                         await upload.close()
 
                 if iso_size == 0:
-                    out.skipped.append(_SkippedAtStage(filename=name, reason="empty file"))
+                    out.skipped.append(
+                        _SkippedAtStage(filename=name, code=SkipCode.EMPTY, reason="empty file")
+                    )
                     continue
                 if iso_size > MAX_ISO_BYTES:
                     out.skipped.append(
                         _SkippedAtStage(
                             filename=name,
+                            code=SkipCode.TOO_LARGE,
                             reason=f"file too large ({iso_size} bytes)",
                         )
                     )
@@ -462,7 +483,11 @@ async def _stage_and_upload(
         try:
             data = await upload.read()
         except Exception as exc:  # pragma: no cover — defensive
-            out.skipped.append(_SkippedAtStage(filename=name, reason=f"read error: {exc}"))
+            out.skipped.append(
+                _SkippedAtStage(
+                    filename=name, code=SkipCode.TRANSFER_FAILED, reason=f"read error: {exc}"
+                )
+            )
             continue
         finally:
             # Release the SpooledTemporaryFile FastAPI allocated for
@@ -472,11 +497,17 @@ async def _stage_and_upload(
                 await upload.close()
 
         if not data:
-            out.skipped.append(_SkippedAtStage(filename=name, reason="empty file"))
+            out.skipped.append(
+                _SkippedAtStage(filename=name, code=SkipCode.EMPTY, reason="empty file")
+            )
             continue
         if len(data) > MAX_FILE_BYTES:
             out.skipped.append(
-                _SkippedAtStage(filename=name, reason=f"file too large ({len(data)} bytes)")
+                _SkippedAtStage(
+                    filename=name,
+                    code=SkipCode.TOO_LARGE,
+                    reason=f"file too large ({len(data)} bytes)",
+                )
             )
             continue
 
@@ -601,7 +632,10 @@ async def bulk_upload(
             status_code=400,
             detail={
                 "error": "no valid files",
-                "skipped": [{"filename": s.filename, "reason": s.reason} for s in staged.skipped],
+                "skipped": [
+                    {"filename": s.filename, "code": s.code.value, "reason": s.reason}
+                    for s in staged.skipped
+                ],
             },
         )
 
@@ -642,7 +676,10 @@ async def bulk_upload(
         "folder_id": str(folder.id) if folder else None,
         "tier": tier,
         "staging_prefix": staging_prefix,
-        "stage_skipped": [{"filename": s.filename, "reason": s.reason} for s in staged.skipped],
+        "stage_skipped": [
+            {"filename": s.filename, "code": s.code.value, "reason": s.reason}
+            for s in staged.skipped
+        ],
         "zip_archives_found": staged.zip_archives_found,
         # Worker materialises one Document per entry so the
         # original CD/DVD image stays downloadable from the fascicolo

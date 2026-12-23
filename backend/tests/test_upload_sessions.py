@@ -108,6 +108,10 @@ def test_canonical_input_matches_legacy_shape_and_skips_empty() -> None:
     assert ci["tier"] == "t1"
     assert ci["staging_prefix"] == svc._staging_prefix(sid)
     # The keys the unchanged worker reads.
+    # The empty file is named to the person who sent it. Before, it left the
+    # manifest and appeared nowhere: seen failing with ``[] != [...]`` when the
+    # list was a constant.
+    assert [(x["filename"], x["code"]) for x in ci["stage_skipped"]] == [("empty.txt", "empty")]
     for k in ("manifest", "owner_subject_id", "folder_id", "stage_skipped", "iso_archives"):
         assert k in ci
 

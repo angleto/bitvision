@@ -125,7 +125,7 @@ def _share_create_properties() -> dict[str, Any]:
             "type": "boolean",
             "default": False,
             "description": (
-                "Server picks a 24-char high-entropy password and "
+                "Server picks a password that can be read aloud and "
                 "returns it ONCE in ``generated_password``. The "
                 "plaintext is never stored; the caller must capture "
                 "it on the response and deliver it out-of-band."

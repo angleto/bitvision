@@ -11,6 +11,7 @@ from __future__ import annotations
 import enum
 import json
 import logging
+import re
 import secrets
 import uuid
 from collections.abc import Awaitable, Callable
@@ -29,7 +30,7 @@ from fastapi import (
 )
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
-from sqlalchemy import select, text
+from sqlalchemy import case, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.api._http import proxy_s3_object
@@ -37,13 +38,21 @@ from bvphoenix.auth import (
     enforce_agent_patient_scope,
     hash_password,
     require_user,
-    verify_password,
 )
 from bvphoenix.auth.deps import open_browser_session, set_session_cookie
 from bvphoenix.auth.password_login import authenticate_with_second_factor
 from bvphoenix.auth.tokens import decode_token, issue_access_token
 from bvphoenix.config import Settings, get_settings
-from bvphoenix.db.models import Document, Grant, ImagingStudy, Patient, ShareLink, User
+from bvphoenix.db.models import (
+    Document,
+    Folder,
+    Grant,
+    ImagingStudy,
+    Patient,
+    ShareLink,
+    Subject,
+    User,
+)
 from bvphoenix.db.models.email_delivery import EmailDelivery
 from bvphoenix.db.models.revoked_tokens import RevokedToken
 from bvphoenix.db.models.sharing import PUBLIC_SUBJECT_ID, SHARE_LINK_MODES
@@ -95,6 +104,7 @@ from bvphoenix.services.permissions import (
     SHARE,
     SHARED_DOWNLOAD,
     can_manage_grant,
+    can_patient,
     can_revoke_grant,
     effective_permissions_on_study,
     get_folder_or_404,
@@ -109,6 +119,7 @@ from bvphoenix.services.rate_limit import (
     SHARE_VERIFY_LIMIT,
     limiter,
 )
+from bvphoenix.services.share_password import generate_share_password, share_password_matches
 
 logger = logging.getLogger(__name__)
 
@@ -288,8 +299,8 @@ class ShareCreateIn(BaseModel):
     target: ShareTarget = Field(default_factory=lambda: ShareTarget(kind="link_public"))
     expires_in_hours: int | None = Field(default=24 * 7)
     password: str | None = Field(default=None, min_length=1, max_length=256)
-    # When true the server picks a high-entropy password (24 chars,
-    # ~118 bits) and returns it ONCE in ``generated_password`` on
+    # When true the server picks the password (``services.share_password``)
+    # and returns it ONCE in ``generated_password`` on
     # create. The plaintext is never stored; the client must capture
     # it to deliver to the recipient out-of-band. Mutually exclusive
     # with the manual ``password`` field.
@@ -362,6 +373,12 @@ class ShareLinkOut(BaseModel):
     resource_kind: str = "study"
     resource_id: str = ""
     grantor_subject_id: str | None = None
+    # Who made it, by name: filled by the listing, where somebody who runs a
+    # record reads links other people made on it.
+    grantor_name: str | None = None
+    # Whose record it opens, filled by the listing too: "the whole record"
+    # says nothing on a page that lists links across several patients.
+    patient_name: str | None = None
     prepared_job_id: str | None = None
     prepared_status: str | None = None
     prepared_progress_done: int | None = None
@@ -525,6 +542,8 @@ def _link_out(
     base_url: str | None = None,
     generated_password: str | None = None,
     prep: tuple[str, int | None, int | None] | None = None,
+    grantor_name: str | None = None,
+    patient_name: str | None = None,
 ) -> ShareLinkOut:
     """Project a (link, grant) pair to the API shape.
 
@@ -572,6 +591,8 @@ def _link_out(
         resource_kind=grant.resource_kind,
         resource_id=str(grant.resource_id),
         grantor_subject_id=str(grant.grantor_subject_id),
+        grantor_name=grantor_name,
+        patient_name=patient_name,
         prepared_job_id=str(link.prepared_job_id) if link.prepared_job_id else None,
         prepared_status=prep[0] if prep else None,
         prepared_progress_done=prep[1] if prep else None,
@@ -582,13 +603,6 @@ def _link_out(
     )
 
 
-# 30-char alphabet excluding visually-ambiguous characters (I/O/L/0/1).
-# 24 picks ≈ log2(30) * 24 ≈ 117.7 bits of entropy, enough to make a
-# brute-force attempt against a single share link unfeasible while
-# still being readable when dictated by phone.
-_PASSWORD_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789abcdefghjkmnpqrstuvwxyz"
-
-
 async def _verified_account_for(db: AsyncSession, email: str) -> uuid.UUID:
     """``verified_account_subject`` for a route: an address without a verified
     account is answered as absent, and the grantor can send a link instead."""
@@ -596,10 +610,6 @@ async def _verified_account_for(db: AsyncSession, email: str) -> uuid.UUID:
     if subject_id is None:
         raise HTTPException(status_code=404, detail=f"no user with email {email}")
     return subject_id
-
-
-def _autogen_password(length: int = 24) -> str:
-    return "".join(secrets.choice(_PASSWORD_ALPHABET) for _ in range(length))
 
 
 def _validate_share_create(body: ShareCreateIn) -> None:
@@ -635,7 +645,7 @@ def _validate_share_create(body: ShareCreateIn) -> None:
 def _new_share_link(grant: Grant, body: ShareCreateIn) -> tuple[ShareLink, str | None]:
     """The link of a new share, and its generated password when one was asked
     for (returned to the grantor once, never stored)."""
-    generated_password = _autogen_password() if body.autogen_password else None
+    generated_password = generate_share_password() if body.autogen_password else None
     plaintext_password = generated_password or body.password
     link = ShareLink(
         grant_id=grant.id,
@@ -1170,11 +1180,16 @@ async def list_my_share_links(
     include_expired: bool = False,
     limit: int = 200,
 ) -> ShareLinkListOut:
-    """List share-links the caller created (cross-patient by default).
+    """List share-links: the caller's own, or every one on a record they run.
 
-    Filters: ``patient_id`` narrows to a single fascicolo (matches
-    both patient-scoped and study-scoped grants whose study sits
-    under that patient); ``include_revoked`` / ``include_expired``
+    Without ``patient_id``: the links the caller created, on any record.
+    With it: every link on that record when the caller may share it, whoever
+    created the link, because the person who answers for a record has to see
+    (and be able to stop) what a relative opened on it; only the caller's own
+    otherwise. ``grantor_name`` says who made each one.
+
+    ``patient_id`` matches patient-scoped, study-scoped and folder-scoped
+    grants under that patient; ``include_revoked`` / ``include_expired``
     flip in the dismissed rows. Limit is capped at 500 to prevent
     accidentally loading every legacy share into memory.
 
@@ -1186,12 +1201,39 @@ async def list_my_share_links(
     from bvphoenix.db.models.jobs import Job
 
     capped = max(1, min(int(limit), 500))
-    q = (
-        select(ShareLink, Grant, Job.status, Job.progress_done, Job.progress_total)
-        .join(Grant, Grant.id == ShareLink.grant_id)
-        .outerjoin(Job, Job.id == ShareLink.prepared_job_id)
-        .where(Grant.grantor_subject_id == user.subject_id)
+    patient = await db.get(Patient, patient_id) if patient_id is not None else None
+    runs_record = patient is not None and await can_patient(
+        db, user=user, action=SHARE, patient=patient
     )
+    q = (
+        select(
+            ShareLink,
+            Grant,
+            Job.status,
+            Job.progress_done,
+            Job.progress_total,
+            Subject.display_name,
+            Patient.display_name,
+        )
+        .join(Grant, Grant.id == ShareLink.grant_id)
+        .join(Subject, Subject.id == Grant.grantor_subject_id)
+        .outerjoin(
+            ImagingStudy,
+            (Grant.resource_kind == "study") & (ImagingStudy.id == Grant.resource_id),
+        )
+        .outerjoin(Folder, (Grant.resource_kind == "folder") & (Folder.id == Grant.resource_id))
+        .outerjoin(
+            Patient,
+            Patient.id
+            == case(
+                (Grant.resource_kind == "patient", Grant.resource_id),
+                else_=func.coalesce(ImagingStudy.patient_id, Folder.patient_id),
+            ),
+        )
+        .outerjoin(Job, Job.id == ShareLink.prepared_job_id)
+    )
+    if not runs_record:
+        q = q.where(Grant.grantor_subject_id == user.subject_id)
     reach = grants_within_assistant_reach(user)
     if reach is not None:
         q = q.where(reach)
@@ -1200,34 +1242,18 @@ async def list_my_share_links(
     if not include_expired:
         q = q.where((Grant.valid_until.is_(None)) | (Grant.valid_until > datetime.now(UTC)))
     if patient_id is not None:
-        # Match patient-scoped, study-scoped (study under the
-        # patient), and folder-scoped (folder under the patient)
-        # grants. The folder arm matters once
-        # /api/folders/{id}/share-link starts producing share-link
-        # rows: without it the new "Condivisioni" tab on the patient
-        # page silently drops folder shares from the list.
-        from bvphoenix.db.models import Folder as _Folder
-
-        q = q.where(
-            ((Grant.resource_kind == "patient") & (Grant.resource_id == patient_id))
-            | (
-                (Grant.resource_kind == "study")
-                & Grant.resource_id.in_(
-                    select(ImagingStudy.id).where(ImagingStudy.patient_id == patient_id)
-                )
-            )
-            | (
-                (Grant.resource_kind == "folder")
-                & Grant.resource_id.in_(select(_Folder.id).where(_Folder.patient_id == patient_id))
-            )
-        )
+        # Whole record, a study in it, a folder in it: the joins above
+        # resolved each to its patient.
+        q = q.where(Patient.id == patient_id)
     q = q.order_by(ShareLink.created_at.desc()).limit(capped)
     rows = (await db.execute(q)).all()
     items = []
     for row in rows:
-        link, grant, j_status, j_done, j_total = row
+        link, grant, j_status, j_done, j_total, grantor_name, patient_name = row
         prep = (str(j_status), j_done, j_total) if j_status is not None else None
-        items.append(_link_out(link, grant, prep=prep))
+        items.append(
+            _link_out(link, grant, prep=prep, grantor_name=grantor_name, patient_name=patient_name)
+        )
     return ShareLinkListOut(items=items)
 
 
@@ -1620,8 +1646,11 @@ def _require_link_password(link: ShareLink, supplied: str | None) -> None:
     ``/verify``, and the token forms of claim and bind. Same answer as
     ``/verify`` gives, so the landing page handles it in one place.
     """
-    if link.password_hash and (not supplied or not verify_password(supplied, link.password_hash)):
-        raise HTTPException(status_code=401, detail={"reason": "invalid_password"})
+    if not link.password_hash:
+        return
+    if supplied and share_password_matches(supplied, link.password_hash):
+        return
+    raise HTTPException(status_code=401, detail={"reason": "invalid_password"})
 
 
 class LinkPossession(enum.Enum):
@@ -3056,6 +3085,14 @@ async def publish_study(
     if study is None:
         raise HTTPException(status_code=404, detail="study not found")
     await _require_on_study(db, user=user, study=study, action=PUBLISH)
+    if study.contribution_tier != "t4":
+        # The database refuses it too (ck_imaging_studies_public_tier_t4);
+        # without this the caller got the constraint as a 500.
+        raise problem(
+            409,
+            "study_not_publishable",
+            "only a study contributed under an open licence can be made public",
+        )
     study.is_public = True
     await db.commit()
     return {"is_public": True}
@@ -3293,7 +3330,6 @@ def _safe_filename(name: str, fallback: str) -> str:
     collapses whitespace, and falls back to ``fallback`` when the result
     is empty. Keeps the file extension if one is provided.
     """
-    import re
 
     cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", (name or "").strip("._"))
     cleaned = cleaned.strip("_")

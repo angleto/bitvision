@@ -522,19 +522,24 @@ async def _get_patient_or_404(
 _PATIENT_SCOPES = ("personal", "mine", "shared", "public", "all")
 
 
-async def _load_patient_contacts(db: AsyncSession, patient_id: uuid.UUID) -> list[PatientContact]:
-    """Pull the patient's contacts from the dedicated table and project
-    each row to the public ``PatientContact`` Pydantic shape. Used by
-    every endpoint that needs to surface contacts on a ``PatientOut``
-    (both reads and post-write responses)."""
+async def _load_patient_contacts(
+    db: AsyncSession, patient: Patient, *, reader: User | None
+) -> list[PatientContact]:
+    """The patient's contacts as ``reader`` may see them, projected from the
+    dedicated table to the public ``PatientContact`` shape. Used by every
+    endpoint that surfaces contacts on a ``PatientOut`` (reads and post-write
+    responses), so the redaction happens here and nowhere else."""
     from datetime import UTC, datetime
 
     from sqlalchemy import or_, select
 
     from bvphoenix.db.models import Grant
     from bvphoenix.services import patient_contacts as svc
+    from bvphoenix.services.permissions import reads_people
 
-    rows = await svc.list_contacts(db, patient_id)
+    if not reads_people(reader, patient):
+        return []
+    rows = await svc.list_contacts(db, patient.id)
 
     # A contact carries delegation pointers (``delegation_grant_id`` etc.)
     # even after its grant is revoked or expired — the pointers are only

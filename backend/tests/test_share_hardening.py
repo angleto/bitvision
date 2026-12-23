@@ -14,12 +14,14 @@ shape of the failure for one canonical caller.
 
 Also covers:
 
-* ``_autogen_password`` shape — 24 chars, restricted alphabet,
-  no ambiguous characters (I/O/L/0/1).
+* the generated password (``services.share_password``): readable aloud,
+  and accepted the way people type it.
 * ``ActorContext.kind='link'`` round-trip through the dataclass.
 """
 
 from __future__ import annotations
+
+import re
 
 import pytest
 from fastapi import HTTPException
@@ -27,9 +29,10 @@ from fastapi import HTTPException
 from bvphoenix.api.sharing import (
     ShareCreateIn,
     ShareTarget,
-    _autogen_password,
     _validate_share_create,
 )
+from bvphoenix.auth.passwords import hash_password
+from bvphoenix.services.share_password import generate_share_password, share_password_matches
 from bvphoenix.services.versioning import ActorContext
 
 
@@ -109,16 +112,25 @@ def test_invalid_mode_is_rejected_at_pydantic() -> None:
         )
 
 
-def test_autogen_password_length_and_alphabet() -> None:
-    pwd = _autogen_password()
-    assert len(pwd) == 24
-    # Restricted alphabet: no ambiguous I / O / L / 0 / 1 characters.
-    forbidden = set("IOl01")
-    assert not (set(pwd) & forbidden)
-    # Multiple calls must not collapse to the same value (entropy floor
-    # check — not a proper randomness test, but catches a stuck PRNG).
-    seen = {_autogen_password() for _ in range(10)}
-    assert len(seen) == 10
+def test_a_generated_password_can_be_dictated() -> None:
+    """Seen as 24 mixed-case characters until 2026-12-23."""
+    pwd = generate_share_password()
+    assert re.fullmatch(r"[a-z2-9]{4}(-[a-z2-9]{4}){2}", pwd)
+    # Nothing that looks like something else on a screen or on paper.
+    assert not set(pwd) & set("ilo01")
+    # Not a randomness test: it catches a stuck generator.
+    assert len({generate_share_password() for _ in range(10)}) == 10
+
+
+def test_a_password_is_accepted_the_way_people_type_it() -> None:
+    generated = hash_password("kf7m-3tqd-x9hw")
+    for typed in ("kf7m-3tqd-x9hw", "KF7M 3TQD X9HW", " kf7m3tqdx9hw "):
+        assert share_password_matches(typed, generated)
+    assert not share_password_matches("kf7m-3tqd-x9hv", generated)
+    # One the grantor chose stays exact.
+    chosen = hash_password("Rosa 1958")
+    assert share_password_matches("Rosa 1958", chosen)
+    assert not share_password_matches("rosa 1958", chosen)
 
 
 def test_actor_context_link_kind_round_trip() -> None:

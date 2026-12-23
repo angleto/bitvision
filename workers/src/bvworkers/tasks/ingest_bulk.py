@@ -393,13 +393,21 @@ async def _ensure_subfolder(
     patient_id was provided (root-of-workspace ingest, can't anchor a
     subfolder safely — fall back to flat ingest in the caller).
     """
-    from bvphoenix.db.models import Folder
+    from bvphoenix.db.models import Folder, Patient
+    from bvphoenix.services.folders import get_or_create_root_folder
     from sqlalchemy import select
 
     # An ISO without a patient or parent has nowhere stable to live.
     # Returning None makes the caller skip the wrap.
     if patient_id is None and parent_folder_id is None:
         return None
+    if parent_folder_id is None:
+        # The database files a folder without a parent under the record's
+        # root, so that is where an earlier import of this ISO is looked for.
+        patient = await db.get(Patient, patient_id)
+        if patient is None:
+            return None
+        parent_folder_id = (await get_or_create_root_folder(db, patient)).id
 
     existing = (
         await db.execute(
