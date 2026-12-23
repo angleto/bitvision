@@ -10,6 +10,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { useModal } from "@/components/ModalHost";
 import {
   ApiError,
   type CalendarSubscription,
@@ -27,6 +28,7 @@ function errText(e: unknown): string {
 
 function PatientSubscriptionRow({ patient }: { patient: Patient }): React.JSX.Element {
   const t = useTranslations("settingsCalendar");
+  const modal = useModal();
   const [sub, setSub] = useState<CalendarSubscription | null>(null);
   const [loaded, setLoaded] = useState(false);
   // The address opens the calendar to whoever has it, so only who may share
@@ -82,7 +84,7 @@ function PatientSubscriptionRow({ patient }: { patient: Patient }): React.JSX.El
 
   async function revoke(): Promise<void> {
     if (sub === null) return;
-    if (typeof window !== "undefined" && !window.confirm(t("revokeConfirm"))) return;
+    if (!(await modal.confirm({ message: t("revokeConfirm"), destructive: true }))) return;
     setBusy(true);
     setError(null);
     try {

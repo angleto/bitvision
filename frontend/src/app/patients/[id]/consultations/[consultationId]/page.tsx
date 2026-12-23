@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
@@ -17,6 +17,7 @@ import {
   consultationsApi,
   proposalsApi,
 } from "@/lib/api";
+import { formatInZone } from "@/lib/event_dates";
 import { useRecordPowers } from "@/lib/useRecordPowers";
 
 type Tab = "summary" | "findings" | "recommendations" | "citations";
@@ -26,6 +27,8 @@ export default function ConsultationDetailPage() {
   const tA = useTranslations("actions");
   const tC = useTranslations("consultationDetail");
   const tCp = useTranslations("consultationDetailPage");
+  const tR = useTranslations("reportContent");
+  const locale = useLocale();
 
   const [data, setData] = useState<ConsultationDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -45,9 +48,9 @@ export default function ConsultationDetailPage() {
       const d = await consultationsApi.detail(params.consultationId);
       setData(d);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "load failed");
+      setErr(e instanceof ApiError ? e.message : tCp("loadFailed"));
     }
-  }, [params.consultationId]);
+  }, [params.consultationId, tCp]);
 
   // Look up the proposal tied to this consultation, if any. F12.1 maps
   // a consultation 1:1 with a proposal once it transitions to submitted.
@@ -82,7 +85,7 @@ export default function ConsultationDetailPage() {
       setSignNote("");
       await refresh();
     } catch (e) {
-      setActionErr(e instanceof ApiError ? e.message : "sign failed");
+      setActionErr(e instanceof ApiError ? e.message : tCp("signFailed"));
     } finally {
       setBusy(false);
     }
@@ -90,7 +93,7 @@ export default function ConsultationDetailPage() {
 
   async function handleReject() {
     if (!rejectReason.trim()) {
-      setActionErr("Indica un motivo");
+      setActionErr(tCp("rejectReasonRequired"));
       return;
     }
     setBusy(true);
@@ -101,7 +104,7 @@ export default function ConsultationDetailPage() {
       setRejectReason("");
       await refresh();
     } catch (e) {
-      setActionErr(e instanceof ApiError ? e.message : "reject failed");
+      setActionErr(e instanceof ApiError ? e.message : tCp("rejectFailed"));
     } finally {
       setBusy(false);
     }
@@ -116,7 +119,7 @@ export default function ConsultationDetailPage() {
   if (!data)
     return (
       <main>
-        <p className="meta">Loading...</p>
+        <p className="meta">{tA("loading")}</p>
       </main>
     );
 
@@ -142,9 +145,10 @@ export default function ConsultationDetailPage() {
         <ConsultationBadges c={data} />
       </div>
       <p className="meta" style={{ fontSize: "0.8rem" }}>
-        Creato {new Date(data.created_at).toLocaleString()}
-        {data.signed_at && ` · firmato ${new Date(data.signed_at).toLocaleString()}`}
-        {data.rejected_at && ` · rifiutato ${new Date(data.rejected_at).toLocaleString()}`}
+        {tCp("createdAt", { date: formatInZone(data.created_at, locale) })}
+        {data.signed_at && ` · ${tCp("signedAt", { date: formatInZone(data.signed_at, locale) })}`}
+        {data.rejected_at &&
+          ` · ${tCp("rejectedAt", { date: formatInZone(data.rejected_at, locale) })}`}
       </p>
 
       <div
@@ -155,11 +159,16 @@ export default function ConsultationDetailPage() {
           marginTop: "1rem",
         }}
       >
-        <TabButton label="Sommario" tab="summary" active={tab} onClick={setTab} />
-        <TabButton label="Findings" tab="findings" active={tab} onClick={setTab} />
-        <TabButton label="Raccomandazioni" tab="recommendations" active={tab} onClick={setTab} />
+        <TabButton label={tCp("tabSummary")} tab="summary" active={tab} onClick={setTab} />
+        <TabButton label={tR("findings")} tab="findings" active={tab} onClick={setTab} />
         <TabButton
-          label={`Citazioni (${data.citations.length})`}
+          label={tR("recommendations")}
+          tab="recommendations"
+          active={tab}
+          onClick={setTab}
+        />
+        <TabButton
+          label={tCp("tabCitations", { n: data.citations.length })}
           tab="citations"
           active={tab}
           onClick={setTab}

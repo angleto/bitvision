@@ -4,6 +4,9 @@ import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "re
 
 interface Props {
   label: ReactNode;
+  /** Read after the label by assistive technology, where the label alone
+   *  ("More") would name several buttons of the same page. */
+  about?: string;
   title?: string;
   /** Close as soon as something inside is activated. Off for a panel that
    *  holds controls (theme, language) the person may use one after another. */
@@ -16,7 +19,7 @@ interface Props {
  * ARIA menu: the panels hold links and form controls, which ``role="menu"``
  * does not allow and which screen readers then announce wrongly.
  */
-export default function HeaderMenu({ label, title, closeOnSelect = true, children }: Props) {
+export default function HeaderMenu({ label, about, title, closeOnSelect = true, children }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -57,6 +60,7 @@ export default function HeaderMenu({ label, title, closeOnSelect = true, childre
         onClick={() => setOpen((v) => !v)}
       >
         {label}
+        {about && <span className="visually-hidden"> {about}</span>}
         <span aria-hidden className="header-menu__caret" />
       </button>
       {open && (

@@ -11,10 +11,11 @@
 // Lives on the privacy page beside the current consent toggles + the
 // PHR-Bundle export. Collapsed by default; fetches lazily on first open.
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { ApiError, type ConsentLedger, gdprApi } from "@/lib/api";
+import { formatInZone } from "@/lib/event_dates";
 
 // Friendly i18n label per account consent kind. Unknown kinds fall back to
 // the raw kind so a newly added consent still renders (just unlabelled).
@@ -30,6 +31,7 @@ const KIND_KEYS: Record<string, string> = {
 
 export default function ConsentLedgerPanel() {
   const t = useTranslations("consentLedger");
+  const locale = useLocale();
   const [data, setData] = useState<ConsentLedger | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -103,7 +105,7 @@ export default function ConsentLedgerPanel() {
                     key={`${ev.at}:${ev.scope}:${ev.kind ?? ev.study_id ?? ""}:${ev.action}:${i}`}
                   >
                     <td style={{ whiteSpace: "nowrap", paddingRight: "0.6rem" }}>
-                      {new Date(ev.at).toLocaleString()}
+                      {formatInZone(ev.at, locale)}
                     </td>
                     <td style={{ paddingRight: "0.6rem" }}>
                       <span

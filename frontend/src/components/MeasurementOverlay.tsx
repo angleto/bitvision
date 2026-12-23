@@ -50,6 +50,7 @@ const DEFAULT_COLOR: Record<MeasurementKind, string> = {
 export default function MeasurementOverlay({ spacingX, spacingY, sampleAt, onSave }: Props) {
   const modal = useModal();
   const tm = useTranslations("viewer");
+  const tMeas = useTranslations("measurementOverlay");
   const [tool, setTool] = useState<Tool>("none");
   const [pending, setPending] = useState<Pt[]>([]);
   const [freehandActive, setFreehandActive] = useState(false);
@@ -171,7 +172,7 @@ export default function MeasurementOverlay({ spacingX, spacingY, sampleAt, onSav
       <svg
         ref={svgRef}
         role="img"
-        aria-label="Measurements overlay"
+        aria-label={tMeas("overlay")}
         onClick={onClick}
         onDoubleClick={onDblClick}
         onPointerDown={onPointerDown}
@@ -197,18 +198,18 @@ export default function MeasurementOverlay({ spacingX, spacingY, sampleAt, onSav
         )}
       </svg>
 
-      <h2>Measurements</h2>
+      <h2>{tMeas("title")}</h2>
       <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
         {(
           [
-            ["distance", "Distance"],
-            ["angle", "Angle"],
-            ["area", "Area"],
-            ["ellipse", "Ellipse"],
-            ["freehand", "Freehand"],
-            ["arrow", "Arrow"],
-            ["text", "Text"],
-            ["probe", "Probe"],
+            ["distance", tm("toolDistance")],
+            ["angle", tm("toolAngle")],
+            ["area", tm("toolArea")],
+            ["ellipse", tm("toolEllipse")],
+            ["freehand", tm("toolFreehand")],
+            ["arrow", tm("toolArrow")],
+            ["text", tm("toolText")],
+            ["probe", tm("toolProbe")],
           ] as [Tool, string][]
         ).map(([t, label]) => (
           <button
@@ -226,20 +227,20 @@ export default function MeasurementOverlay({ spacingX, spacingY, sampleAt, onSav
         ))}
         {measurements.length > 0 && (
           <button type="button" className="viewer-btn" onClick={() => setMeasurements([])}>
-            Clear all
+            {tm("clearAll")}
           </button>
         )}
       </div>
       {tool !== "none" && (
         <p className="meta" style={{ fontSize: "0.7rem", marginTop: "0.3rem" }}>
-          {tool === "distance" && "Click two points to measure distance."}
-          {tool === "angle" && "Click three points: first arm, vertex, second arm."}
-          {tool === "area" && "Click polygon vertices. Double-click to close."}
-          {tool === "ellipse" && "Click two opposite corners of the ellipse bounding box."}
-          {tool === "freehand" && "Drag to trace a freehand path. Release to finish."}
-          {tool === "arrow" && "Click tail, then head."}
-          {tool === "text" && "Click to place a text annotation."}
-          {tool === "probe" && "Click a pixel to read its value."}
+          {tool === "distance" && tMeas("hint.distance")}
+          {tool === "angle" && tMeas("hint.angle")}
+          {tool === "area" && tMeas("hint.area")}
+          {tool === "ellipse" && tMeas("hint.ellipse")}
+          {tool === "freehand" && tMeas("hint.freehand")}
+          {tool === "arrow" && tMeas("hint.arrow")}
+          {tool === "text" && tMeas("hint.text")}
+          {tool === "probe" && tMeas("hint.probe")}
         </p>
       )}
       {measurements.length > 0 && (

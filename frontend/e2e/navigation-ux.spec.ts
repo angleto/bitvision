@@ -224,11 +224,12 @@ test.describe("Patient page tab persistence", () => {
     // The contract: every supported tab must be addressable via
     // ``?view=<value>`` so refresh, bookmarks, and deep-links from
     // other pages restore the user's last view. We verify the
-    // mapping once per tab.
+    // mapping for the tabs in sight; the others sit behind "Altro".
     for (const [param, name] of [
-      ["drive", "Drive"],
-      ["documents", "Documenti"],
-      ["provenance", "Provenance"],
+      ["drive", "Documenti ed esami"],
+      ["events", "Storia clinica"],
+      ["tasks", "Da fare"],
+      ["shares", "Persone e accessi"],
     ] as const) {
       const url =
         param === "drive" ? `/patients/${PATIENT_ID}` : `/patients/${PATIENT_ID}?view=${param}`;
@@ -293,14 +294,14 @@ test.describe("Site-header navigation", () => {
       "href",
       "/patients",
     );
-    // Pazienti.
-    const patientsLink = banner.getByRole("link", { name: "Pazienti" });
+    // Fascicoli.
+    const patientsLink = banner.getByRole("link", { name: "Fascicoli" });
     await expect(patientsLink).toHaveAttribute("href", "/patients");
     // Carica (upload).
     await expect(banner.getByRole("link", { name: "Carica" })).toHaveAttribute("href", "/upload");
     // Less frequent destinations sit one click away, in named menus.
     await banner.getByRole("button", { name: "Altro" }).click();
-    await expect(banner.getByRole("link", { name: "Tag" })).toHaveAttribute("href", "/tags");
+    await expect(banner.getByRole("link", { name: "Etichette" })).toHaveAttribute("href", "/tags");
     await banner.getByRole("button", { name: /E2E Tester/ }).click();
     await expect(banner.getByRole("link", { name: "Impostazioni" })).toHaveAttribute(
       "href",
@@ -421,25 +422,31 @@ test.describe("Tab click adds to history", () => {
     await setup(page);
 
     await page.goto(`/patients/${PATIENT_ID}`);
-    await expect(page.getByRole("tab", { name: "Drive" })).toHaveAttribute("aria-selected", "true");
-
-    // Click into Documenti — URL must update.
-    await page.getByRole("tab", { name: "Documenti" }).click();
-    await expect(page).toHaveURL(/[?&]view=documents/);
-    await expect(page.getByRole("tab", { name: "Documenti" })).toHaveAttribute(
+    await expect(page.getByRole("tab", { name: "Documenti ed esami" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
 
-    // Browser back: should restore the Drive tab thanks to ``router.push``.
-    await page.goBack();
-    await expect(page).not.toHaveURL(/view=documents/);
-    await expect(page.getByRole("tab", { name: "Drive" })).toHaveAttribute("aria-selected", "true");
+    // Click into the clinical history — URL must update.
+    await page.getByRole("tab", { name: "Storia clinica" }).click();
+    await expect(page).toHaveURL(/[?&]view=events/);
+    await expect(page.getByRole("tab", { name: "Storia clinica" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
 
-    // And forward returns to Documenti.
+    // Browser back: should restore the first tab thanks to ``router.push``.
+    await page.goBack();
+    await expect(page).not.toHaveURL(/view=events/);
+    await expect(page.getByRole("tab", { name: "Documenti ed esami" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    // And forward returns to it.
     await page.goForward();
-    await expect(page).toHaveURL(/[?&]view=documents/);
-    await expect(page.getByRole("tab", { name: "Documenti" })).toHaveAttribute(
+    await expect(page).toHaveURL(/[?&]view=events/);
+    await expect(page.getByRole("tab", { name: "Storia clinica" })).toHaveAttribute(
       "aria-selected",
       "true",
     );

@@ -41,21 +41,9 @@ export default function SendStudyButton({
           }}
           title={t("title")}
           aria-label={t("title")}
-          style={{
-            width: 22,
-            height: 22,
-            padding: 0,
-            borderRadius: 6,
-            border: "1px solid var(--bv-brand, #e96b1f)",
-            background: "var(--bv-card-bg, #fff)",
-            color: "var(--bv-brand, #e96b1f)",
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
+          className="icon-btn"
         >
-          <SendIcon size={12} />
+          <SendIcon size={18} />
         </button>
         <SendStudyDialog
           studyId={studyId}

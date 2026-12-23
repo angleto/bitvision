@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -11,18 +12,24 @@ import { ApiError, studiesApi } from "@/lib/api";
 
 const ComparisonLayout = dynamic(() => import("@/components/ComparisonLayout"), {
   ssr: false,
-  loading: () => <div style={{ padding: "2rem", color: "#bbb" }}>loading…</div>,
+  loading: () => <LayoutLoading />,
 });
+
+function LayoutLoading() {
+  const t = useTranslations("seriesCompare");
+  return <div style={{ padding: "2rem", color: "#bbb" }}>{t("layoutLoading")}</div>;
+}
 
 const MAX_PANES = 4;
 type Axis = "axial" | "sagittal" | "coronal";
 
 export default function ComparePage() {
+  const t = useTranslations("seriesCompare");
   return (
     <Suspense
       fallback={
         <main>
-          <p className="meta">Loading…</p>
+          <p className="meta">{t("loading")}</p>
         </main>
       }
     >
@@ -32,6 +39,7 @@ export default function ComparePage() {
 }
 
 function CompareView() {
+  const t = useTranslations("seriesCompare");
   const search = useSearchParams();
   const [panes, setPanes] = useState<ComparisonPane[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -72,11 +80,14 @@ function CompareView() {
           .series(id)
           .then((s) => ({
             seriesId: s.id,
-            label: `${s.modality ?? "?"} · ${s.series_description ?? `series #${s.series_number ?? "?"}`}`,
+            label: `${s.modality ?? "?"} · ${s.series_description ?? t("seriesNumber", { number: String(s.series_number ?? "?") })}`,
           }))
           .catch((e) => ({
             seriesId: id,
-            label: `series ${id.slice(0, 8)} (${e instanceof ApiError ? e.message : "error"})`,
+            label: t("seriesFailed", {
+              id: id.slice(0, 8),
+              detail: e instanceof ApiError ? e.message : t("errorWord"),
+            }),
           })),
       ),
     ).then((resolved) => {
@@ -85,7 +96,8 @@ function CompareView() {
     return () => {
       cancelled = true;
     };
-  }, [initialIds]);
+    // ``t`` only rebuilds the pane labels; volumes stay cached by series id.
+  }, [initialIds, t]);
 
   const addPane = (seriesId: string, label: string) => {
     setPanes((prev) => {
@@ -112,17 +124,14 @@ function CompareView() {
       </div>
       <aside className="viewer-layout__sidebar">
         <Link href="/studies" style={{ color: "#9cb9e6" }}>
-          ← studies
+          {t("backToStudies")}
         </Link>
-        <h2>Compare</h2>
+        <h2>{t("title")}</h2>
         <p className="meta" style={{ fontSize: "0.7rem" }}>
-          Up to {MAX_PANES} series side-by-side. Panes are independent by default; toggle the
-          options below to sync slice scroll or window/level across all panes.
+          {t("intro", { max: MAX_PANES })}
         </p>
 
-        <h2>
-          Panes ({panes.length}/{MAX_PANES})
-        </h2>
+        <h2>{t("panes", { count: panes.length, max: MAX_PANES })}</h2>
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           {panes.map((p, i) => (
             <div
@@ -150,7 +159,7 @@ function CompareView() {
                   cursor: "pointer",
                   fontSize: "0.9rem",
                 }}
-                title="Remove"
+                title={t("remove")}
               >
                 ×
               </button>
@@ -163,11 +172,11 @@ function CompareView() {
             onClick={() => setPickerOpen(true)}
             style={{ fontSize: "0.75rem", marginTop: 4 }}
           >
-            {panes.length >= MAX_PANES ? "Max panes reached" : "+ Add series"}
+            {panes.length >= MAX_PANES ? t("maxReached") : t("addSeries")}
           </button>
         </div>
 
-        <h2>Axis</h2>
+        <h2>{t("axis")}</h2>
         <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap" }}>
           {(["axial", "sagittal", "coronal"] as Axis[]).map((a) => (
             <button
@@ -177,12 +186,12 @@ function CompareView() {
               style={{ fontSize: "0.7rem", padding: "0.2rem 0.45rem" }}
               onClick={() => setAxis(a)}
             >
-              {a}
+              {t(`plane.${a}`)}
             </button>
           ))}
         </div>
 
-        <h2>Sync</h2>
+        <h2>{t("sync")}</h2>
         <label
           className="meta"
           style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.75rem" }}
@@ -192,17 +201,17 @@ function CompareView() {
             checked={syncScroll}
             onChange={(e) => setSyncScroll(e.target.checked)}
           />
-          Sync slice scroll
+          {t("syncScroll")}
         </label>
         <label
           className="meta"
           style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.75rem" }}
         >
           <input type="checkbox" checked={syncWL} onChange={(e) => setSyncWL(e.target.checked)} />
-          Sync window / level
+          {t("syncWL")}
         </label>
         <p className="meta" style={{ fontSize: "0.65rem", marginTop: "0.3rem" }}>
-          Scroll = slice · Drag = W/L · Middle-drag = pan · Ctrl+Scroll = zoom
+          {t("mouseHint")}
         </p>
       </aside>
 

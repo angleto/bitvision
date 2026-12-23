@@ -288,6 +288,7 @@ function Toolbar({
   onToggleRaw: () => void;
   rawModeTitle: string;
 }) {
+  const t = useTranslations("evidence.editor");
   if (!editor) return null;
   // Formatting buttons are disabled in raw markdown mode because they
   // would target the (hidden) ProseMirror state instead of the
@@ -310,7 +311,7 @@ function Toolbar({
         active={editor.isActive("bold")}
         disabled={fmtDisabled}
         onClick={() => editor.chain().focus().toggleBold().run()}
-        title="Bold (Ctrl+B)"
+        title={t("bold")}
       >
         <strong>B</strong>
       </ToolbarButton>
@@ -319,7 +320,7 @@ function Toolbar({
         active={editor.isActive("italic")}
         disabled={fmtDisabled}
         onClick={() => editor.chain().focus().toggleItalic().run()}
-        title="Italic (Ctrl+I)"
+        title={t("italic")}
       >
         <em>I</em>
       </ToolbarButton>
@@ -329,7 +330,7 @@ function Toolbar({
         active={editor.isActive("heading", { level: 1 })}
         disabled={fmtDisabled}
         onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-        title="Heading 1"
+        title={t("heading1")}
       >
         H1
       </ToolbarButton>
@@ -338,7 +339,7 @@ function Toolbar({
         active={editor.isActive("heading", { level: 2 })}
         disabled={fmtDisabled}
         onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-        title="Heading 2"
+        title={t("heading2")}
       >
         H2
       </ToolbarButton>
@@ -347,7 +348,7 @@ function Toolbar({
         active={editor.isActive("heading", { level: 3 })}
         disabled={fmtDisabled}
         onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-        title="Heading 3"
+        title={t("heading3")}
       >
         H3
       </ToolbarButton>
@@ -357,7 +358,7 @@ function Toolbar({
         active={editor.isActive("bulletList")}
         disabled={fmtDisabled}
         onClick={() => editor.chain().focus().toggleBulletList().run()}
-        title="Bullet list"
+        title={t("bulletList")}
       >
         ·≡
       </ToolbarButton>
@@ -366,7 +367,7 @@ function Toolbar({
         active={editor.isActive("orderedList")}
         disabled={fmtDisabled}
         onClick={() => editor.chain().focus().toggleOrderedList().run()}
-        title="Ordered list"
+        title={t("orderedList")}
       >
         1.
       </ToolbarButton>
@@ -375,7 +376,7 @@ function Toolbar({
         active={editor.isActive("blockquote")}
         disabled={fmtDisabled}
         onClick={() => editor.chain().focus().toggleBlockquote().run()}
-        title="Quote"
+        title={t("quote")}
       >
         ❝
       </ToolbarButton>
@@ -384,13 +385,13 @@ function Toolbar({
         active={editor.isActive("code")}
         disabled={fmtDisabled}
         onClick={() => editor.chain().focus().toggleCode().run()}
-        title="Inline code"
+        title={t("inlineCode")}
       >
         {"</>"}
       </ToolbarButton>
       <span style={{ flex: 1 }} />
       <ToolbarButton editor={editor} active={rawMode} onClick={onToggleRaw} title={rawModeTitle}>
-        {rawMode ? "WYSIWYG" : "MD"}
+        {rawMode ? t("modeRich") : t("modeRaw")}
       </ToolbarButton>
     </div>
   );

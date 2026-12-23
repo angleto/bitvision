@@ -9,13 +9,7 @@ import { useAuth } from "@/lib/auth-context";
 
 export default function UploadPage() {
   return (
-    <Suspense
-      fallback={
-        <main>
-          <p className="meta">Loading…</p>
-        </main>
-      }
-    >
+    <Suspense fallback={null}>
       <UploadPageInner />
     </Suspense>
   );
@@ -37,36 +31,18 @@ function UploadPageInner() {
   }, [status, user, router]);
 
   // Both params are optional: when provided, the uploader forwards them
-  // to /api/upload/bulk so the server can attach everything to a given
+  // to the upload session so the server can attach everything to a given
   // patient/folder instead of creating orphan studies.
   const patientId = params.get("patient_id") ?? undefined;
   const targetFolderId = params.get("folder_id") ?? undefined;
 
   return (
-    <main>
+    <main className="uploader-page">
       <h1>{t("pageTitle")}</h1>
-      <p
-        className="meta"
-        // ``pageIntro`` carries inline ``<code>`` and ``<strong>`` tags
-        // for emphasis; ``t.raw`` returns the raw string and we pass
-        // it through ``dangerouslySetInnerHTML`` since the markup is
-        // controlled (lives in the i18n bundle, not user input).
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: source is the static i18n bundle, not user input.
-        dangerouslySetInnerHTML={{ __html: t.raw("pageIntro") as string }}
-      />
-
-      {status === "ready" && user ? (
+      <p className="meta">{t("pageIntro")}</p>
+      {status === "ready" && user && (
         <UniversalUploader patientId={patientId} targetFolderId={targetFolderId} />
-      ) : (
-        <p className="meta">Loading…</p>
       )}
-
-      <p
-        className="meta"
-        style={{ marginTop: "2rem" }}
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: source is the static i18n bundle, not user input.
-        dangerouslySetInnerHTML={{ __html: t.raw("pageHintCli") as string }}
-      />
     </main>
   );
 }

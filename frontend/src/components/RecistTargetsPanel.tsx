@@ -145,7 +145,7 @@ export default function RecistTargetsPanel({
         refreshKey={refreshKey}
       />
 
-      {err && <p className="error">{err}</p>}
+      {err && <p className="error">{err === "load failed" ? t("recist.loadFailed") : err}</p>}
 
       <section style={{ display: "grid", gap: "0.4rem" }}>
         <h4 style={{ margin: 0, fontSize: "0.82rem" }}>{t("recist.baselineCandidates")}</h4>
@@ -181,7 +181,7 @@ export default function RecistTargetsPanel({
                   });
                   afterChange();
                 } catch (e) {
-                  setErr(e instanceof ApiError ? e.message : "designate failed");
+                  setErr(e instanceof ApiError ? e.message : t("recist.designateFailed"));
                 } finally {
                   setBusy(false);
                 }
@@ -230,7 +230,7 @@ export default function RecistTargetsPanel({
                   });
                   afterChange();
                 } catch (e) {
-                  setErr(e instanceof ApiError ? e.message : "link failed");
+                  setErr(e instanceof ApiError ? e.message : t("recist.linkFailed"));
                 } finally {
                   setBusy(false);
                 }

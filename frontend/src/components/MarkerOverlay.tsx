@@ -53,6 +53,7 @@
 // a timer).
 
 import * as cs from "@cornerstonejs/core";
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import type { Marker } from "@/lib/api";
@@ -251,6 +252,7 @@ export default function MarkerOverlay({
   focusedMarkerId,
   onMarkerClick,
 }: Props) {
+  const t = useTranslations("markerOverlay");
   // Bump on every CAMERA_MODIFIED so the SVG re-renders at the new
   // canvas coords. Cornerstone dispatches the event on the element
   // first; subscribing there is cheaper than the global
@@ -344,7 +346,7 @@ export default function MarkerOverlay({
   return (
     <svg
       role="img"
-      aria-label="Marker overlay"
+      aria-label={t("overlay")}
       style={{
         position: "absolute",
         inset: 0,
@@ -360,7 +362,7 @@ export default function MarkerOverlay({
         zIndex: 3,
       }}
     >
-      <title>Marker overlay</title>
+      <title>{t("overlay")}</title>
       {projected.map((p) => {
         // Class colour when the marker is linked to a finding; else the
         // legacy geometry-kind colour (bbox.lesion / fiducial / text-overlay).

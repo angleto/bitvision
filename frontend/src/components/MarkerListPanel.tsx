@@ -676,11 +676,7 @@ export default function MarkerListPanel({
                     </span>
                     <span
                       className="badge"
-                      title={
-                        r.targetScope === "series"
-                          ? "Attached to this series"
-                          : "Attached to the whole study"
-                      }
+                      title={r.targetScope === "series" ? t("attachedSeries") : t("attachedStudy")}
                       style={{
                         fontSize: "0.6rem",
                         padding: "0.05rem 0.25rem",
@@ -690,7 +686,7 @@ export default function MarkerListPanel({
                         letterSpacing: "0.04em",
                       }}
                     >
-                      {r.targetScope === "series" ? "ser" : "stu"}
+                      {r.targetScope === "series" ? t("scopeSeries") : t("scopeStudy")}
                     </span>
                     <span
                       style={{

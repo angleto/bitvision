@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import NativeDialog from "@/components/NativeDialog";
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export default function SeriesPicker({ open, onClose, onPick, excludeSeriesIds = [] }: Props) {
+  const t = useTranslations("seriesPicker");
   const [studies, setStudies] = useState<Study[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -72,22 +74,20 @@ export default function SeriesPicker({ open, onClose, onPick, excludeSeriesIds =
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 style={{ margin: 0, fontSize: "1rem" }}>Pick a series</h2>
+          <h2 style={{ margin: 0, fontSize: "1rem" }}>{t("title")}</h2>
           <button
             type="button"
             className="viewer-btn"
             onClick={onClose}
             style={{ fontSize: "0.75rem" }}
           >
-            Close
+            {t("close")}
           </button>
         </div>
 
-        {err && <p style={{ color: "#f88" }}>{err}</p>}
-        {!studies && !err && <p className="meta">Loading…</p>}
-        {studies && studies.length === 0 && (
-          <p className="meta">No recent studies. Upload or load a study first.</p>
-        )}
+        {err && <p style={{ color: "#f88" }}>{err === "load failed" ? t("loadFailed") : err}</p>}
+        {!studies && !err && <p className="meta">{t("loading")}</p>}
+        {studies && studies.length === 0 && <p className="meta">{t("noStudies")}</p>}
 
         <div style={{ marginTop: "0.75rem", display: "flex", flexDirection: "column", gap: 4 }}>
           {studies?.map((s) => (
@@ -106,7 +106,7 @@ export default function SeriesPicker({ open, onClose, onPick, excludeSeriesIds =
                 }}
               >
                 <div style={{ fontSize: "0.85rem" }}>
-                  {s.study_description ?? "(no description)"}
+                  {s.study_description ?? t("noDescription")}
                 </div>
                 <div className="meta" style={{ fontSize: "0.7rem" }}>
                   {s.study_date ?? "—"} · {s.modalities.join(", ") || "?"}
@@ -114,10 +114,10 @@ export default function SeriesPicker({ open, onClose, onPick, excludeSeriesIds =
               </button>
               {expandedId === s.id && (
                 <div style={{ padding: "0.25rem 0.5rem 0.5rem 0.5rem" }}>
-                  {loadingSeriesFor === s.id && <p className="meta">Loading series…</p>}
+                  {loadingSeriesFor === s.id && <p className="meta">{t("loadingSeries")}</p>}
                   {seriesByStudy[s.id]?.map((ser) => {
                     const disabled = excludeSeriesIds.includes(ser.id);
-                    const label = `${ser.modality ?? "?"} · ${ser.series_description ?? `series #${ser.series_number ?? "?"}`}`;
+                    const label = `${ser.modality ?? "?"} · ${ser.series_description ?? t("seriesNumber", { number: String(ser.series_number ?? "?") })}`;
                     return (
                       <button
                         key={ser.id}
@@ -140,16 +140,16 @@ export default function SeriesPicker({ open, onClose, onPick, excludeSeriesIds =
                           cursor: disabled ? "not-allowed" : "pointer",
                           fontSize: "0.75rem",
                         }}
-                        title={disabled ? "Already in comparison" : "Add to comparison"}
+                        title={disabled ? t("alreadyIn") : t("add")}
                       >
                         {label}
-                        {disabled ? " · (already added)" : ""}
+                        {disabled ? ` · ${t("alreadyAdded")}` : ""}
                       </button>
                     );
                   })}
                   {seriesByStudy[s.id]?.length === 0 && (
                     <p className="meta" style={{ fontSize: "0.7rem" }}>
-                      No series in this study.
+                      {t("noSeries")}
                     </p>
                   )}
                 </div>

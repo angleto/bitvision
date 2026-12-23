@@ -17,9 +17,16 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type CSSProperties, useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import EventDrawer from "@/components/EventDrawer";
+import FilterPanel, {
+  FilterChip,
+  FilterDates,
+  FilterGroup,
+  SortSelect,
+  useClearParams,
+} from "@/components/FilterPanel";
 import TaskDrawer from "@/components/TaskDrawer";
 import TimelineEventDot from "@/components/TimelineEventDot";
 import TimelineTaskDot from "@/components/TimelineTaskDot";
@@ -55,6 +62,13 @@ const URL_KEYS = {
   sort: "s",
   merge: "merge",
 } as const;
+
+const FILTER_KEYS = [
+  URL_KEYS.eventStatus,
+  URL_KEYS.taskStatus,
+  URL_KEYS.dateFrom,
+  URL_KEYS.dateTo,
+] as const;
 
 const EVENT_STATUS_VALUES: readonly EventStatus[] = [
   "planned",
@@ -144,6 +158,7 @@ export default function MergedTimelineView({ patientId, canWrite = false }: Prop
     },
     [router, searchParams],
   );
+  const clearFilters = useClearParams(FILTER_KEYS);
 
   const exitMerge = useCallback(() => {
     const next = new URLSearchParams(searchParams.toString());
@@ -222,123 +237,68 @@ export default function MergedTimelineView({ patientId, canWrite = false }: Prop
 
   return (
     <div className="merged-timeline-view" data-patient={patientId}>
-      <header
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: "0.6rem 1rem",
-          marginBottom: "0.85rem",
-        }}
+      <FilterPanel
+        search={{ value: filters.q, onChange: (v) => setUrlParam(URL_KEYS.q, v) }}
+        activeCount={
+          [filters.eventStatuses, filters.taskStatuses, filters.dateFrom, filters.dateTo].filter(
+            (v) => v !== null,
+          ).length
+        }
+        onClear={clearFilters}
+        actions={
+          <>
+            <SortSelect sort={filters.sort} onChange={(v) => setUrlParam(URL_KEYS.sort, v)} />
+            <button type="button" className="ghost" onClick={exitMerge}>
+              {t("exitMergedLabel")}
+            </button>
+          </>
+        }
       >
-        <h2 style={{ margin: 0, fontSize: "1rem" }}>{t("mergedHeading")}</h2>
-        <span style={{ flex: 1 }} />
-        <button
-          type="button"
-          className="ghost"
-          onClick={exitMerge}
-          title={t("exitMergedTitle")}
-          style={smallButtonStyle}
-        >
-          {t("exitMergedLabel")}
-        </button>
-      </header>
-
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: "0.4rem 0.6rem",
-          marginBottom: "0.85rem",
-        }}
-      >
-        <span style={{ fontSize: "0.7rem", color: "var(--bv-fg-soft)" }}>
-          {t("eventStatusLegend")}:
-        </span>
-        {EVENT_STATUS_VALUES.map((s) => {
-          const active =
-            filters.eventStatuses === null
-              ? s === "planned" || s === "confirmed" || s === "completed" || s === "missed"
-              : filters.eventStatuses.has(s);
-          return (
-            <Chip
-              key={`e-${s}`}
-              active={active}
+        <FilterGroup label={t("eventStatusLegend")}>
+          {EVENT_STATUS_VALUES.map((s) => (
+            <FilterChip
+              key={s}
+              active={
+                filters.eventStatuses === null
+                  ? s === "planned" || s === "confirmed" || s === "completed" || s === "missed"
+                  : filters.eventStatuses.has(s)
+              }
               onClick={() =>
                 toggleStatus(URL_KEYS.eventStatus, filters.eventStatuses, s, setUrlParam)
               }
               label={tEvStatus(s)}
             />
-          );
-        })}
-        <span style={{ width: 1, height: 18, background: "var(--bv-card-border)" }} />
-        <span style={{ fontSize: "0.7rem", color: "var(--bv-fg-soft)" }}>
-          {t("taskStatusLegend")}:
-        </span>
-        {TASK_STATUS_VALUES.map((s) => {
-          const active =
-            filters.taskStatuses === null
-              ? s === "pending" || s === "in_progress" || s === "snoozed"
-              : filters.taskStatuses.has(s);
-          return (
-            <Chip
-              key={`t-${s}`}
-              active={active}
+          ))}
+        </FilterGroup>
+        <FilterGroup label={t("taskStatusLegend")}>
+          {TASK_STATUS_VALUES.map((s) => (
+            <FilterChip
+              key={s}
+              active={
+                filters.taskStatuses === null
+                  ? s === "pending" || s === "in_progress" || s === "snoozed"
+                  : filters.taskStatuses.has(s)
+              }
               onClick={() =>
                 toggleStatus(URL_KEYS.taskStatus, filters.taskStatuses, s, setUrlParam)
               }
               label={tTaskStatus(s)}
             />
-          );
-        })}
-        <input
-          type="date"
-          value={filters.dateFrom ?? ""}
-          onChange={(e) => setUrlParam(URL_KEYS.dateFrom, e.target.value || null)}
-          style={smallInputStyle}
-          title={t("dateFromTitle")}
+          ))}
+        </FilterGroup>
+        <FilterDates
+          label={t("filterDates")}
+          from={filters.dateFrom}
+          to={filters.dateTo}
+          onFrom={(v) => setUrlParam(URL_KEYS.dateFrom, v)}
+          onTo={(v) => setUrlParam(URL_KEYS.dateTo, v)}
         />
-        <input
-          type="date"
-          value={filters.dateTo ?? ""}
-          onChange={(e) => setUrlParam(URL_KEYS.dateTo, e.target.value || null)}
-          style={smallInputStyle}
-          title={t("dateToTitle")}
-        />
-        <input
-          type="search"
-          placeholder={t("searchPlaceholder")}
-          value={filters.q}
-          onChange={(e) => setUrlParam(URL_KEYS.q, e.target.value || null)}
-          style={{ ...smallInputStyle, minWidth: 140 }}
-        />
-        <button
-          type="button"
-          className="ghost"
-          onClick={() => setUrlParam(URL_KEYS.sort, filters.sort === "desc" ? "asc" : null)}
-          aria-pressed={filters.sort === "asc"}
-          style={smallButtonStyle}
-        >
-          <span aria-hidden>{filters.sort === "desc" ? "↓" : "↑"}</span>
-          <span style={{ marginLeft: 6 }}>
-            {filters.sort === "desc" ? t("sortDescLabel") : t("sortAscLabel")}
-          </span>
-        </button>
-      </div>
+      </FilterPanel>
 
       {items.length === 0 ? (
-        <p
-          style={{
-            padding: "1.2rem",
-            textAlign: "center",
-            border: "1px dashed var(--bv-card-border)",
-            borderRadius: 8,
-            color: "var(--bv-fg-soft)",
-          }}
-        >
-          {t("emptyMerged")}
-        </p>
+        <section className="empty-state">
+          <h2>{t("emptyMerged")}</h2>
+        </section>
       ) : (
         <TimelineRail
           items={items}
@@ -411,48 +371,3 @@ function toggleStatus<S extends string>(
   else next.add(value);
   setUrlParam(key, next.size === 0 ? null : Array.from(next).join(","));
 }
-
-function Chip({
-  active,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={active ? undefined : "ghost"}
-      style={{
-        padding: "0.15rem 0.55rem",
-        borderRadius: 999,
-        fontSize: "0.75rem",
-        fontWeight: active ? 600 : 400,
-      }}
-    >
-      {label}
-    </button>
-  );
-}
-
-const smallInputStyle: CSSProperties = {
-  fontSize: "0.78rem",
-  padding: "0.2rem 0.4rem",
-  border: "1px solid var(--bv-card-border, #d0d5dd)",
-  borderRadius: 6,
-  background: "var(--bv-card-bg, transparent)",
-  color: "var(--bv-fg)",
-};
-
-const smallButtonStyle: CSSProperties = {
-  fontSize: "0.72rem",
-  padding: "0.18rem 0.5rem",
-  textDecoration: "none",
-  borderRadius: 6,
-  display: "inline-flex",
-  alignItems: "center",
-};

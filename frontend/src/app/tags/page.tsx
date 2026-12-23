@@ -62,6 +62,7 @@ export default function TagsPage() {
 }
 
 function ProvenanceLegend() {
+  const t = useTranslations("tagsPage");
   return (
     <div
       className="meta"
@@ -72,9 +73,9 @@ function ProvenanceLegend() {
         fontSize: "0.78rem",
       }}
     >
-      <LegendDot color="#0ea5e9" label="manual" />
-      <LegendDot color="#f59e0b" label="auto" />
-      <LegendDot color="#94a3b8" label="imported" />
+      <LegendDot color="#0ea5e9" label={t("sourceManual")} />
+      <LegendDot color="#f59e0b" label={t("sourceAuto")} />
+      <LegendDot color="#94a3b8" label={t("sourceImported")} />
     </div>
   );
 }

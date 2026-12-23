@@ -74,7 +74,7 @@ export default function LesionTracksPanel({ patientId, followupSeriesId }: Props
       });
       setNotice(t("propagateQueued", { label: track.label }));
     } catch (e) {
-      setNotice(e instanceof ApiError ? e.message : "propagate failed");
+      setNotice(e instanceof ApiError ? e.message : t("propagateFailed"));
     } finally {
       setBusy(null);
     }
@@ -90,7 +90,7 @@ export default function LesionTracksPanel({ patientId, followupSeriesId }: Props
       setNewLabel("");
       setCreating(false);
     } catch (e) {
-      setNotice(e instanceof ApiError ? e.message : "create failed");
+      setNotice(e instanceof ApiError ? e.message : t("createFailed"));
     } finally {
       setCreateBusy(false);
     }
@@ -141,7 +141,7 @@ export default function LesionTracksPanel({ patientId, followupSeriesId }: Props
           </button>
         </div>
       )}
-      {err && <p className="error">{err}</p>}
+      {err && <p className="error">{err === "load failed" ? t("loadFailed") : err}</p>}
       {notice && <p className="meta">{notice}</p>}
       {!tracks && !err && <p className="meta">{t("loading")}</p>}
       {tracks && tracks.length === 0 && <p className="meta">{t("empty")}</p>}

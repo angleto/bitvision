@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -48,6 +49,7 @@ export default function ObliqueMPRViewport({
   showOverlay = true,
   seriesDescription,
 }: Props) {
+  const obliqueLabel = useTranslations("sliceCanvas")("oblique");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const sizeRef = useRef({ cw: 0, ch: 0 });
@@ -152,7 +154,7 @@ export default function ObliqueMPRViewport({
     if (showOverlay) {
       ctx.font = "11px monospace";
       ctx.fillStyle = "#c08bff";
-      ctx.fillText("OBLIQUE", 6, 14);
+      ctx.fillText(obliqueLabel, 6, 14);
       ctx.fillStyle = "#aaa";
       ctx.fillText(`WC:${Math.round(windowCenter)} WW:${Math.round(windowWidth)}`, 6, 28);
       ctx.fillText(
@@ -196,6 +198,8 @@ export default function ObliqueMPRViewport({
     showOverlay,
     seriesDescription,
     normal,
+    // A string: a locale change redraws this 2D canvas, nothing is rebuilt.
+    obliqueLabel,
   ]);
 
   // Canvas sizing.

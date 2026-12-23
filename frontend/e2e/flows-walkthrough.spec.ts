@@ -172,9 +172,9 @@ test.describe("Login flow", () => {
     await page.getByLabel(/password/i).fill("hunter2");
     await page.getByRole("button", { name: /^Accedi$|^Sign\s?in$|^Login$/i }).click();
 
-    // After login, the page redirects to ?next= or /studies.
-    await page.waitForURL(/\/studies/, { timeout: 5_000 });
-    await expect(page).toHaveURL(/\/studies/);
+    // After login, the page redirects to ?next= or /patients.
+    await page.waitForURL(/\/patients/, { timeout: 5_000 });
+    await expect(page).toHaveURL(/\/patients/);
   });
 
   test("invalid credentials surfaces an error message", async ({ page }) => {
@@ -222,20 +222,21 @@ test.describe("Login flow", () => {
 // ---------------------------------------------------------------------
 
 test.describe("Settings hub", () => {
-  test("renders the 5 settings cards each linking to a child route", async ({ page }) => {
+  test("renders the settings entries, each linking to a child route", async ({ page }) => {
     await setup(page);
     await page.goto("/settings");
 
     await expect(page.getByRole("heading", { name: "Impostazioni", level: 1 })).toBeVisible();
 
     for (const href of [
-      "/settings/ai-assistants",
-      "/settings/api-keys",
+      "/settings/ai",
+      "/settings/sessions",
       "/settings/wallet",
+      "/settings/account",
       "/settings/mfa",
       "/settings/privacy",
     ]) {
-      const card = page.locator(`a.card[href="${href}"]`);
+      const card = page.locator(`main a[href="${href}"]`);
       await expect(card).toBeVisible();
     }
   });
@@ -249,8 +250,8 @@ test.describe("Settings hub", () => {
     // BVP_LOCALE=it. After the fix, the cookie-driven Italian
     // locale resolves the ``settingsHub.*`` namespace.
     await expect(page.getByRole("heading", { name: "Impostazioni", level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Assistenti AI" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Assistente/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Credito per l'assistente/ })).toBeVisible();
   });
 });
 

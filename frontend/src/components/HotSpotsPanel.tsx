@@ -30,6 +30,7 @@
 //      fusion-on-CT-base review) is the parent's responsibility:
 //      we hand back IJK in the volume the endpoint queried.
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { type Marker, markersApi, request } from "@/lib/api";
@@ -41,12 +42,11 @@ import { useModal } from "./ModalHost";
 // or "heart" as a future organ exclusion is a one-line change here.
 const EXCLUSION_GROUPS: Array<{
   id: "kidneys" | "bladder" | "liver";
-  label: string;
   totalsegLabels: string[];
 }> = [
-  { id: "kidneys", label: "Reni", totalsegLabels: ["kidney_left", "kidney_right"] },
-  { id: "bladder", label: "Vescica", totalsegLabels: ["urinary_bladder"] },
-  { id: "liver", label: "Fegato", totalsegLabels: ["liver"] },
+  { id: "kidneys", totalsegLabels: ["kidney_left", "kidney_right"] },
+  { id: "bladder", totalsegLabels: ["urinary_bladder"] },
+  { id: "liver", totalsegLabels: ["liver"] },
 ];
 
 interface SegmentationListItem {
@@ -134,6 +134,7 @@ const DEFAULT_RAW = {
 
 export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: Props) {
   const modal = useModal();
+  const t = useTranslations("hotSpots");
   const initial = isPet ? DEFAULT_PET : DEFAULT_RAW;
   const [thresholdMode, setThresholdMode] = useState<ThresholdMode>(initial.mode);
   const [thresholdValue, setThresholdValue] = useState<number>(initial.value);
@@ -242,7 +243,7 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
           if (s.failed || s.state === "complete" || s.state === "not_found") {
             stop = true;
             if (s.failed) {
-              setSegJobError(`Motore: ${s.error ?? "errore sconosciuto"}`);
+              setSegJobError(t("engineError", { error: s.error ?? t("unknownError") }));
             }
             // ``not_found`` (Arq retention expired, default 24 h) is
             // not surfaced as an error: silent stop with the stale
@@ -274,7 +275,8 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
         pollingTimerRef.current = null;
       }
     };
-  }, [segJobActive, refreshLabels, seriesId]);
+    // ``t`` only re-arms this status poll; nothing here owns a viewport.
+  }, [segJobActive, refreshLabels, seriesId, t]);
 
   // Auto-clear the job marker when every expected label is present.
   useEffect(() => {
@@ -383,16 +385,16 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
   const addManualExclusion = async () => {
     if (!patientId) return;
     const minRaw = await modal.prompt({
-      title: "Esclusione manuale — corner min",
-      label: "min_ijk (i, j, k, separati da virgola)",
-      placeholder: "es. 90, 151, 130",
+      title: t("manualMinTitle"),
+      label: t("manualMinLabel"),
+      placeholder: t("example", { value: "90, 151, 130" }),
     });
     const min_ijk = parseTriplet(minRaw);
     if (!min_ijk) return;
     const maxRaw = await modal.prompt({
-      title: "Esclusione manuale — corner max",
-      label: "max_ijk (i, j, k, separati da virgola)",
-      placeholder: "es. 130, 200, 160",
+      title: t("manualMaxTitle"),
+      label: t("manualMaxLabel"),
+      placeholder: t("example", { value: "130, 200, 160" }),
     });
     const max_ijk = parseTriplet(maxRaw);
     if (!max_ijk) return;
@@ -400,8 +402,12 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
     for (let i = 0; i < 3; i++) {
       if (max_ijk[i] < min_ijk[i]) {
         modal.confirm({
-          title: "Esclusione non valida",
-          message: `max_ijk[${i}] (${max_ijk[i]}) deve essere ≥ min_ijk[${i}] (${min_ijk[i]}).`,
+          title: t("invalidTitle"),
+          message: t("invalidMessage", {
+            axis: i,
+            max: String(max_ijk[i]),
+            min: String(min_ijk[i]),
+          }),
           confirmLabel: "OK",
         });
         return;
@@ -424,10 +430,9 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
 
   const removeExclusionMarker = async (markerId: string) => {
     const ok = await modal.confirm({
-      title: "Rimuovere esclusione?",
-      message:
-        "Il marker bbox.exclusion verrà eliminato; le ricerche successive non lo applicheranno più.",
-      confirmLabel: "Elimina",
+      title: t("removeTitle"),
+      message: t("removeMessage"),
+      confirmLabel: t("delete"),
     });
     if (!ok) return;
     try {
@@ -496,8 +501,7 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
           lineHeight: 1.35,
         }}
       >
-        Connected-component lesion finder. PERCIST 1.0 default for PET: absolute SUV ≥ 2.5, ≥
-        1&nbsp;mL.
+        {t("intro")}
       </p>
 
       <div
@@ -512,7 +516,7 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
           marginBottom: "0.4rem",
         }}
       >
-        <label htmlFor="hs-mode">Mode</label>
+        <label htmlFor="hs-mode">{t("mode")}</label>
         <select
           id="hs-mode"
           value={thresholdMode}
@@ -520,9 +524,9 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
           style={{ fontSize: "0.72rem" }}
         >
           <option value="absolute_suv" disabled={!isPet}>
-            Absolute SUV ≥
+            {t("absoluteSuv")}
           </option>
-          <option value="percent_of_max">Fraction of volume max ×</option>
+          <option value="percent_of_max">{t("fractionOfMax")}</option>
         </select>
 
         <label htmlFor="hs-thr">{thresholdMode === "absolute_suv" ? "SUV ≥" : "× max"}</label>
@@ -544,7 +548,7 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
           )}
         </div>
 
-        <label htmlFor="hs-vol">Min volume</label>
+        <label htmlFor="hs-vol">{t("minVolume")}</label>
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
           <input
             id="hs-vol"
@@ -558,7 +562,7 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
           <span style={{ fontSize: "0.65rem", color: "#94a3b8" }}>mL</span>
         </div>
 
-        <label htmlFor="hs-top">Top N</label>
+        <label htmlFor="hs-top">{t("topN")}</label>
         <input
           id="hs-top"
           type="number"
@@ -569,9 +573,7 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
           style={{ width: 70, fontSize: "0.72rem" }}
         />
 
-        <span title="Restrict the search to a Z-axis slab. Read slice numbers off the axial MPR (top-left of each slice). Leave both empty to scan the whole volume.">
-          Slice range
-        </span>
+        <span title={t("sliceRangeHelp")}>{t("sliceRange")}</span>
         <div
           style={{
             display: "flex",
@@ -586,7 +588,7 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
             min={0}
             max={data ? data.volume_nz - 1 : undefined}
             value={sliceMin}
-            placeholder="from"
+            placeholder={t("from")}
             onChange={(e) => setSliceMin(e.target.value)}
             style={{ width: 56, fontSize: "0.72rem" }}
           />
@@ -597,12 +599,14 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
             min={0}
             max={data ? data.volume_nz - 1 : undefined}
             value={sliceMax}
-            placeholder="to"
+            placeholder={t("to")}
             onChange={(e) => setSliceMax(e.target.value)}
             style={{ width: 56, fontSize: "0.72rem" }}
           />
           {data && (
-            <span style={{ color: "#94a3b8", fontSize: "0.65rem" }}>of {data.volume_nz}</span>
+            <span style={{ color: "#94a3b8", fontSize: "0.65rem" }}>
+              {t("ofTotal", { total: String(data.volume_nz) })}
+            </span>
           )}
         </div>
       </div>
@@ -620,11 +624,8 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
         }}
       >
         <div style={{ fontSize: "0.7rem", color: "#cbd5e1" }}>
-          Esclusione organi
-          <span style={{ color: "#94a3b8", fontWeight: 400 }}>
-            {" "}
-            (rimuove i voxel dal volume di ricerca)
-          </span>
+          {t("organExclusion")}
+          <span style={{ color: "#94a3b8", fontWeight: 400 }}> {t("organExclusionHint")}</span>
         </div>
         <div style={{ display: "flex", gap: "0.8rem", flexWrap: "wrap", fontSize: "0.72rem" }}>
           {EXCLUSION_GROUPS.map((g) => {
@@ -653,8 +654,8 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
                 }}
                 title={
                   have
-                    ? `Esclude i voxel marcati come ${g.totalsegLabels.join(", ")}`
-                    : `Mancano le maschere ${g.totalsegLabels.join(", ")} — esegui la segmentazione automatica`
+                    ? t("excludesVoxels", { labels: g.totalsegLabels.join(", ") })
+                    : t("masksMissing", { labels: g.totalsegLabels.join(", ") })
                 }
               >
                 <input
@@ -662,8 +663,8 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
                   checked={checked}
                   onChange={(e) => setter(e.target.checked)}
                 />
-                {g.label}
-                {!have && <span style={{ fontSize: "0.65rem" }}> (mancante)</span>}
+                {t(`organ.${g.id}`)}
+                {!have && <span style={{ fontSize: "0.65rem" }}> {t("missingTag")}</span>}
               </label>
             );
           })}
@@ -679,7 +680,7 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
               flexWrap: "wrap",
             }}
           >
-            <span>Mancano: {missingForToggled().join(", ")}</span>
+            <span>{t("missing", { labels: missingForToggled().join(", ") })}</span>
             <button
               type="button"
               className="viewer-btn"
@@ -687,7 +688,7 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
               onClick={runAutoSegmentation}
               disabled={Boolean(segJobActive)}
             >
-              {segJobActive ? "Segmentazione in corso…" : "Esegui segmentazione automatica"}
+              {segJobActive ? t("segRunning") : t("segRun")}
             </button>
           </div>
         )}
@@ -701,12 +702,12 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
               gap: 6,
             }}
           >
-            Esecuzione TotalSegmentator (CPU 5–15 min) · trascorsi {segJobElapsedSeconds}s
+            {t("segElapsed", { seconds: String(segJobElapsedSeconds) })}
             <button
               type="button"
               className="viewer-btn"
               style={{ fontSize: "0.6rem", padding: "0 4px" }}
-              title="Pulisci il marker locale (il job continua sul server)"
+              title={t("segResetHelp")}
               onClick={() => {
                 setSegJobActive(null);
                 try {
@@ -716,13 +717,13 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
                 }
               }}
             >
-              Reset
+              {t("reset")}
             </button>
           </div>
         )}
         {segJobError && (
           <div style={{ fontSize: "0.65rem", color: "#fca5a5" }}>
-            Segmentazione automatica fallita: {segJobError}
+            {t("segFailed", { detail: segJobError })}
           </div>
         )}
         {patientId && (
@@ -737,23 +738,18 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
             }}
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ fontSize: "0.65rem", color: "#94a3b8" }}>
-                Esclusioni manuali (fallback)
-              </span>
+              <span style={{ fontSize: "0.65rem", color: "#94a3b8" }}>{t("manualExclusions")}</span>
               <button
                 type="button"
                 className="viewer-btn"
                 style={{ fontSize: "0.6rem", padding: "1px 6px" }}
                 onClick={addManualExclusion}
               >
-                + Aggiungi
+                {t("add")}
               </button>
             </div>
             {exclusionMarkers.length === 0 ? (
-              <span style={{ fontSize: "0.6rem", color: "#94a3b8" }}>
-                Nessuna esclusione manuale. Aggiungine una se la segmentazione automatica non è
-                disponibile.
-              </span>
+              <span style={{ fontSize: "0.6rem", color: "#94a3b8" }}>{t("noManual")}</span>
             ) : (
               exclusionMarkers.map((m) => {
                 const checked = activeExclusionIds.has(m.id);
@@ -796,7 +792,7 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
                         cursor: "pointer",
                         fontSize: "0.7rem",
                       }}
-                      title="Elimina questa esclusione"
+                      title={t("deleteExclusion")}
                     >
                       ×
                     </button>
@@ -815,7 +811,7 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
         onClick={find}
         disabled={loading}
       >
-        {loading ? "Finding…" : "Find hot spots"}
+        {loading ? t("finding") : t("find")}
       </button>
 
       {err && (
@@ -850,10 +846,11 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
           >
             {data.global_max_suv != null ? (
               <>
-                Global SUVmax <strong>{fmt(data.global_max_suv)}</strong>
-                {" · "}variant {data.suv_variant_used ?? "n/a"}
+                {t("globalSuvmax")} <strong>{fmt(data.global_max_suv)}</strong>
+                {" · "}
+                {t("variant", { variant: data.suv_variant_used ?? t("notAvailable") })}
                 <br />
-                Cut-off SUV ≥{" "}
+                {t("cutoffSuv")}{" "}
                 <strong>
                   {fmt(
                     data.threshold_kind === "absolute_suv" &&
@@ -866,16 +863,21 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
                   )}
                 </strong>
                 {" · "}≥ {fmt(minVolumeMl, 1)} mL{" · "}
-                {data.spots.length} found
+                {t("found", { n: data.spots.length })}
               </>
             ) : (
               <>
-                Cut-off (native) {fmt(data.threshold_used, 2)} · {data.spots.length} found
+                {t("cutoffNative")} {fmt(data.threshold_used, 2)} ·{" "}
+                {t("found", { n: data.spots.length })}
               </>
             )}
             {(data.slice_min_used > 0 || data.slice_max_used < data.volume_nz - 1) && (
               <>
-                {" · "}slab {data.slice_min_used}–{data.slice_max_used}
+                {" · "}
+                {t("slab", {
+                  from: String(data.slice_min_used),
+                  to: String(data.slice_max_used),
+                })}
               </>
             )}
           </div>
@@ -888,7 +890,7 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
                 padding: "4px 0",
               }}
             >
-              No regions match. Try a lower threshold, smaller min volume, or widen the slice range.
+              {t("noRegions")}
             </div>
           ) : (
             <div
@@ -906,7 +908,11 @@ export default function HotSpotsPanel({ seriesId, isPet, onJumpTo, patientId }: 
                   key={s.rank}
                   type="button"
                   onClick={() => onJumpTo(s.centroid_ijk)}
-                  title={`Jump to centroid (i=${s.centroid_ijk[0]}, j=${s.centroid_ijk[1]}, slice=${s.centroid_ijk[2]})`}
+                  title={t("jumpToCentroid", {
+                    i: String(s.centroid_ijk[0]),
+                    j: String(s.centroid_ijk[1]),
+                    k: String(s.centroid_ijk[2]),
+                  })}
                   style={{
                     textAlign: "left",
                     background: "rgba(15,23,42,0.5)",

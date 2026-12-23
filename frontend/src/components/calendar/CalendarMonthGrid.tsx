@@ -5,6 +5,7 @@
 // day-view focused on that date (handled by the parent through
 // onSelectDate).
 
+import { useLocale } from "next-intl";
 import { useMemo } from "react";
 
 import EventCell from "@/components/calendar/EventCell";
@@ -27,6 +28,7 @@ export default function CalendarMonthGrid({
   onSelectDate,
   patientLabelFor,
 }: Props) {
+  const locale = useLocale();
   const days = useMemo(() => buildMonthGrid(anchorDate), [anchorDate]);
   const byDay = useMemo(() => groupByDay(occurrences), [occurrences]);
   const monthIdx = anchorDate.getMonth();
@@ -34,7 +36,7 @@ export default function CalendarMonthGrid({
   return (
     <div
       role="grid"
-      aria-label={new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(
+      aria-label={new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(
         anchorDate,
       )}
       style={{
@@ -63,7 +65,7 @@ export default function CalendarMonthGrid({
             background: "var(--bv-card-bg-soft, #f9fafb)",
           }}
         >
-          {new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(REF_WEEK[dow])}
+          {new Intl.DateTimeFormat(locale, { weekday: "short" }).format(REF_WEEK[dow])}
         </div>
       ))}
       {days.map((d) => {

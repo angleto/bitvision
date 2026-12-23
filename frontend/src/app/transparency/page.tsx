@@ -14,6 +14,7 @@
 // The client just picks which endpoint to call from the session's
 // is_admin flag, so the admin cards only render for admins.
 
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import {
@@ -23,29 +24,27 @@ import {
   transparencyApi,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-
-const TIER_LABELS: Record<"t1" | "t2" | "t3" | "t4", string> = {
-  t1: "T1 — private",
-  t2: "T2 — shared (controlled)",
-  t3: "T3 — training opt-in (anonymised)",
-  t4: "T4 — public (CC)",
-};
+import { formatInZone } from "@/lib/event_dates";
 
 // Small inline marker so an admin can tell at a glance which cards are
-// not part of the public page. Matches the page's plain-English style.
+// not part of the public page.
 function AdminOnlyBadge() {
+  const t = useTranslations("transparencyPage");
   return (
     <span
       className="meta"
       style={{ marginLeft: "0.5rem", fontSize: "0.75rem", fontWeight: 400 }}
-      title="Visible to admins only — not shown on the public transparency page."
+      title={t("adminOnlyTitle")}
     >
-      (admin only)
+      {t("adminOnly")}
     </span>
   );
 }
 
 export default function TransparencyPage() {
+  const t = useTranslations("transparencyPage");
+  const tC = useTranslations("common");
+  const locale = useLocale();
   const { user, status } = useAuth();
   const [data, setData] = useState<TransparencyPublicOut | TransparencyOut | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -86,13 +85,13 @@ export default function TransparencyPage() {
           setErr(null);
         }
       } catch (e) {
-        if (!cancelled) setErr(e instanceof ApiError ? e.message : "load failed");
+        if (!cancelled) setErr(e instanceof ApiError ? e.message : t("loadFailed"));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [status, isAdmin]);
+  }, [status, isAdmin, t]);
 
   // Narrow to the admin superset only when we actually loaded it. The
   // `"users" in data` guard keeps the admin cards from rendering off a
@@ -101,15 +100,14 @@ export default function TransparencyPage() {
 
   return (
     <main>
-      <h1>Transparency</h1>
+      <h1>{t("title")}</h1>
       <p className="meta" style={{ marginBottom: "1.5rem" }}>
-        Public aggregate stats about the platform. No per-user or per-study data is exposed here;
-        the numbers update live from the API.
-        {isAdmin && " As an admin you also see operational counts marked (admin only)."}
+        {t("intro")}
+        {isAdmin && ` ${t("introAdmin")}`}
       </p>
 
       {err && <p className="error">{err}</p>}
-      {!data && !err && <p className="meta">Loading…</p>}
+      {!data && !err && <p className="meta">{tC("loading")}</p>}
 
       {data && (
         <div
@@ -120,26 +118,30 @@ export default function TransparencyPage() {
           }}
         >
           <section className="card">
-            <h3>Studies</h3>
+            <h3>{t("studies")}</h3>
             <p>
-              <strong>{data.studies.total}</strong> total, {data.studies.public} public.
+              {t.rich("studyTotals", {
+                total: data.studies.total,
+                public: data.studies.public,
+                b: (chunks) => <strong>{chunks}</strong>,
+              })}
             </p>
-            <h4 style={{ marginTop: "1rem" }}>By contribution tier</h4>
+            <h4 style={{ marginTop: "1rem" }}>{t("byTier")}</h4>
             <table style={{ width: "100%", fontSize: "0.9rem" }}>
               <tbody>
-                {(Object.keys(data.studies.by_tier) as Array<keyof typeof TIER_LABELS>).map(
-                  (tier) => (
-                    <tr key={tier}>
-                      <td>{TIER_LABELS[tier]}</td>
-                      <td style={{ textAlign: "right" }}>{data.studies.by_tier[tier]}</td>
-                    </tr>
-                  ),
-                )}
+                {(
+                  Object.keys(data.studies.by_tier) as Array<keyof typeof data.studies.by_tier>
+                ).map((tier) => (
+                  <tr key={tier}>
+                    <td>{t(`tier.${tier}`)}</td>
+                    <td style={{ textAlign: "right" }}>{data.studies.by_tier[tier]}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
-            <h4 style={{ marginTop: "1rem" }}>Modality split (T3 + T4)</h4>
+            <h4 style={{ marginTop: "1rem" }}>{t("byModality")}</h4>
             {Object.keys(data.studies.by_modality).length === 0 ? (
-              <p className="meta">No public / training studies yet.</p>
+              <p className="meta">{t("noModality")}</p>
             ) : (
               <table style={{ width: "100%", fontSize: "0.9rem" }}>
                 <tbody>
@@ -157,12 +159,14 @@ export default function TransparencyPage() {
           {adminData && (
             <section className="card">
               <h3>
-                Community
+                {t("community")}
                 <AdminOnlyBadge />
               </h3>
               <p>
-                <strong>{adminData.users.total}</strong> registered user
-                {adminData.users.total === 1 ? "" : "s"}.
+                {t.rich("registeredUsers", {
+                  n: adminData.users.total,
+                  b: (chunks) => <strong>{chunks}</strong>,
+                })}
               </p>
             </section>
           )}
@@ -170,21 +174,21 @@ export default function TransparencyPage() {
           {adminData && (
             <section className="card">
               <h3>
-                Sharing
+                {t("sharing")}
                 <AdminOnlyBadge />
               </h3>
               <table style={{ width: "100%", fontSize: "0.9rem" }}>
                 <tbody>
                   <tr>
-                    <td>Active grants</td>
+                    <td>{t("activeGrants")}</td>
                     <td style={{ textAlign: "right" }}>{adminData.sharing.grants_active}</td>
                   </tr>
                   <tr>
-                    <td>De-identified on read</td>
+                    <td>{t("deidentified")}</td>
                     <td style={{ textAlign: "right" }}>{adminData.sharing.grants_deidentified}</td>
                   </tr>
                   <tr>
-                    <td>Commercial (irrevocable)</td>
+                    <td>{t("commercial")}</td>
                     <td style={{ textAlign: "right" }}>{adminData.sharing.grants_commercial}</td>
                   </tr>
                 </tbody>
@@ -195,17 +199,17 @@ export default function TransparencyPage() {
           {adminData && (
             <section className="card">
               <h3>
-                LLM activity
+                {t("aiActivity")}
                 <AdminOnlyBadge />
               </h3>
               <table style={{ width: "100%", fontSize: "0.9rem" }}>
                 <tbody>
                   <tr>
-                    <td>Consultations</td>
+                    <td>{t("consultations")}</td>
                     <td style={{ textAlign: "right" }}>{adminData.llm.consultations_total}</td>
                   </tr>
                   <tr>
-                    <td>Summaries generated</td>
+                    <td>{t("summaries")}</td>
                     <td style={{ textAlign: "right" }}>{adminData.llm.summaries_total}</td>
                   </tr>
                 </tbody>
@@ -214,10 +218,13 @@ export default function TransparencyPage() {
           )}
 
           <section className="card" style={{ gridColumn: "1 / -1" }}>
-            <h3>Governance</h3>
+            <h3>{t("governance")}</h3>
             <ul style={{ margin: 0 }}>
               <li>
-                License: <strong>{data.governance.license}</strong>
+                {t.rich("license", {
+                  license: data.governance.license,
+                  b: (chunks) => <strong>{chunks}</strong>,
+                })}
               </li>
             </ul>
           </section>
@@ -226,7 +233,10 @@ export default function TransparencyPage() {
 
       {data && (
         <p className="meta" style={{ marginTop: "1.5rem" }}>
-          Generated at {data.generated_at} (API v{data.version}).
+          {t("generatedAt", {
+            date: formatInZone(data.generated_at, locale),
+            version: data.version,
+          })}
         </p>
       )}
     </main>

@@ -170,11 +170,12 @@ export default function EventCalendar({
         onNext={() => setAnchorDate(stepDate(anchorDate, view, +1))}
         statuses={statuses}
         onToggleStatus={toggleStatus}
-        onPlan={() => setPlanDialogOpen(true)}
+        onClearStatuses={() => setStatuses(new Set())}
+        onPlan={canWrite && patientId ? () => setPlanDialogOpen(true) : undefined}
         exportIcsUrl={exportIcsUrl}
       />
       {error && (
-        <p role="alert" style={{ color: "var(--bv-danger, #c00)" }}>
+        <p role="alert" className="error">
           {error}
         </p>
       )}

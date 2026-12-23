@@ -11,6 +11,7 @@
 import { useTranslations } from "next-intl";
 import { type FormEvent, useState } from "react";
 
+import PasswordField from "@/components/PasswordField";
 import type { TermsVersions } from "@/lib/api";
 
 const MIN_LENGTH = 8;
@@ -78,28 +79,20 @@ export function SetPasswordForm({
           {shown}
         </div>
       )}
-      <label>
-        {t("newLabel", { min: MIN_LENGTH })}
-        <input
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={MIN_LENGTH}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </label>
-      <label>
-        {t("confirmLabel")}
-        <input
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={MIN_LENGTH}
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-        />
-      </label>
+      <PasswordField
+        label={t("newLabel", { min: MIN_LENGTH })}
+        value={password}
+        onChange={setPassword}
+        autoComplete="new-password"
+        minLength={MIN_LENGTH}
+      />
+      <PasswordField
+        label={t("confirmLabel")}
+        value={confirm}
+        onChange={setConfirm}
+        autoComplete="new-password"
+        minLength={MIN_LENGTH}
+      />
       {terms && (
         <label style={{ display: "flex", gap: "0.5rem", alignItems: "flex-start" }}>
           <input

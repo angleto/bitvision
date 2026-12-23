@@ -109,11 +109,11 @@ export default function SegmentationImporter({
 
   const submit = useCallback(async () => {
     if (!file) {
-      setErr("choose a file first");
+      setErr(tSeg("chooseFile"));
       return;
     }
     if (!LABEL_PATTERN.test(label)) {
-      setErr("label must be 1-64 chars: letters, digits, . _ -");
+      setErr(tSeg("badLabel"));
       return;
     }
     setUploading(true);
@@ -124,11 +124,11 @@ export default function SegmentationImporter({
       if (fileInputRef.current) fileInputRef.current.value = "";
       await refresh();
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "upload failed");
+      setErr(e instanceof ApiError ? e.message : tSeg("uploadFailed"));
     } finally {
       setUploading(false);
     }
-  }, [file, label, seriesId, refresh]);
+  }, [file, label, seriesId, refresh, tSeg]);
 
   const applyLabel = useCallback(
     async (item: SegmentationItem, idx: number) => {
@@ -137,18 +137,18 @@ export default function SegmentationImporter({
         onMaskLoaded(bytes, colorForIndex(idx), item.label);
         setActiveLabel(item.label);
       } catch (e) {
-        setErr(e instanceof ApiError ? e.message : "fetch failed");
+        setErr(e instanceof ApiError ? e.message : tSeg("fetchFailed"));
       }
     },
-    [seriesId, onMaskLoaded],
+    [seriesId, onMaskLoaded, tSeg],
   );
 
   const removeLabel = useCallback(
     async (item: SegmentationItem) => {
       const ok = await modal.confirm({
-        message: `Delete segmentation "${item.label}"?`,
+        message: tSeg("deleteConfirm", { label: item.label }),
         destructive: true,
-        confirmLabel: "Delete",
+        confirmLabel: tSeg("delete"),
       });
       if (!ok) return;
       try {
@@ -159,10 +159,10 @@ export default function SegmentationImporter({
         }
         await refresh();
       } catch (e) {
-        setErr(e instanceof ApiError ? e.message : "delete failed");
+        setErr(e instanceof ApiError ? e.message : tSeg("deleteFailed"));
       }
     },
-    [modal, seriesId, refresh, activeLabel, onMaskCleared],
+    [modal, seriesId, refresh, activeLabel, onMaskCleared, tSeg],
   );
 
   // Auto-segment progress state. ``running`` flips while the worker
@@ -236,7 +236,7 @@ export default function SegmentationImporter({
           }
         }
       } catch (e) {
-        setErr(e instanceof ApiError ? e.message : "auto-segment failed");
+        setErr(e instanceof ApiError ? e.message : tSeg("autoFailed"));
       } finally {
         setAutoRunning(false);
       }
@@ -263,7 +263,7 @@ export default function SegmentationImporter({
     <>
       {autoSegmentEnabled && (
         <>
-          <h2>Auto-segment (TotalSegmentator)</h2>
+          <h2>{tSeg("autoTitle")}</h2>
           <div
             className="card"
             style={{
@@ -274,8 +274,7 @@ export default function SegmentationImporter({
             }}
           >
             <p className="meta" style={{ fontSize: "0.7rem", marginTop: 0, marginBottom: 0 }}>
-              CPU pipeline: 5-15 min per abdominal scan. Produced ROIs appear in the import list
-              below as they are saved.
+              {tSeg("autoHelp")}
             </p>
             <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap" }}>
               <button
@@ -285,7 +284,7 @@ export default function SegmentationImporter({
                 onClick={() => runAutoSegment(["liver"])}
                 disabled={autoRunning}
               >
-                Liver
+                {tSeg("liver")}
               </button>
               <button
                 type="button"
@@ -296,7 +295,7 @@ export default function SegmentationImporter({
                 }
                 disabled={autoRunning}
               >
-                Abdomen
+                {tSeg("abdomen")}
               </button>
               <button
                 type="button"
@@ -305,11 +304,11 @@ export default function SegmentationImporter({
                 onClick={() => runAutoSegment(null)}
                 disabled={autoRunning}
               >
-                All
+                {tSeg("all")}
               </button>
               {autoRunning && (
                 <span className="meta" style={{ fontSize: "0.7rem" }}>
-                  running...
+                  {tSeg("running")}
                 </span>
               )}
             </div>
@@ -329,7 +328,7 @@ export default function SegmentationImporter({
         </>
       )}
 
-      <h2>Import segmentation</h2>
+      <h2>{tSeg("importTitle")}</h2>
       <div className="card" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
         <div
           onDragOver={(e) => {
@@ -364,7 +363,7 @@ export default function SegmentationImporter({
               </div>
             </>
           ) : (
-            <>drop .nii / .nii.gz / .nrrd here, or click to browse</>
+            <>{tSeg("dropHint")}</>
           )}
         </div>
         <input
@@ -375,12 +374,12 @@ export default function SegmentationImporter({
           onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
         />
         <label className="meta" style={{ display: "block", fontSize: "0.7rem" }}>
-          Label
+          {tSeg("label")}
           <input
             type="text"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
-            placeholder="e.g. tumor"
+            placeholder={tSeg("labelPlaceholder")}
             style={{
               width: "100%",
               marginTop: "0.2rem",
@@ -400,7 +399,7 @@ export default function SegmentationImporter({
             disabled={uploading || !file || !label}
             style={{ opacity: uploading || !file || !label ? 0.5 : 1 }}
           >
-            {uploading ? "Uploading…" : "Upload"}
+            {uploading ? tSeg("uploading") : tSeg("upload")}
           </button>
           {file && (
             <button
@@ -411,7 +410,7 @@ export default function SegmentationImporter({
                 if (fileInputRef.current) fileInputRef.current.value = "";
               }}
             >
-              Clear
+              {tSeg("clear")}
             </button>
           )}
         </div>
@@ -420,7 +419,7 @@ export default function SegmentationImporter({
 
       {items.length > 0 && (
         <>
-          <h2>Imported segmentations ({items.length})</h2>
+          <h2>{tSeg("imported", { n: items.length })}</h2>
           <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
             {items.map((item, i) => (
               <div
@@ -455,7 +454,7 @@ export default function SegmentationImporter({
                   style={{ fontSize: "0.65rem", padding: "0.1rem 0.35rem" }}
                   onClick={() => applyLabel(item, i)}
                 >
-                  {activeLabel === item.label ? "Active" : "Apply"}
+                  {activeLabel === item.label ? tSeg("active") : tSeg("apply")}
                 </button>
                 <button
                   type="button"
@@ -468,7 +467,7 @@ export default function SegmentationImporter({
                     fontSize: "0.8rem",
                     padding: "0 4px",
                   }}
-                  title="Delete"
+                  title={tSeg("delete")}
                 >
                   ×
                 </button>
@@ -485,7 +484,7 @@ export default function SegmentationImporter({
                 setActiveLabel(null);
               }}
             >
-              Clear active mask
+              {tSeg("clearMask")}
             </button>
           )}
         </>

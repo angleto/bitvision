@@ -20,6 +20,7 @@
  * separately.
  */
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export interface Fiducial {
@@ -94,6 +95,9 @@ export default function FiducialPanel({
   onClear,
   onJumpTo,
 }: PanelProps) {
+  const t = useTranslations("fiducials");
+  const tm = useTranslations("markerList");
+  const tv = useTranslations("viewer");
   const [nextLabel, setNextLabel] = useState("");
 
   const addAtCrosshair = useCallback(() => {
@@ -120,17 +124,21 @@ export default function FiducialPanel({
 
   return (
     <>
-      <h2>Fiducials ({fiducials.length})</h2>
+      <h2>{t("title", { count: fiducials.length })}</h2>
       <div className="card" style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
         <div className="meta" style={{ fontSize: "0.7rem" }}>
-          Crosshair: ({crosshair[0]}, {crosshair[1]}, {crosshair[2]})
+          {t("crosshair", {
+            x: String(crosshair[0]),
+            y: String(crosshair[1]),
+            z: String(crosshair[2]),
+          })}
         </div>
         <div style={{ display: "flex", gap: "0.3rem" }}>
           <input
             type="text"
             value={nextLabel}
             onChange={(e) => setNextLabel(e.target.value)}
-            placeholder="label (optional)"
+            placeholder={t("labelPlaceholder")}
             style={{
               flex: 1,
               background: "#111",
@@ -141,13 +149,13 @@ export default function FiducialPanel({
             }}
           />
           <button type="button" className="viewer-btn" onClick={addAtCrosshair}>
-            + Add here
+            {t("addHere")}
           </button>
         </div>
         {fiducials.length > 0 && (
           <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap" }}>
             <button type="button" className="viewer-btn" onClick={exportJson}>
-              Export JSON
+              {tm("exportJson")}
             </button>
             <button
               type="button"
@@ -155,7 +163,7 @@ export default function FiducialPanel({
               onClick={onClear}
               style={{ color: "#f66" }}
             >
-              Clear all
+              {tv("clearAll")}
             </button>
           </div>
         )}
@@ -211,7 +219,7 @@ export default function FiducialPanel({
                     cursor: "pointer",
                     fontSize: "0.7rem",
                   }}
-                  title="Jump crosshair to this point"
+                  title={t("jump")}
                 >
                   ⇒
                 </button>
@@ -227,7 +235,7 @@ export default function FiducialPanel({
                   fontSize: "0.8rem",
                   padding: "0 4px",
                 }}
-                title="Delete"
+                title={t("delete")}
               >
                 ×
               </button>

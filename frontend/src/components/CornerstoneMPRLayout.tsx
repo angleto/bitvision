@@ -495,6 +495,15 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
       promptRef.current = modalApi.prompt;
     }, [modalApi.prompt]);
 
+    const t = useTranslations("mprLayout");
+    // Canvas text is produced by callbacks registered once, inside the
+    // Cornerstone setup effects: they read the translator through this ref so
+    // that it never becomes a dependency that would rebuild a viewport.
+    const tRef = useRef(t);
+    useEffect(() => {
+      tRef.current = t;
+    }, [t]);
+
     const tMarker = useTranslations("markerEdit");
     const markerLabelsRef = useRef({
       annotationTitle: tMarker("annotationTitle"),
@@ -975,7 +984,9 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
               stats.stdDev != null && Number.isFinite(stats.stdDev)
                 ? ` ± ${round(stats.stdDev)}`
                 : "";
-            lines.push(`Mean ${round(stats.mean)}${sd} ${unit}`.trim());
+            lines.push(
+              `${tRef.current("stats.mean", { value: `${round(stats.mean)}${sd}` })} ${unit}`.trim(),
+            );
           }
           if (
             stats.max != null &&
@@ -1008,7 +1019,9 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
             // on the overlay so the user can read them directly from
             // the canvas without opening the side panel.
             if (mean !== null) {
-              parts.push(sd !== null ? `mean ${mean} ± ${sd}` : `mean ${mean}`);
+              parts.push(
+                tRef.current("stats.meanInline", { value: sd !== null ? `${mean} ± ${sd}` : mean }),
+              );
             }
             if (max !== null) parts.push(`max ${max}`);
             parts.push(`peak ${peak}`);
@@ -2293,7 +2306,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
         const showSuv = suvCapable && suvFactorBw && suvFactorBw > 0;
         if (showSuv) {
           const suv = v * suvFactorBw;
-          return `SUV ${suv.toFixed(2)}  (raw ${v.toFixed(1)} · ${i},${j},${k})`;
+          return `SUV ${suv.toFixed(2)}  (${tRef.current("rawValue", { value: v.toFixed(1) })} · ${i},${j},${k})`;
         }
         if (suvCapable) return `${v.toFixed(1)} Bq/mL  (${i},${j},${k})`;
         return `${v.toFixed(0)} HU  (${i},${j},${k})`;
@@ -2454,18 +2467,25 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
         radiusMm: number,
       ): string[] => {
         const out: string[] = [];
-        out.push(`Lens ${radiusMm.toFixed(1)} mm`);
+        out.push(tRef.current("lens", { radius: radiusMm.toFixed(1) }));
         if (statsPrim) {
           const baseLabel = isPrimaryPet ? "PET" : "HU";
           const suvCapable = isPrimaryPet && !!suvFactorBw && suvFactorBw > 0;
           out.push(
-            `${baseLabel} mean ${statsPrim.mean.toFixed(suvCapable ? 1 : 1)}` +
-              ` ± ${statsPrim.std.toFixed(1)} · n=${statsPrim.count}`,
+            tRef.current("lensStats", {
+              label: baseLabel,
+              mean: statsPrim.mean.toFixed(suvCapable ? 1 : 1),
+              std: statsPrim.std.toFixed(1),
+              count: String(statsPrim.count),
+            }),
           );
           if (suvCapable) {
             const f = suvFactorBw as number;
             out.push(
-              `SUV mean ${(statsPrim.mean * f).toFixed(2)} · max ${(statsPrim.max * f).toFixed(2)}`,
+              tRef.current("lensSuv", {
+                mean: (statsPrim.mean * f).toFixed(2),
+                max: (statsPrim.max * f).toFixed(2),
+              }),
             );
           }
         }
@@ -2477,7 +2497,10 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
           if (isFusionPet && suvFactorBw && suvFactorBw > 0) {
             const f = suvFactorBw;
             out.push(
-              `Fusion SUV mean ${(statsFus.mean * f).toFixed(2)} · max ${(statsFus.max * f).toFixed(2)}`,
+              tRef.current("lensFusionSuv", {
+                mean: (statsFus.mean * f).toFixed(2),
+                max: (statsFus.max * f).toFixed(2),
+              }),
             );
           }
         }
@@ -3813,7 +3836,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
       setCameraMenuFor(null);
       const blob = await captureViewportPng(axis);
       if (!blob) {
-        flashScreenshotStatus(axis, "Capture failed");
+        flashScreenshotStatus(axis, t("captureFailed"));
         return;
       }
       const url = URL.createObjectURL(blob);
@@ -3825,14 +3848,14 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
       document.body.removeChild(a);
       // Defer revoking so Safari has time to fetch the blob.
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      flashScreenshotStatus(axis, "Downloaded");
+      flashScreenshotStatus(axis, t("downloaded"));
     };
 
     const copyScreenshotToClipboard = async (axis: Axis) => {
       setCameraMenuFor(null);
       const blob = await captureViewportPng(axis);
       if (!blob) {
-        flashScreenshotStatus(axis, "Capture failed");
+        flashScreenshotStatus(axis, t("captureFailed"));
         return;
       }
       try {
@@ -3845,27 +3868,27 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
           }
         ).ClipboardItem;
         if (!ClipboardItemCtor || !navigator.clipboard?.write) {
-          throw new Error("Clipboard API unavailable");
+          throw new Error(t("clipboardUnavailable"));
         }
         await navigator.clipboard.write([
           new ClipboardItemCtor({ "image/png": blob }) as ClipboardItem,
         ]);
-        flashScreenshotStatus(axis, "Copied");
+        flashScreenshotStatus(axis, t("copied"));
       } catch (err) {
-        const reason = err instanceof Error ? err.message : "unknown error";
-        flashScreenshotStatus(axis, `Clipboard: ${reason}`);
+        const reason = err instanceof Error ? err.message : t("unknownError");
+        flashScreenshotStatus(axis, t("clipboardError", { reason }));
       }
     };
 
     const saveScreenshotToStudy = async (axis: Axis) => {
       setCameraMenuFor(null);
       if (!studyId) {
-        flashScreenshotStatus(axis, "No study to attach to");
+        flashScreenshotStatus(axis, t("noStudy"));
         return;
       }
       const blob = await captureViewportPng(axis);
       if (!blob) {
-        flashScreenshotStatus(axis, "Capture failed");
+        flashScreenshotStatus(axis, t("captureFailed"));
         return;
       }
       setScreenshotBusy(axis);
@@ -3882,11 +3905,11 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
           method: "POST",
           body: fd,
         });
-        flashScreenshotStatus(axis, "Saved to study");
+        flashScreenshotStatus(axis, t("savedToStudy"));
         onScreenshotSaved?.({ documentId: json.document_id, viewport: axis });
       } catch (err) {
-        const reason = err instanceof Error ? err.message : "unknown error";
-        flashScreenshotStatus(axis, `Save failed: ${reason}`);
+        const reason = err instanceof Error ? err.message : t("unknownError");
+        flashScreenshotStatus(axis, t("saveFailed", { reason }));
       } finally {
         setScreenshotBusy(null);
       }
@@ -3981,7 +4004,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
               }}
             >
               <div>
-                <strong>{axis.toUpperCase()}</strong>
+                <strong>{t(`axis.${axis}`)}</strong>
                 {modality ? ` · ${modality}` : ""}
               </div>
               {seriesDescription && (
@@ -3998,7 +4021,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
                 </div>
               )}
               <div style={{ color: "#e6ecf3" }}>
-                Slice {perVpInfo[axis].sliceIndex + 1}
+                {t("slice")} {perVpInfo[axis].sliceIndex + 1}
                 {perVpInfo[axis].sliceTotal > 0 ? ` / ${perVpInfo[axis].sliceTotal}` : ""}
               </div>
               <div style={{ color: "#94a3b8" }}>
@@ -4022,7 +4045,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
                 textShadow: "0 1px 2px rgba(0,0,0,0.7)",
               }}
             >
-              Zoom {perVpInfo[axis].zoomPct}%
+              {t("zoom")} {perVpInfo[axis].zoomPct}%
             </div>
           )}
           {/* Top-right: per-viewport rotate / flip overlay buttons.
@@ -4041,7 +4064,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
               type="button"
               onClick={() => zoomViewport(axis, 1.25)}
               style={MINI_BTN}
-              title="Zoom in"
+              title={t("zoomIn")}
             >
               +
             </button>
@@ -4049,7 +4072,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
               type="button"
               onClick={() => zoomViewport(axis, 0.8)}
               style={MINI_BTN}
-              title="Zoom out"
+              title={t("zoomOut")}
             >
               −
             </button>
@@ -4057,7 +4080,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
               type="button"
               onClick={() => resetViewportZoom(axis)}
               style={MINI_BTN}
-              title="Reset zoom + pan"
+              title={t("resetZoom")}
             >
               ⟲
             </button>
@@ -4076,11 +4099,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
                   ...MINI_BTN,
                   background: activeTool === "pan" ? "rgba(233,107,31,0.55)" : MINI_BTN.background,
                 }}
-                title={
-                  activeTool === "pan"
-                    ? "Pan ON — primary-drag translates. Click to disable."
-                    : "Pan: primary-drag translates the image (great when zoomed in)"
-                }
+                title={activeTool === "pan" ? t("panOn") : t("panOff")}
               >
                 ✋
               </button>
@@ -4089,7 +4108,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
               type="button"
               onClick={() => rotateViewport(axis)}
               style={MINI_BTN}
-              title="Rotate 90°"
+              title={t("rotate")}
             >
               ↻
             </button>
@@ -4097,7 +4116,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
               type="button"
               onClick={() => flipViewport(axis, "horizontal")}
               style={MINI_BTN}
-              title="Flip horizontal"
+              title={t("flipH")}
             >
               ⇔
             </button>
@@ -4105,7 +4124,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
               type="button"
               onClick={() => flipViewport(axis, "vertical")}
               style={MINI_BTN}
-              title="Flip vertical"
+              title={t("flipV")}
             >
               ⇕
             </button>
@@ -4116,7 +4135,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
                 ...MINI_BTN,
                 background: maximizedPane === axis ? "rgba(233,107,31,0.55)" : MINI_BTN.background,
               }}
-              title={maximizedPane === axis ? "Restore layout" : "Maximize this pane"}
+              title={maximizedPane === axis ? t("restoreLayout") : t("maximize")}
             >
               {maximizedPane === axis ? "⤡" : "⤢"}
             </button>
@@ -4129,7 +4148,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
                 background: cameraMenuFor === axis ? "rgba(233,107,31,0.55)" : MINI_BTN.background,
                 opacity: screenshotBusy === axis ? 0.5 : 1,
               }}
-              title="Capture viewport (download / clipboard / save to study)"
+              title={t("capture")}
             >
               {screenshotBusy === axis ? "⏳" : "📷"}
             </button>
@@ -4140,7 +4159,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
                 ...MINI_BTN,
                 background: overlaysOn ? "rgba(233,107,31,0.55)" : MINI_BTN.background,
               }}
-              title="Toggle text overlays"
+              title={t("toggleOverlays")}
             >
               i
             </button>
@@ -4172,14 +4191,14 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
                 onClick={() => void downloadScreenshot(axis)}
                 style={CAM_MENU_BTN}
               >
-                ⬇ Download PNG
+                {t("downloadPng")}
               </button>
               <button
                 type="button"
                 onClick={() => void copyScreenshotToClipboard(axis)}
                 style={CAM_MENU_BTN}
               >
-                ⎘ Copy to clipboard
+                {t("copyClipboard")}
               </button>
               <button
                 type="button"
@@ -4190,13 +4209,9 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
                   opacity: studyId ? 1 : 0.4,
                   cursor: studyId ? "pointer" : "not-allowed",
                 }}
-                title={
-                  studyId
-                    ? "Attach the captured PNG to the current study as a Document"
-                    : "Open from a study to enable this action"
-                }
+                title={studyId ? t("attachHelp") : t("needStudy")}
               >
-                ☁ Save to study
+                {t("saveToStudy")}
               </button>
             </div>
           )}
@@ -4244,7 +4259,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
                     zIndex: 5,
                   }}
                 >
-                  <title>Lens probe overlay</title>
+                  <title>{t("lensOverlay")}</title>
                   <circle
                     cx={lr.canvasCenter.x}
                     cy={lr.canvasCenter.y}
@@ -4347,7 +4362,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
           background: maximizedPane === key ? "rgba(233,107,31,0.55)" : MINI_BTN.background,
           zIndex: 4,
         }}
-        title={maximizedPane === key ? "Restore layout" : "Maximize this pane"}
+        title={maximizedPane === key ? t("restoreLayout") : t("maximize")}
       >
         {maximizedPane === key ? "⤡" : "⤢"}
       </button>
@@ -4432,7 +4447,7 @@ const CornerstoneMPRLayout = forwardRef<MPRLayoutHandle, ExtendedProps>(
             height: "100%",
           }}
         >
-          Select a viewport to begin
+          {t("selectViewport")}
         </div>
       );
     }

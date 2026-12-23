@@ -74,6 +74,7 @@ export default function Vr3DRangeControl({
   value: [number, number] | null;
   onChange: (v: [number, number] | null) => void;
 }) {
+  const t = useTranslations("vr3d");
   const [fmin, fmax] = fullRange;
   // Resolve the active [lo, hi]: the override when set, otherwise the
   // full volume range (the slider's natural neutral position).
@@ -92,15 +93,20 @@ export default function Vr3DRangeControl({
   const step = Math.max(0.01, (fmax - fmin) / 2000);
   return (
     <>
-      <h2 style={{ marginTop: "0.5rem" }}>HU / scalar range</h2>
+      <h2 style={{ marginTop: "0.5rem" }}>{t("rangeTitle")}</h2>
       <p className="meta" style={{ marginTop: "-0.4rem", fontSize: "0.7rem" }}>
         {value
-          ? `Override: ${lo.toFixed(0)} → ${hi.toFixed(0)} (W ${Math.round(w)} · L ${Math.round(c)})`
-          : `Preset default · drag to override (full ${fmin.toFixed(0)} → ${fmax.toFixed(0)})`}
+          ? t("rangeOverride", {
+              lo: lo.toFixed(0),
+              hi: hi.toFixed(0),
+              w: String(Math.round(w)),
+              l: String(Math.round(c)),
+            })
+          : t("rangeDefault", { lo: fmin.toFixed(0), hi: fmax.toFixed(0) })}
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
         <label className="meta" style={{ fontSize: "0.65rem" }}>
-          Min
+          {t("min")}
           <input
             type="range"
             min={fmin}
@@ -112,7 +118,7 @@ export default function Vr3DRangeControl({
           />
         </label>
         <label className="meta" style={{ fontSize: "0.65rem" }}>
-          Max
+          {t("max")}
           <input
             type="range"
             min={fmin}
@@ -124,7 +130,7 @@ export default function Vr3DRangeControl({
           />
         </label>
         <label className="meta" style={{ fontSize: "0.65rem" }}>
-          Window (W)
+          {t("window")}
           <input
             type="range"
             min={step}
@@ -139,7 +145,7 @@ export default function Vr3DRangeControl({
           />
         </label>
         <label className="meta" style={{ fontSize: "0.65rem" }}>
-          Level (L)
+          {t("level")}
           <input
             type="range"
             min={fmin}
@@ -160,9 +166,9 @@ export default function Vr3DRangeControl({
         style={{ fontSize: "0.7rem", marginTop: "0.3rem" }}
         onClick={() => onChange(null)}
         disabled={value === null}
-        title="Restore the preset's default HU range"
+        title={t("restoreRange")}
       >
-        Reset to preset
+        {t("resetToPreset")}
       </button>
     </>
   );

@@ -23,6 +23,14 @@ import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "r
 
 import CarePhaseEditor from "@/components/CarePhaseEditor";
 import EventDrawer from "@/components/EventDrawer";
+import FilterPanel, {
+  FilterChip,
+  FilterDates,
+  FilterGroup,
+  SortSelect,
+  useClearParams,
+} from "@/components/FilterPanel";
+import HeaderMenu from "@/components/HeaderMenu";
 import PhaseChip from "@/components/PhaseChip";
 import PlanEventDialog from "@/components/PlanEventDialog";
 import TimelineEventDot from "@/components/TimelineEventDot";
@@ -67,7 +75,9 @@ interface Filters {
 
 const URL_KEYS = {
   expanded: "expanded",
-  view: "view",
+  // Not "view": that one names the tab of the record, and writing "flat" to it
+  // threw the reader out of the history and into the documents.
+  view: "group",
   eventKind: "ek",
   phaseKind: "pk",
   // Comma-separated EventStatus values, e.g. ``?st=planned,confirmed``.
@@ -79,6 +89,15 @@ const URL_KEYS = {
   unassigned: "u",
   sort: "s",
 } as const;
+
+const FILTER_KEYS = [
+  URL_KEYS.eventKind,
+  URL_KEYS.phaseKind,
+  URL_KEYS.status,
+  URL_KEYS.dateFrom,
+  URL_KEYS.dateTo,
+  URL_KEYS.unassigned,
+] as const;
 
 const STATUS_FILTER_VALUES: readonly EventStatus[] = [
   "planned",
@@ -99,17 +118,6 @@ function parseStatusParam(raw: string | null): ReadonlySet<EventStatus> | null {
   }
   return out;
 }
-
-const PHASE_KIND_LABEL: Record<string, string> = {
-  imaging: "Imaging",
-  surgery: "Chirurgia",
-  followup: "Follow-up",
-  surveillance: "Sorveglianza",
-  visit: "Visita",
-  reassessment: "Rivalutazione",
-  planned: "Pianificati",
-  other: "Altro",
-};
 
 const EVENT_KINDS = [
   "imaging_study",
@@ -230,6 +238,8 @@ export default function CareTimelineComponent({
     },
     [router, searchParams],
   );
+
+  const clearFilters = useClearParams(FILTER_KEYS);
 
   // -----------------------------------------------------------------
   // Derived: phases after filtering
@@ -385,7 +395,8 @@ export default function CareTimelineComponent({
   // -----------------------------------------------------------------
   // Render
   // -----------------------------------------------------------------
-  if (loading) {
+  // Only the first time: a refresh keeps the list, and the editor open over it.
+  if (loading && !timeline) {
     return <p>{t("loading")}</p>;
   }
   if (error) {
@@ -424,6 +435,7 @@ export default function CareTimelineComponent({
         view={view}
         timeline={timeline}
         onChange={setUrlParam}
+        onClear={clearFilters}
         onToggleEdit={() => setEditing((v) => !v)}
         onOpenPlanDialog={() => setPlanDialogOpen(true)}
         editing={editing}
@@ -760,61 +772,35 @@ function SaluteBar({
   if (!health) return null;
   const llmDisabled = llmAvailable === false;
   return (
-    <section
-      aria-label={t("saluteAriaLabel")}
-      style={{
-        display: "flex",
-        flexWrap: "wrap",
-        alignItems: "center",
-        gap: "0.6rem 1.2rem",
-        padding: "0.6rem 0.8rem",
-        marginBottom: "0.85rem",
-        background: "var(--bv-card-bg)",
-        border: "1px solid var(--bv-card-border)",
-        borderRadius: 8,
-        fontSize: "0.82rem",
-      }}
-    >
-      <Stat label={t("statPhases")} value={String(health.n_phases)} />
-      <Stat
-        label={t("statEventsAssigned")}
-        value={`${health.n_events_assigned}/${health.n_events} (${Math.round(
-          health.pct_assigned * 100,
-        )}%)`}
-      />
-      <Stat
-        label={t("statLastRun")}
-        value={
-          health.last_classifier_run ? new Date(health.last_classifier_run).toLocaleString() : "—"
-        }
-      />
-      {health.pending_proposals > 0 && (
-        <span
-          style={{
-            padding: "0.15rem 0.45rem",
-            borderRadius: 999,
-            background: "var(--bv-warning-soft, #fef3c7)",
-            color: "var(--bv-warning, #92400e)",
-            fontSize: "0.72rem",
-          }}
-        >
-          {t("pendingProposals", { n: health.pending_proposals })}
-        </span>
-      )}
-      <span style={{ flex: 1 }} />
-      {canWrite && (
+    <section aria-label={t("saluteAriaLabel")} className="timeline-health">
+      <p>
+        {t("healthSummary", {
+          total: health.n_events,
+          assigned: health.n_events_assigned,
+          phases: health.n_phases,
+        })}
+        {health.pending_proposals > 0 && (
+          <span className="badge badge--llm">
+            {t("pendingProposals", { n: health.pending_proposals })}
+          </span>
+        )}
+      </p>
+      {canWrite && health.n_events > 0 && (
         <button
           type="button"
           onClick={onPropose}
           disabled={proposing || llmDisabled}
-          aria-disabled={proposing || llmDisabled}
-          className="ghost"
+          className="link-btn"
           title={llmDisabled ? t("proposeViaMcpShort") : t("reproposeTitle")}
         >
           {proposing ? t("reproposeBusy") : t("repropose")}
         </button>
       )}
-      {proposeError && <span style={{ color: "var(--bv-danger, #c00)" }}>{proposeError}</span>}
+      {proposeError && (
+        <p className="error" role="alert">
+          {proposeError}
+        </p>
+      )}
     </section>
   );
 }
@@ -836,57 +822,16 @@ function StatusBanner({
       // user's current task.
       aria-live="polite"
       aria-label={t("bannerAriaLabel")}
-      style={{
-        display: "flex",
-        flexWrap: "wrap",
-        gap: "0.6rem 1rem",
-        alignItems: "center",
-        padding: "0.5rem 0.8rem",
-        marginBottom: "0.85rem",
-        background:
-          overdue > 0
-            ? "var(--bv-status-missed-bg, rgba(217,119,6,0.08))"
-            : "var(--bv-status-planned-bg, rgba(91,141,239,0.06))",
-        border: `1px solid ${
-          overdue > 0
-            ? "var(--bv-status-missed-border, #d97706)"
-            : "var(--bv-status-planned-border, #5b8def)"
-        }`,
-        borderRadius: 8,
-        fontSize: "0.82rem",
-      }}
+      className={overdue > 0 ? "notice notice--row notice--warning" : "notice notice--row"}
     >
-      {upcoming > 0 && (
-        <span>
-          <strong style={{ marginRight: 4 }}>⏳ {upcoming}</strong>
-          {t("bannerUpcoming", { n: upcoming })}
-        </span>
-      )}
-      {overdue > 0 && (
-        <span style={{ color: "var(--bv-status-missed-border, #9a5b04)" }}>
-          <strong style={{ marginRight: 4 }}>△ {overdue}</strong>
-          {t("bannerOverdue", { n: overdue })}
-        </span>
-      )}
-      <span style={{ flex: 1 }} />
-      <button
-        type="button"
-        className="ghost"
-        onClick={onFilterUpcoming}
-        style={{ fontSize: "0.75rem" }}
-      >
+      <p>
+        {upcoming > 0 && <span>{t("bannerUpcoming", { n: upcoming })}</span>}
+        {overdue > 0 && <strong>{t("bannerOverdue", { n: overdue })}</strong>}
+      </p>
+      <button type="button" className="link-btn" onClick={onFilterUpcoming}>
         {t("bannerFilterCta")}
       </button>
     </section>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <span style={{ display: "inline-flex", flexDirection: "column" }}>
-      <span style={{ fontSize: "0.7rem", color: "var(--bv-fg-soft)" }}>{label}</span>
-      <span style={{ fontWeight: 600 }}>{value}</span>
-    </span>
   );
 }
 
@@ -895,6 +840,7 @@ function FilterBar({
   view,
   timeline,
   onChange,
+  onClear,
   onToggleEdit,
   onOpenPlanDialog,
   editing,
@@ -904,6 +850,7 @@ function FilterBar({
   view: "grouped" | "flat";
   timeline: CareTimeline;
   onChange: (key: string, value: string | null) => void;
+  onClear: () => void;
   onToggleEdit: () => void;
   onOpenPlanDialog: () => void;
   editing: boolean;
@@ -952,218 +899,160 @@ function FilterBar({
     return filters.statuses.has(s);
   }
 
+  const changed = [
+    filters.eventKind,
+    filters.phaseKind,
+    filters.statuses,
+    filters.dateFrom,
+    filters.dateTo,
+    filters.showUnassigned ? null : "0",
+  ].filter((v) => v !== null).length;
+
   return (
-    <div
-      style={{
-        display: "flex",
-        flexWrap: "wrap",
-        alignItems: "center",
-        gap: "0.4rem 0.6rem",
-        marginBottom: "0.85rem",
-      }}
-    >
-      <Chip
-        active={filters.eventKind === null}
-        onClick={() => onChange(URL_KEYS.eventKind, null)}
-        label={t("allEvents")}
-      />
-      {EVENT_KINDS.map((k) => (
-        <Chip
-          key={k}
-          active={filters.eventKind === k}
-          onClick={() => onChange(URL_KEYS.eventKind, filters.eventKind === k ? null : k)}
-          label={shortEventKind(k, t)}
-        />
-      ))}
-      <span style={{ width: 1, height: 18, background: "var(--bv-card-border)" }} />
-      {phaseKindsPresent.map((k) => (
-        <Chip
-          key={k}
-          active={filters.phaseKind === k}
-          onClick={() => onChange(URL_KEYS.phaseKind, filters.phaseKind === k ? null : k)}
-          label={PHASE_KIND_LABEL[k] ?? k}
-        />
-      ))}
-      {statusesPresent.length > 1 && (
+    <FilterPanel
+      search={{ value: filters.q, onChange: (v) => onChange(URL_KEYS.q, v) }}
+      activeCount={changed}
+      onClear={onClear}
+      actions={
         <>
-          <span style={{ width: 1, height: 18, background: "var(--bv-card-border)" }} />
+          <SortSelect sort={filters.sort} onChange={(v) => onChange(URL_KEYS.sort, v)} />
+          <MoreMenu
+            patientId={timeline.patient_id}
+            onToggleEdit={canWrite ? onToggleEdit : undefined}
+            editing={editing}
+          />
+          {canWrite && (
+            <button type="button" onClick={onOpenPlanDialog}>
+              {tCalendar("planEvent")}
+            </button>
+          )}
+        </>
+      }
+    >
+      <FilterGroup label={t("filterKind")}>
+        <FilterChip
+          active={filters.eventKind === null}
+          onClick={() => onChange(URL_KEYS.eventKind, null)}
+          label={t("allEvents")}
+        />
+        {EVENT_KINDS.map((k) => (
+          <FilterChip
+            key={k}
+            active={filters.eventKind === k}
+            onClick={() => onChange(URL_KEYS.eventKind, filters.eventKind === k ? null : k)}
+            label={shortEventKind(k, t)}
+          />
+        ))}
+      </FilterGroup>
+      {statusesPresent.length > 1 && (
+        <FilterGroup label={t("filterStatus")}>
           {statusesPresent.map((s) => (
-            <Chip
+            <FilterChip
               key={s}
               active={isStatusActive(s)}
               onClick={() => toggleStatus(s)}
               label={tStatus(s)}
             />
           ))}
-        </>
+        </FilterGroup>
       )}
-      <input
-        type="date"
-        value={filters.dateFrom ?? ""}
-        onChange={(e) => onChange(URL_KEYS.dateFrom, e.target.value || null)}
-        style={smallInputStyle}
-        title={t("dateFromTitle")}
-      />
-      <input
-        type="date"
-        value={filters.dateTo ?? ""}
-        onChange={(e) => onChange(URL_KEYS.dateTo, e.target.value || null)}
-        style={smallInputStyle}
-        title={t("dateToTitle")}
-      />
-      <input
-        type="search"
-        placeholder={t("searchPlaceholder")}
-        value={filters.q}
-        onChange={(e) => onChange(URL_KEYS.q, e.target.value || null)}
-        style={{ ...smallInputStyle, minWidth: 140 }}
-      />
-      <label
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "0.3rem",
-          fontSize: "0.78rem",
-        }}
-      >
-        <input
-          type="checkbox"
-          checked={filters.showUnassigned}
-          onChange={(e) => onChange(URL_KEYS.unassigned, e.target.checked ? null : "0")}
-        />
-        {t("unassignedToggle")}
-      </label>
-      <Chip
-        active={view === "grouped"}
-        onClick={() => onChange(URL_KEYS.view, "grouped")}
-        label={t("byPhase")}
-      />
-      <Chip
-        active={view === "flat"}
-        onClick={() => onChange(URL_KEYS.view, "flat")}
-        label={t("viewFlat")}
-      />
-      <button
-        type="button"
-        className="ghost"
-        onClick={() => onChange(URL_KEYS.sort, filters.sort === "desc" ? "asc" : null)}
-        style={{ ...smallButtonStyle, display: "inline-flex", alignItems: "center", gap: "0.3rem" }}
-        title={filters.sort === "desc" ? t("sortDescTitle") : t("sortAscTitle")}
-        aria-label={filters.sort === "desc" ? t("sortDescTitle") : t("sortAscTitle")}
-        aria-pressed={filters.sort === "asc"}
-      >
-        <span aria-hidden>{filters.sort === "desc" ? "↓" : "↑"}</span>
-        <span>{filters.sort === "desc" ? t("sortDescLabel") : t("sortAscLabel")}</span>
-      </button>
-      <span style={{ flex: 1 }} />
-      <MergedToggleButton />
-      <ExportButtons patientId={timeline.patient_id} />
-      {canWrite && (
-        <button
-          type="button"
-          onClick={onOpenPlanDialog}
-          style={{ fontSize: "0.78rem" }}
-          title={tCalendar("planEvent")}
-        >
-          + {tCalendar("planEvent")}
-        </button>
+      {phaseKindsPresent.length > 0 && (
+        <FilterGroup label={t("filterPhase")}>
+          {phaseKindsPresent.map((k) => (
+            <FilterChip
+              key={k}
+              active={filters.phaseKind === k}
+              onClick={() => onChange(URL_KEYS.phaseKind, filters.phaseKind === k ? null : k)}
+              label={t.has(`phaseKind.${k}`) ? t(`phaseKind.${k}`) : k}
+            />
+          ))}
+          <label>
+            <input
+              type="checkbox"
+              checked={filters.showUnassigned}
+              onChange={(e) => onChange(URL_KEYS.unassigned, e.target.checked ? null : "0")}
+            />
+            {t("unassignedToggle")}
+          </label>
+        </FilterGroup>
       )}
-      {canWrite && (
-        <button
-          type="button"
-          onClick={onToggleEdit}
-          className={editing ? undefined : "ghost"}
-          style={{ fontSize: "0.78rem" }}
-          title={t("editToggleTitle")}
-        >
-          {editing ? t("closeEdit") : t("edit")}
-        </button>
+      <FilterDates
+        label={t("filterDates")}
+        from={filters.dateFrom}
+        to={filters.dateTo}
+        onFrom={(v) => onChange(URL_KEYS.dateFrom, v)}
+        onTo={(v) => onChange(URL_KEYS.dateTo, v)}
+      />
+      {phaseKindsPresent.length > 0 && (
+        <FilterGroup label={t("filterLayout")}>
+          <FilterChip
+            active={view === "grouped"}
+            onClick={() => onChange(URL_KEYS.view, null)}
+            label={t("byPhase")}
+          />
+          <FilterChip
+            active={view === "flat"}
+            onClick={() => onChange(URL_KEYS.view, "flat")}
+            label={t("viewFlat")}
+          />
+        </FilterGroup>
       )}
-    </div>
+    </FilterPanel>
   );
 }
 
-function MergedToggleButton() {
-  // Tiny inline component: navigates to the same patient page with
-  // ``?merge=1`` so the parent FascicoloViewToggle swaps in the
-  // MergedTimelineView in place of this CareTimeline. The state
-  // change is URL-only — no client-side handoff, no React context.
-  const t = useTranslations("timeline");
+/** What is done with the history now and then: kept out of the way of reading it. */
+function MoreMenu({
+  patientId,
+  onToggleEdit,
+  editing,
+}: {
+  patientId: string;
+  onToggleEdit?: () => void;
+  editing: boolean;
+}) {
+  const t = useTranslations("careTimelinePanel");
+  const tTimeline = useTranslations("timeline");
+  const locale = useLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
-  return (
-    <button
-      type="button"
-      className="ghost"
-      onClick={() => {
-        const next = new URLSearchParams(searchParams.toString());
-        next.set("merge", "1");
-        router.push(`?${next.toString()}`, { scroll: false });
-      }}
-      title={t("toggleMergedTitle")}
-      style={{
-        fontSize: "0.72rem",
-        padding: "0.18rem 0.5rem",
-        borderRadius: 6,
-      }}
-    >
-      {t("toggleMergedLabel")}
-    </button>
-  );
-}
-
-function ExportButtons({ patientId }: { patientId: string }) {
-  const t = useTranslations("careTimelinePanel");
-  const locale = useLocale();
   // Anchor-with-href doesn't carry the localStorage Bearer token, so
   // plain ``<a href>`` against the API responds 401. Trigger the
   // download via ``authedDownload`` (fetch + blob) instead.
-  function download(format: "svg" | "pdf" | "ics", ext: string) {
+  function download(format: "svg" | "pdf" | "ics") {
     const url = `${API_BASE_URL}/api/patients/${patientId}/care-timeline?format=${format}&lang=${locale}`;
-    void authedDownload(url, `care-timeline-${patientId}.${ext}`);
+    void authedDownload(url, `care-timeline-${patientId}.${format}`);
+  }
+  // URL-only: the parent swaps in the merged view when it reads ``merge=1``.
+  function showMerged() {
+    const next = new URLSearchParams(searchParams.toString());
+    next.set("merge", "1");
+    router.push(`?${next.toString()}`, { scroll: false });
   }
   return (
-    <span style={{ display: "inline-flex", gap: "0.25rem" }}>
-      <button
-        type="button"
-        onClick={() => download("svg", "svg")}
-        className="ghost"
-        style={smallButtonStyle}
-        title={t("exportSvg")}
-      >
-        SVG
+    <HeaderMenu label={t("more")} about={t("moreAbout")}>
+      {onToggleEdit && (
+        <button type="button" onClick={onToggleEdit} title={t("editToggleTitle")}>
+          {editing ? t("closeEdit") : t("edit")}
+        </button>
+      )}
+      <button type="button" onClick={showMerged}>
+        {tTimeline("toggleMergedTitle")}
       </button>
-      <button
-        type="button"
-        onClick={() => download("pdf", "pdf")}
-        className="ghost"
-        style={smallButtonStyle}
-        title={t("exportPdf")}
-      >
-        PDF
+      <button type="button" onClick={() => void navigator.clipboard?.writeText(location.href)}>
+        {t("copyLinkTitle")}
       </button>
-      <button
-        type="button"
-        onClick={() => download("ics", "ics")}
-        className="ghost"
-        style={smallButtonStyle}
-        title={t("exportIcal")}
-      >
-        iCal
+      <p className="header-menu__section">{t("exportHeading")}</p>
+      <button type="button" onClick={() => download("pdf")}>
+        {t("exportPdf")}
       </button>
-      <button
-        type="button"
-        className="ghost"
-        style={smallButtonStyle}
-        onClick={() => {
-          if (typeof window === "undefined") return;
-          void navigator.clipboard?.writeText(window.location.href);
-        }}
-        title={t("copyLinkTitle")}
-      >
-        {t("copyLink")}
+      <button type="button" onClick={() => download("svg")}>
+        {t("exportSvg")}
       </button>
-    </span>
+      <button type="button" onClick={() => download("ics")}>
+        {t("exportIcal")}
+      </button>
+    </HeaderMenu>
   );
 }
 
@@ -1220,51 +1109,6 @@ function EmptyState({
     </div>
   );
 }
-
-function Chip({
-  active,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={active ? undefined : "ghost"}
-      style={{
-        padding: "0.15rem 0.55rem",
-        borderRadius: 999,
-        fontSize: "0.75rem",
-        fontWeight: active ? 600 : 400,
-      }}
-    >
-      {label}
-    </button>
-  );
-}
-
-const smallInputStyle: CSSProperties = {
-  fontSize: "0.78rem",
-  padding: "0.2rem 0.4rem",
-  border: "1px solid var(--bv-card-border, #d0d5dd)",
-  borderRadius: 6,
-  background: "var(--bv-card-bg, transparent)",
-  color: "var(--bv-fg)",
-};
-
-const smallButtonStyle: CSSProperties = {
-  fontSize: "0.72rem",
-  padding: "0.18rem 0.5rem",
-  textDecoration: "none",
-  borderRadius: 6,
-  display: "inline-flex",
-  alignItems: "center",
-};
 
 function shortEventKind(k: string, t: (key: string) => string): string {
   const map: Record<string, string> = {

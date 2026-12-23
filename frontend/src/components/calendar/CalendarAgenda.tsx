@@ -4,7 +4,7 @@
 // mobile default (forced under 768px) and as a desktop alternative
 // when the user wants a print-friendly linear view.
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useMemo } from "react";
 
 import EventCell from "@/components/calendar/EventCell";
@@ -18,6 +18,7 @@ interface Props {
 
 export default function CalendarAgenda({ occurrences, onSelect, patientLabelFor }: Props) {
   const t = useTranslations("calendar");
+  const locale = useLocale();
   const groups = useMemo(() => groupByDay(occurrences), [occurrences]);
 
   if (groups.length === 0) {
@@ -60,7 +61,7 @@ export default function CalendarAgenda({ occurrences, onSelect, patientLabelFor 
               paddingBottom: 2,
             }}
           >
-            {new Intl.DateTimeFormat(undefined, {
+            {new Intl.DateTimeFormat(locale, {
               weekday: "long",
               day: "numeric",
               month: "long",

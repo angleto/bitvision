@@ -1,6 +1,6 @@
 "use client";
 
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -37,6 +37,9 @@ import { entryLabel, useDocumentCatalog } from "@/lib/useDocumentCatalog";
 export default function PatientDocumentPage() {
   const params = useParams<{ id: string; documentId: string }>();
   const tFasc = useTranslations("fascicolo");
+  const t = useTranslations("documentDetailPage");
+  const tC = useTranslations("common");
+  const format = useFormatter();
   const locale = useLocale();
   const { catalog } = useDocumentCatalog();
   const patientId = params.id;
@@ -60,13 +63,13 @@ export default function PatientDocumentPage() {
         setDoc(d);
         setPatient(p);
       } catch (e) {
-        if (!cancelled) setErr(e instanceof ApiError ? e.message : "load failed");
+        if (!cancelled) setErr(e instanceof ApiError ? e.message : t("loadFailed"));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [patientId, documentId]);
+  }, [patientId, documentId, t]);
 
   if (err)
     return (
@@ -83,7 +86,7 @@ export default function PatientDocumentPage() {
         <p className="meta">
           <Link href={`/patients/${patientId}`}>&larr; {tFasc("treeRootLabel")}</Link>
         </p>
-        <p className="meta">Loading...</p>
+        <p className="meta">{tC("loading")}</p>
       </main>
     );
 
@@ -93,7 +96,10 @@ export default function PatientDocumentPage() {
   // not as the bare id).
   const docKind = catalog?.kinds.find((k) => k.id === doc.document_type) ?? null;
   const typeLabel = docKind ? entryLabel(docKind, locale) : doc.document_type;
-  const when = doc.document_date ?? doc.created_at.slice(0, 10);
+  // Date-only values are formatted in UTC so no zone can move the day.
+  const formatDay = (day: string) =>
+    format.dateTime(new Date(day), { dateStyle: "medium", timeZone: "UTC" });
+  const when = formatDay(doc.document_date ?? doc.created_at.slice(0, 10));
   const hasFile = !!doc.file_s3_key;
 
   return (
@@ -135,7 +141,7 @@ export default function PatientDocumentPage() {
           {when}
           {doc.document_date && doc.document_date !== doc.created_at.slice(0, 10) && (
             <span style={{ marginLeft: "0.5rem", opacity: 0.7 }}>
-              (caricato in piattaforma {doc.created_at.slice(0, 10)})
+              {t("uploadedOn", { date: formatDay(doc.created_at.slice(0, 10)) })}
             </span>
           )}
         </p>
@@ -310,7 +316,7 @@ function DocumentGallery({
                 #{f.sequence + 1}
               </span>
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
-                {f.original_filename ?? `file-${f.sequence}`}
+                {f.original_filename ?? t("fileFallback", { n: f.sequence + 1 })}
               </span>
               <span className="meta" style={{ fontSize: "0.78rem" }}>
                 {f.file_content_type ?? "?"}
@@ -508,6 +514,7 @@ function DocumentMetadataForm({
   onSaved: (next: PatientDocument) => void;
 }) {
   const tFasc = useTranslations("fascicolo");
+  const t = useTranslations("documentDetailPage");
   const locale = useLocale();
   const [title, setTitle] = useState(doc.title);
   const [docType, setDocType] = useState(doc.document_type);
@@ -544,7 +551,7 @@ function DocumentMetadataForm({
       });
       onSaved(next);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "save failed");
+      setErr(e instanceof ApiError ? e.message : t("saveFailed"));
     } finally {
       setBusy(false);
     }

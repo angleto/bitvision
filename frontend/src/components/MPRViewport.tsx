@@ -134,6 +134,10 @@ export default function MPRViewport({
 }: Props) {
   const modal = useModal();
   const tm = useTranslations("viewer");
+  const tCanvas = useTranslations("sliceCanvas");
+  // Strings drawn on the 2D canvas: a locale change only redraws it.
+  const axisLabel = tCanvas(`axis.${axis}`);
+  const valueLabel = tCanvas("value");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const sizeRef = useRef({ cw: 0, ch: 0 });
@@ -573,7 +577,7 @@ export default function MPRViewport({
     if (showOverlay) {
       ctx.font = "11px monospace";
       ctx.fillStyle = AXIS_COLORS[axis];
-      ctx.fillText(`${axis.toUpperCase()} #${sliceIndex + 1}`, 6, 14);
+      ctx.fillText(`${axisLabel} #${sliceIndex + 1}`, 6, 14);
       ctx.fillStyle = "#aaa";
       ctx.fillText(`WC:${Math.round(windowCenter)} WW:${Math.round(windowWidth)}`, 6, 28);
       ctx.fillText(`Zoom:${Math.round(zoom * 100)}%`, 6, 42);
@@ -584,7 +588,7 @@ export default function MPRViewport({
       // the readout unreadable behind the button glyphs.
       if (cursorVal) {
         ctx.fillStyle = "#fff";
-        ctx.fillText(cursorVal, cw - 180, ch - 22);
+        ctx.fillText(`${valueLabel} ${cursorVal}`, cw - 180, ch - 22);
       }
       // Spacing info bottom-right
       ctx.fillStyle = "#666";
@@ -610,6 +614,8 @@ export default function MPRViewport({
     pan,
     showCrosshair,
     showOverlay,
+    axisLabel,
+    valueLabel,
     measurements,
     pendingPts,
     cursorVal,
@@ -964,7 +970,7 @@ export default function MPRViewport({
         const vox = mouseToVoxel(e.clientX - rect.left, e.clientY - rect.top);
         if (vox) {
           const val = getVoxelAt(vox.u, vox.v);
-          setCursorVal(`Val: ${val.toFixed(1)}`);
+          setCursorVal(val.toFixed(1));
         } else {
           setCursorVal(null);
         }
@@ -1117,7 +1123,7 @@ export default function MPRViewport({
     <div
       ref={containerRef}
       role="img"
-      aria-label={`DICOM slice viewer (${axis} view)`}
+      aria-label={tCanvas("aria", { axis: tCanvas(`plane.${axis}`) })}
       onMouseDown={onMouseDown}
       onMouseMove={onMouseMove}
       onMouseUp={onMouseUp}

@@ -13,6 +13,7 @@ import FascicoloViewToggle from "@/components/FascicoloViewToggle";
 import HeaderMenu from "@/components/HeaderMenu";
 import PatientContactsPanel from "@/components/PatientContactsPanel";
 import PendingConsultsBadge from "@/components/PendingConsultsBadge";
+import RecordPeople from "@/components/RecordPeople";
 import RevisionHistoryDrawer from "@/components/RevisionHistoryDrawer";
 import SendStudyDialog from "@/components/SendStudyDialog";
 import ShareWithAiModal from "@/components/ShareWithAiModal";
@@ -172,7 +173,6 @@ export default function PatientFascicoloPage() {
         onShare={() => (dialog === "share" ? closeDialog() : openDialog("share"))}
         onOpenHistory={() => openDialog("history")}
         onOpenAiShare={() => openDialog("ai-share")}
-        onContactsChanged={refreshPatient}
       />
       {dialog === "edit" && powers.canWrite && (
         <EditProfileForm
@@ -204,6 +204,14 @@ export default function PatientFascicoloPage() {
           canWrite={powers.canWrite}
           initial={initialView}
           driveSlot={<FascicoloDriveLayout patientId={patient.id} powers={powers} />}
+          peopleSlot={
+            <PatientContactsPanel
+              patient={patient}
+              powers={powers}
+              onChanged={refreshPatient}
+              onShare={() => openDialog("share")}
+            />
+          }
         />
       </div>
       <RevisionHistoryDrawer
@@ -229,7 +237,6 @@ function PatientHeader({
   onShare,
   onOpenHistory,
   onOpenAiShare,
-  onContactsChanged,
 }: {
   patient: Patient;
   powers: RecordPowers;
@@ -237,9 +244,6 @@ function PatientHeader({
   onShare: () => void;
   onOpenHistory: () => void;
   onOpenAiShare: () => void;
-  /** Called by ``PatientContactsPanel`` after a successful promote /
-   *  revoke so the page can refresh the patient row. */
-  onContactsChanged: () => void;
 }) {
   const t = useTranslations("patient");
   const [anagraphicsOpen, setAnagraphicsOpen] = useState(false);
@@ -285,7 +289,7 @@ function PatientHeader({
             )}
             {powers.canShare && (
               <>
-                <Link href={`/patients/${patient.id}/shares`}>{t("btnSharingManage")}</Link>
+                <Link href={`/patients/${patient.id}?view=shares`}>{t("btnSharingManage")}</Link>
                 <button type="button" onClick={onOpenAiShare}>
                   {t("btnSharingAi")}
                 </button>
@@ -302,25 +306,8 @@ function PatientHeader({
       </div>
 
       {anagraphicsOpen && (
-        <div
-          id="patient-anagraphics-panel"
-          style={{
-            marginTop: "0.85rem",
-            padding: "0.75rem 1rem",
-            background: "var(--bv-card-bg)",
-            border: "1px solid var(--bv-card-border)",
-            borderRadius: "var(--bv-r-sm)",
-            fontSize: "0.88rem",
-          }}
-        >
-          <dl
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-              gap: "0.5rem 1.25rem",
-              margin: 0,
-            }}
-          >
+        <div id="patient-anagraphics-panel" className="facts">
+          <dl>
             {[
               ["anagDisplayName", patient.display_name],
               ["anagExternalId", patient.external_id],
@@ -336,30 +323,9 @@ function PatientHeader({
               ["anagAslCode", patient.asl_code],
               ["anagAslName", patient.asl_name],
             ].map(([k, v]) => (
-              <div
-                key={String(k)}
-                style={{ display: "flex", flexDirection: "column", gap: "0.1rem" }}
-              >
-                <dt
-                  style={{
-                    color: "var(--bv-fg-soft)",
-                    fontSize: "0.75rem",
-                    textTransform: "uppercase",
-                    letterSpacing: "0.03em",
-                    margin: 0,
-                  }}
-                >
-                  {t(String(k))}
-                </dt>
-                <dd
-                  style={{
-                    margin: 0,
-                    fontWeight: 500,
-                    wordBreak: "break-word",
-                  }}
-                >
-                  {v ? String(v) : <span style={{ color: "var(--bv-fg-muted)" }}>—</span>}
-                </dd>
+              <div key={String(k)}>
+                <dt>{t(String(k))}</dt>
+                <dd>{v ? String(v) : t("notRecorded")}</dd>
               </div>
             ))}
           </dl>
@@ -372,7 +338,7 @@ function PatientHeader({
         </p>
       )}
 
-      <PatientContactsPanel patient={patient} powers={powers} onChanged={onContactsChanged} />
+      <RecordPeople patient={patient} />
     </header>
   );
 }

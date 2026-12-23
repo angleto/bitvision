@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import {
@@ -19,6 +20,7 @@ interface Props {
 // `/api/similar-to/{id}` accepts either a series or study id — we pass the
 // series id directly so the match uses this exact series's embedding.
 export default function SimilarCasesPanelViewer({ seriesId, k = 5 }: Props) {
+  const t = useTranslations("similarCases");
   const [items, setItems] = useState<SimilarStudy[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -48,9 +50,9 @@ export default function SimilarCasesPanelViewer({ seriesId, k = 5 }: Props) {
 
   return (
     <>
-      {err && <p className="error">{err}</p>}
-      {items === null && !err && <p className="meta">Loading…</p>}
-      {items && items.length === 0 && !err && <p className="meta">No similar cases found.</p>}
+      {err && <p className="error">{err === "load failed" ? t("loadFailed") : err}</p>}
+      {items === null && !err && <p className="meta">{t("loading")}</p>}
+      {items && items.length === 0 && !err && <p className="meta">{t("none")}</p>}
       {items && items.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
           {items.map((row) => (
@@ -63,9 +65,10 @@ export default function SimilarCasesPanelViewer({ seriesId, k = 5 }: Props) {
 }
 
 function SimilarCaseRow({ row }: { row: SimilarStudy }) {
+  const t = useTranslations("similarCases");
   const [src, setSrc] = useState<string | null>(null);
   const pct = Math.round(row.score * 100);
-  const description = row.study.study_description ?? "(no description)";
+  const description = row.study.study_description ?? t("noDescription");
   const modality = row.study.modalities?.[0] ?? null;
 
   useEffect(() => {
@@ -147,7 +150,7 @@ function SimilarCaseRow({ row }: { row: SimilarStudy }) {
         </div>
         <div className="meta" style={{ fontSize: "0.65rem", marginTop: "0.2rem" }}>
           {modality ? `${modality} · ` : ""}
-          <span style={{ color: "#9cb9e6" }}>{pct}% match</span>
+          <span style={{ color: "#9cb9e6" }}>{t("match", { percent: pct })}</span>
         </div>
       </div>
     </a>

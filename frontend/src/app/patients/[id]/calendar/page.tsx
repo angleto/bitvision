@@ -4,6 +4,8 @@
 // patient. The shared site chrome (sidebar / breadcrumbs) lives in
 // the parent layout; this page is intentionally thin.
 
+import { useTranslations } from "next-intl";
+import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 
 import EventCalendar from "@/components/EventCalendar";
@@ -11,6 +13,7 @@ import type { CalendarView } from "@/components/calendar/CalendarToolbar";
 import { useRecordPowers } from "@/lib/useRecordPowers";
 
 export default function PatientCalendarPage() {
+  const t = useTranslations("calendar");
   const params = useParams<{ id: string }>();
   const search = useSearchParams();
   const canWrite = useRecordPowers(params.id)?.canWrite ?? false;
@@ -21,7 +24,11 @@ export default function PatientCalendarPage() {
   if (!params.id) return null;
 
   return (
-    <main style={{ padding: "1rem" }}>
+    <main>
+      <Link href={`/patients/${params.id}`} className="back-link">
+        ← {t("backToRecord")}
+      </Link>
+      <h1>{t("recordTitle")}</h1>
       <EventCalendar patientId={params.id} initialView={initialView} canWrite={canWrite} />
     </main>
   );

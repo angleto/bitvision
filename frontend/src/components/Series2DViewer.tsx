@@ -343,12 +343,14 @@ export default function Series2DViewer({ seriesId, sliceCount, caption }: Props)
         </div>
       ) : err ? (
         <div style={{ color: "#f88", padding: "1.5rem", textAlign: "center" }}>
-          {err === "no pixel data" ? t("noPixelData") : t("loadError", { detail: err })}
+          {err === "no pixel data"
+            ? t("noPixelData")
+            : t("loadError", { detail: err === "load failed" ? t("loadFailed") : err })}
         </div>
       ) : src ? (
         <img
           src={src}
-          alt={caption ?? "DICOM slice"}
+          alt={caption ?? t("sliceAlt")}
           draggable={false}
           style={{
             maxWidth: "100%",
@@ -378,7 +380,7 @@ export default function Series2DViewer({ seriesId, sliceCount, caption }: Props)
             letterSpacing: "0.04em",
           }}
         >
-          slice {index + 1} / {sliceCount}
+          {t("hudSlice")} {index + 1} / {sliceCount}
         </div>
       )}
 
@@ -422,7 +424,7 @@ export default function Series2DViewer({ seriesId, sliceCount, caption }: Props)
             step={1}
             value={index}
             onChange={(e) => setIndex(Number.parseInt(e.target.value, 10))}
-            aria-label={`Slice ${index + 1} di ${sliceCount}`}
+            aria-label={t("sliceOf", { n: index + 1, total: sliceCount })}
             style={{
               flex: 1,
               accentColor: "#e96b1f",

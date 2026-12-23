@@ -5,17 +5,21 @@ import { useEffect, useState } from "react";
 
 import HeaderMenu from "@/components/HeaderMenu";
 import NativeDialog from "@/components/NativeDialog";
+import ShareLinkCards from "@/components/ShareLinkCards";
+import SendIcon from "@/components/icons/SendIcon";
 import {
   ApiError,
   type ContactDelegateResponse,
   type NotifyShareLinkResult,
   type Patient,
   type PatientContact,
+  type ShareLink,
   errorCode,
   patientsApi,
 } from "@/lib/api";
 import { initials } from "@/lib/initials";
 import type { RecordPowers } from "@/lib/recordPowers";
+import { liveLinksMadeBy } from "@/lib/shareLinks";
 
 const HOLDER_ERRORS = [
   "contact_has_no_account",
@@ -43,12 +47,14 @@ interface Props {
    *  refresh the patient row and pick up the new ``delegation_*``
    *  fields on the contact. */
   onChanged: () => void;
+  /** Open the dialog that shares the record with somebody new. */
+  onShare: () => void;
 }
 
 /**
- * Fascicolo header section listing every contact attached to the
- * patient (family members, caregivers, GP, ...) with the option to
- * promote any of them to a real delegate of the fascicolo.
+ * Everybody around the record in one place: who can open it, the links
+ * that were sent out, and the contacts (family members, caregivers, GP)
+ * who are only names and numbers, any of whom can be given access.
  *
  * The data model intentionally folds "informational contact" and
  * "delegated user" into the same row — `delegation_share_link_id` on
@@ -56,25 +62,31 @@ interface Props {
  * list of "people connected to this fascicolo" rather than two
  * disjoint sections (the older "Other contacts" + "Shares" split).
  */
-export default function PatientContactsPanel({ patient, powers, onChanged }: Props) {
+export default function PatientContactsPanel({ patient, powers, onChanged, onShare }: Props) {
   const t = useTranslations("patient");
   const [openDialogFor, setOpenDialogFor] = useState<string | null>(null);
   const [openChannelsFor, setOpenChannelsFor] = useState<string | null>(null);
   const [confirmDeleteFor, setConfirmDeleteFor] = useState<string | null>(null);
+  const [confirmRevokeFor, setConfirmRevokeFor] = useState<string | null>(null);
+  const [linksVersion, setLinksVersion] = useState(0);
   const [confirmHolderFor, setConfirmHolderFor] = useState<string | null>(null);
   const [pendingResult, setPendingResult] = useState<DelegationOutcome | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
 
-  if (!patient.contacts || patient.contacts.length === 0) return null;
-
-  const handleRevoke = async (contactId: string) => {
+  // The links first: if one cannot be stopped, the person still shows here
+  // with their access, and nobody believes that a door is closed when it is
+  // not.
+  const handleRevoke = async (contactId: string, linkIds: string[]) => {
     setActionErr(null);
     try {
+      await Promise.all(linkIds.map((id) => patientsApi.revokeShare(id)));
       await patientsApi.revokeContactDelegation(patient.id, contactId);
-      onChanged();
     } catch (e) {
       setActionErr(e instanceof ApiError ? e.message : t("delegation.errorGeneric"));
     }
+    setConfirmRevokeFor(null);
+    setLinksVersion((v) => v + 1);
+    onChanged();
   };
 
   // Deleting a contact used to be impossible from any screen: the row
@@ -111,8 +123,10 @@ export default function PatientContactsPanel({ patient, powers, onChanged }: Pro
 
   // Who can open the record comes first and apart: a relative kept as a phone
   // number and a doctor who reads everything are not the same kind of entry.
-  const withAccess = patient.contacts.filter((c) => c.delegation_share_link_id);
-  const withoutAccess = patient.contacts.filter((c) => !c.delegation_share_link_id);
+  const contacts = patient.contacts ?? [];
+  const withAccess = contacts.filter((c) => c.delegation_share_link_id);
+  const withoutAccess = contacts.filter((c) => !c.delegation_share_link_id);
+  const invitations = new Set(withAccess.map((c) => c.delegation_share_link_id as string));
   const row = (c: PatientContact) => (
     <ContactRow
       key={c.id ?? `${c.label}-${c.email ?? ""}`}
@@ -126,7 +140,7 @@ export default function PatientContactsPanel({ patient, powers, onChanged }: Pro
       onNameHolder={() => c.id && setConfirmHolderFor(c.id)}
       onWithdrawHolder={() => handleHolder(null)}
       onPromote={() => c.id && setOpenDialogFor(c.id)}
-      onRevoke={() => c.id && handleRevoke(c.id)}
+      onRevoke={() => c.id && setConfirmRevokeFor(c.id)}
       onOpenChannels={() => c.id && setOpenChannelsFor(c.id)}
       onDelete={() => c.id && setConfirmDeleteFor(c.id)}
     />
@@ -134,11 +148,24 @@ export default function PatientContactsPanel({ patient, powers, onChanged }: Pro
 
   return (
     <div className="people">
-      {withAccess.length > 0 && (
-        <section>
+      <section>
+        <div className="people__head">
           <h2>{t("peopleWithAccess")}</h2>
+          {powers.canShare && (
+            <button type="button" onClick={onShare}>
+              <SendIcon size={16} />
+              {t("peopleShare")}
+            </button>
+          )}
+        </div>
+        {withAccess.length > 0 ? (
           <ul>{withAccess.map(row)}</ul>
-        </section>
+        ) : (
+          <p className="meta">{t("peopleNobody")}</p>
+        )}
+      </section>
+      {powers.canShare && (
+        <ShareLinkCards key={linksVersion} patientId={patient.id} except={invitations} />
       )}
       {withoutAccess.length > 0 && (
         <section>
@@ -154,7 +181,7 @@ export default function PatientContactsPanel({ patient, powers, onChanged }: Pro
       {openDialogFor && (
         <DelegateContactDialog
           patientId={patient.id}
-          contact={patient.contacts.find((c) => c.id === openDialogFor) ?? null}
+          contact={contacts.find((c) => c.id === openDialogFor) ?? null}
           onClose={() => setOpenDialogFor(null)}
           onSuccess={(result) => {
             setOpenDialogFor(null);
@@ -169,21 +196,29 @@ export default function PatientContactsPanel({ patient, powers, onChanged }: Pro
       {openChannelsFor && (
         <ContactChannelsDialog
           patientId={patient.id}
-          contact={patient.contacts.find((c) => c.id === openChannelsFor) ?? null}
+          contact={contacts.find((c) => c.id === openChannelsFor) ?? null}
           onClose={() => setOpenChannelsFor(null)}
           onChanged={onChanged}
         />
       )}
+      {confirmRevokeFor && (
+        <RemoveAccessDialog
+          patientId={patient.id}
+          contact={contacts.find((c) => c.id === confirmRevokeFor) ?? null}
+          onCancel={() => setConfirmRevokeFor(null)}
+          onConfirm={(linkIds) => handleRevoke(confirmRevokeFor, linkIds)}
+        />
+      )}
       {confirmHolderFor && (
         <NameHolderDialog
-          contact={patient.contacts.find((c) => c.id === confirmHolderFor) ?? null}
+          contact={contacts.find((c) => c.id === confirmHolderFor) ?? null}
           onCancel={() => setConfirmHolderFor(null)}
           onConfirm={() => handleHolder(confirmHolderFor)}
         />
       )}
       {confirmDeleteFor && (
         <DeleteContactDialog
-          contact={patient.contacts.find((c) => c.id === confirmDeleteFor) ?? null}
+          contact={contacts.find((c) => c.id === confirmDeleteFor) ?? null}
           onCancel={() => setConfirmDeleteFor(null)}
           onConfirm={(revokeDelegation) => handleDelete(confirmDeleteFor, revokeDelegation)}
         />
@@ -246,6 +281,9 @@ function ContactRow({
             <span className="badge" title={t(`delegation.levelTitle.${level}` as const)}>
               {t(`delegation.levelBadge.${level}` as const)}
             </span>
+          )}
+          {isDelegated && !contact.delegation_subject_id && (
+            <span className="badge badge--llm">{t("invitationPending")}</span>
           )}
           {contact.telegram_chat_id && (
             <span className="badge badge--public">{t("telegramLinked")}</span>
@@ -374,6 +412,94 @@ function DeleteContactDialog({
               : isDelegated
                 ? t("contactDelete.confirmWithRevoke")
                 : t("contactDelete.confirm")}
+          </button>
+        </div>
+      </div>
+    </NativeDialog>
+  );
+}
+
+/**
+ * Confirms taking somebody's access away, and what it leaves open.
+ *
+ * It used to happen on the click, with no question. And a link that person
+ * had sent to others kept opening the record until it expired: the holder
+ * thought the door was closed. So the dialog lists those links and stops
+ * them too unless told otherwise.
+ */
+function RemoveAccessDialog({
+  patientId,
+  contact,
+  onCancel,
+  onConfirm,
+}: {
+  patientId: string;
+  contact: PatientContact | null;
+  onCancel: () => void;
+  onConfirm: (linkIds: string[]) => void;
+}) {
+  const t = useTranslations("patient");
+  const [links, setLinks] = useState<ShareLink[] | null>(null);
+  const [unknown, setUnknown] = useState(false);
+  const [stopLinks, setStopLinks] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const subjectId = contact?.delegation_subject_id;
+
+  useEffect(() => {
+    let live = true;
+    patientsApi
+      .listMyShares({ patient_id: patientId, limit: 500 })
+      .then((list) => live && setLinks(liveLinksMadeBy(list.items, subjectId)))
+      .catch(() => {
+        if (!live) return;
+        setUnknown(true);
+        setLinks([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [patientId, subjectId]);
+
+  if (!contact) return null;
+  const names = links?.map(
+    (l) => l.recipient_name || l.recipient_email || l.label || t("removeAccess.unnamed"),
+  );
+  return (
+    <NativeDialog open onClose={onCancel} className="bv-dialog">
+      <div className="dialog-body">
+        <h3>{t("removeAccess.title", { name: contact.label })}</h3>
+        <p>{t("removeAccess.text", { name: contact.label })}</p>
+        {unknown && <p className="error">{t("removeAccess.linksUnknown")}</p>}
+        {links && links.length > 0 && (
+          <div className="notice notice--warning">
+            <p>
+              {t("removeAccess.links", { name: contact.label, count: links.length })}{" "}
+              <strong>{names?.join(", ")}</strong>
+            </p>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={stopLinks}
+                onChange={(e) => setStopLinks(e.target.checked)}
+              />
+              {t("removeAccess.stopLinks", { count: links.length })}
+            </label>
+          </div>
+        )}
+        <div className="dialog-body__actions">
+          <button type="button" className="ghost" onClick={onCancel} disabled={busy}>
+            {t("contactDelete.cancel")}
+          </button>
+          <button
+            type="button"
+            className="danger"
+            disabled={busy || links === null}
+            onClick={() => {
+              setBusy(true);
+              onConfirm(stopLinks ? (links ?? []).map((l) => l.id) : []);
+            }}
+          >
+            {t("delegation.revokeAction")}
           </button>
         </div>
       </div>

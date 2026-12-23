@@ -111,6 +111,8 @@ export default function WLPresetBar({
   onApply: (wc: number, ww: number) => void;
   onReset: () => void;
 }) {
+  const t = useTranslations("wlPresets");
+  const tc = useTranslations("contrast");
   const [showMore, setShowMore] = useState(false);
   const dicom = suggestedFromDicom(series);
   const presets = modalityDefaults(series?.modality ?? "", series?.body_part_examined ?? undefined);
@@ -155,20 +157,23 @@ export default function WLPresetBar({
           type="button"
           className="viewer-btn"
           style={WL_BTN_STYLE}
-          title="Auto from histogram (1%-99% clip)"
+          title={tc("wlAutoTitle")}
           onClick={() => {
             const { wc, ww } = computeAutoWL(volume.scalars, series?.modality ?? undefined);
             onApply(wc, ww);
           }}
         >
-          Auto
+          {tc("wlAuto")}
         </button>
         {dicom &&
           presetBtn(
             "DICOM",
             dicom.wc,
             dicom.ww,
-            `From DICOM tags · WC ${Math.round(dicom.wc)} / WW ${Math.round(dicom.ww)}`,
+            t("fromDicom", {
+              wc: String(Math.round(dicom.wc)),
+              ww: String(Math.round(dicom.ww)),
+            }),
           )}
         {primary.map(({ label, wc, ww }) => presetBtn(label, wc, ww))}
         {collapse && (
@@ -179,11 +184,11 @@ export default function WLPresetBar({
             aria-expanded={showMore}
             onClick={() => setShowMore((v) => !v)}
           >
-            {showMore ? "Meno ▲" : `Altri… (${rest.length}) ▾`}
+            {showMore ? t("less") : t("more", { count: String(rest.length) })}
           </button>
         )}
         <button type="button" className="viewer-btn" style={WL_BTN_STYLE} onClick={onReset}>
-          Reset
+          {tc("wlReset")}
         </button>
       </div>
       {collapse && showMore && (
@@ -200,7 +205,8 @@ export default function WLPresetBar({
                   opacity: 0.7,
                 }}
               >
-                {region}
+                {/* ``region`` is the grouping key; only its heading is translated. */}
+                {t(`region.${region}`)}
               </div>
               <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap" }}>
                 {items.map(({ label, wc, ww }) => presetBtn(label, wc, ww))}

@@ -14,6 +14,7 @@
 // ``role="columnheader"`` and event cells as ``role="gridcell"``
 // (via EventCell).
 
+import { useLocale, useTranslations } from "next-intl";
 import type { CSSProperties } from "react";
 import { useMemo } from "react";
 
@@ -43,6 +44,8 @@ export default function CalendarTimeGrid({
   startHour = 7,
   endHour = 21,
 }: Props) {
+  const locale = useLocale();
+  const t = useTranslations("calendar");
   // Compute the array of day-starts spanning the visible range.
   const dayStarts = useMemo(() => {
     const out: Date[] = [];
@@ -124,7 +127,7 @@ export default function CalendarTimeGrid({
           }}
         >
           <span style={{ textTransform: "uppercase", fontSize: "0.7rem", opacity: 0.8 }}>
-            {new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(d)}
+            {new Intl.DateTimeFormat(locale, { weekday: "short" }).format(d)}
           </span>
           <span style={{ fontVariantNumeric: "tabular-nums" }}>{d.getDate()}</span>
         </div>
@@ -141,7 +144,7 @@ export default function CalendarTimeGrid({
           textAlign: "right",
         }}
       >
-        all-day
+        {t("allDay")}
       </div>
       {dayStarts.map((_d, i) => {
         const bucket = buckets.get(i);

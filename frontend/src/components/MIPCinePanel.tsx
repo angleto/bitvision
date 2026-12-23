@@ -25,6 +25,7 @@ const PLAY_FPS = 12;
 
 export default function MIPCinePanel({ seriesId }: Props) {
   const tv = useTranslations("viewer");
+  const t = useTranslations("mipCine");
   const [manifest, setManifest] = useState<MipCineManifest | null>(null);
   // The sprite endpoint requires the same JWT the rest of the API
   // demands, but a bare ``<img src>`` request from the browser doesn't
@@ -117,7 +118,8 @@ export default function MIPCinePanel({ seriesId }: Props) {
       })
       .catch((e) => {
         if (!cancelled) {
-          setErr(e instanceof Error ? e.message : "MIP sprite fetch failed");
+          // A code is stored so the fetch effect needs no translator.
+          setErr(e instanceof Error ? e.message : "sprite-failed");
         }
       });
     return () => {
@@ -134,7 +136,7 @@ export default function MIPCinePanel({ seriesId }: Props) {
         {tv("mipDescription")}
       </p>
 
-      {err && <p className="error">{err}</p>}
+      {err && <p className="error">{err === "sprite-failed" ? t("spriteFailed") : err}</p>}
 
       {!manifest && !loading && (
         <button

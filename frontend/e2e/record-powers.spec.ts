@@ -74,6 +74,14 @@ const FOLDER = /Nuova cartella|New folder/;
 const PERSON = /Gestisci.*Rosa Prova|Manage.*Rosa Prova/;
 const EDIT = /Modifica.*(anagrafica|dati|profilo)|Edit.*(profile|details)/i;
 
+/** Who can open the record, and what they may do, is a tab of its own. */
+async function openPeople(page: Page) {
+  await page.getByRole("tab", { name: /^Persone e accessi$|^People and access$/ }).click();
+  await expect(
+    page.getByRole("heading", { name: /Persone che possono|People who can/ }),
+  ).toBeVisible();
+}
+
 async function openMore(page: Page) {
   await page
     .getByRole("main")
@@ -91,14 +99,17 @@ for (const [level, sees] of [
     await openRecord(page, level);
     await expect(page.getByRole("button", { name: FOLDER })).toHaveCount(sees.write ? 1 : 0);
     await expect(page.getByRole("button", { name: SHARE })).toHaveCount(sees.manage ? 1 : 0);
-    await expect(page.getByRole("button", { name: PERSON })).toHaveCount(sees.manage ? 1 : 0);
     await openMore(page);
     await expect(page.getByRole("button", { name: EDIT })).toHaveCount(sees.write ? 1 : 0);
+    await page.keyboard.press("Escape");
+    await openPeople(page);
+    await expect(page.getByRole("button", { name: PERSON })).toHaveCount(sees.manage ? 1 : 0);
   });
 }
 
 test("only a holder says who the patient is, and can take it back", async ({ page }) => {
   await openRecord(page, "holder");
+  await openPeople(page);
   await page.getByRole("button", { name: PERSON }).click();
   await page.getByRole("button", { name: /^È il paziente$|^This is the patient$/ }).click();
   const dialog = page.getByRole("dialog");
@@ -113,6 +124,7 @@ test("only a holder says who the patient is, and can take it back", async ({ pag
 
 test("a manager is not offered to name the patient", async ({ page }) => {
   await openRecord(page, "manager");
+  await openPeople(page);
   await page.getByRole("button", { name: PERSON }).click();
   await expect(page.getByRole("button", { name: /il paziente|the patient/ })).toHaveCount(0);
   // Every entry can be reached: the memo below used to cover the menu.

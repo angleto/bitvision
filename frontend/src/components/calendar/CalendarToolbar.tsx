@@ -4,13 +4,15 @@
 // (day / week / month / agenda), status multi-select chips, and the
 // "Pianifica visita" button that opens PlanEventDialog.
 
-import { useTranslations } from "next-intl";
-import type { CSSProperties } from "react";
+import { useLocale, useTranslations } from "next-intl";
 
+import FilterPanel, { FilterChip, FilterGroup } from "@/components/FilterPanel";
 import { authedDownload } from "@/lib/api";
 import type { EventStatus } from "@/lib/api_records";
 
 export type CalendarView = "day" | "week" | "month" | "agenda";
+
+const VIEWS: readonly CalendarView[] = ["day", "week", "month", "agenda"];
 
 interface Props {
   view: CalendarView;
@@ -24,7 +26,9 @@ interface Props {
   // Multi-select status filter. Empty array means "show all".
   statuses: ReadonlySet<EventStatus>;
   onToggleStatus: (s: EventStatus) => void;
-  onPlan: () => void;
+  onClearStatuses: () => void;
+  /** Absent where the person may only read the record. */
+  onPlan?: () => void;
   exportIcsUrl?: string;
 }
 
@@ -46,126 +50,98 @@ export default function CalendarToolbar({
   onNext,
   statuses,
   onToggleStatus,
+  onClearStatuses,
   onPlan,
   exportIcsUrl,
 }: Props) {
   const t = useTranslations("calendar");
   const tStatus = useTranslations("eventStatus");
+  const locale = useLocale();
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexWrap: "wrap",
-        alignItems: "center",
-        gap: "0.4rem 0.6rem",
-        padding: "0.4rem 0",
-        marginBottom: "0.5rem",
-        borderBottom: "1px solid var(--bv-card-border, #e5e7eb)",
-      }}
-    >
-      <div style={{ display: "inline-flex", gap: 4 }}>
-        <button
-          type="button"
-          className="ghost"
-          onClick={onPrev}
-          aria-label={t("prev")}
-          style={iconBtn}
-        >
-          ‹
-        </button>
-        <button type="button" className="ghost" onClick={onToday} style={smallBtn}>
-          {t("today")}
-        </button>
-        <button
-          type="button"
-          className="ghost"
-          onClick={onNext}
-          aria-label={t("next")}
-          style={iconBtn}
-        >
-          ›
-        </button>
+    <>
+      <div className="calendar-bar">
+        <div className="calendar-bar__move">
+          <button type="button" className="icon-btn" onClick={onPrev} aria-label={t("prev")}>
+            ‹
+          </button>
+          <button type="button" className="ghost" onClick={onToday}>
+            {t("today")}
+          </button>
+          <button type="button" className="icon-btn" onClick={onNext} aria-label={t("next")}>
+            ›
+          </button>
+        </div>
+        <h2 aria-live="polite">{formatRange(anchorDate, view, locale)}</h2>
+        <fieldset className="segmented">
+          <legend className="visually-hidden">{t("viewSwitcher")}</legend>
+          {VIEWS.map((v) => (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => onChangeView(v)}>
+              {t(`view_${v}`)}
+            </button>
+          ))}
+        </fieldset>
       </div>
-      <span
-        aria-live="polite"
-        style={{
-          fontWeight: 600,
-          fontSize: "0.9rem",
-          padding: "0 0.4rem",
-        }}
+      <FilterPanel
+        activeCount={statuses.size > 0 ? 1 : 0}
+        onClear={onClearStatuses}
+        actions={
+          <>
+            {exportIcsUrl && (
+              <button
+                type="button"
+                onClick={() => void authedDownload(exportIcsUrl, "calendar.ics")}
+                className="ghost"
+              >
+                {t("exportIcs")}
+              </button>
+            )}
+            {onPlan && (
+              <button type="button" onClick={onPlan}>
+                {t("planEvent")}
+              </button>
+            )}
+          </>
+        }
       >
-        {formatRange(anchorDate, view, t("rangeMonthLabel"))}
-      </span>
-      <span style={{ flex: 1 }} />
-      <div role="tablist" aria-label={t("viewSwitcher")} style={{ display: "inline-flex", gap: 4 }}>
-        {(["day", "week", "month", "agenda"] as CalendarView[]).map((v) => (
-          <button
-            key={v}
-            type="button"
-            role="tab"
-            aria-selected={view === v}
-            onClick={() => onChangeView(v)}
-            className={view === v ? undefined : "ghost"}
-            style={smallBtn}
-          >
-            {t(`view_${v}`)}
-          </button>
-        ))}
-      </div>
-      <div style={{ display: "inline-flex", flexWrap: "wrap", gap: 4 }}>
-        {ALL_STATUSES.map((s) => (
-          <button
-            key={s}
-            type="button"
-            className={statuses.has(s) || statuses.size === 0 ? undefined : "ghost"}
-            aria-pressed={statuses.has(s)}
-            onClick={() => onToggleStatus(s)}
-            style={chip}
-          >
-            {tStatus(s)}
-          </button>
-        ))}
-      </div>
-      <span style={{ flex: 1 }} />
-      <button type="button" onClick={onPlan} style={primaryBtn}>
-        + {t("planEvent")}
-      </button>
-      {exportIcsUrl && (
-        <button
-          type="button"
-          onClick={() => void authedDownload(exportIcsUrl, "calendar.ics")}
-          className="ghost"
-          style={{ ...smallBtn, textDecoration: "none" }}
-          title={t("exportIcs")}
-        >
-          ICS
-        </button>
-      )}
-    </div>
+        <FilterGroup label={t("statusFilter")}>
+          {ALL_STATUSES.map((s) => (
+            <FilterChip
+              key={s}
+              active={statuses.has(s) || statuses.size === 0}
+              onClick={() => onToggleStatus(s)}
+              label={tStatus(s)}
+            />
+          ))}
+        </FilterGroup>
+      </FilterPanel>
+    </>
   );
 }
 
-function formatRange(anchor: Date, view: CalendarView, monthLabel: string): string {
-  // ``monthLabel`` is a localised template like "{m} {y}"; we keep it
-  // simple and rely on Intl for month names.
-  const m = new Intl.DateTimeFormat(undefined, { month: "long" }).format(anchor);
-  const y = anchor.getFullYear();
-  if (view === "month") return monthLabel.replace("{m}", m).replace("{y}", String(y));
+function formatRange(anchor: Date, view: CalendarView, locale: string): string {
+  // The language of the interface, not the browser's: with ``undefined`` the
+  // server and the browser wrote two different texts and React threw the page
+  // away and drew it again.
+  if (view === "month") {
+    return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(anchor);
+  }
   if (view === "day") {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(locale, {
       weekday: "long",
       day: "numeric",
       month: "long",
       year: "numeric",
     }).format(anchor);
   }
-  // week + agenda: show the week-of label
   const start = startOfWeek(anchor);
   const end = new Date(start);
   end.setDate(end.getDate() + 6);
-  const sf = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-  return `${sf.format(start)} → ${sf.format(end)} ${end.getFullYear()}`;
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).formatRange(start, end);
 }
 
 function startOfWeek(d: Date): Date {
@@ -178,29 +154,3 @@ function startOfWeek(d: Date): Date {
   x.setHours(0, 0, 0, 0);
   return x;
 }
-
-const iconBtn: CSSProperties = {
-  width: 28,
-  height: 28,
-  borderRadius: 6,
-  fontSize: "1rem",
-  padding: 0,
-};
-
-const smallBtn: CSSProperties = {
-  fontSize: "0.78rem",
-  padding: "0.2rem 0.6rem",
-  borderRadius: 6,
-};
-
-const chip: CSSProperties = {
-  fontSize: "0.7rem",
-  padding: "0.15rem 0.45rem",
-  borderRadius: 999,
-};
-
-const primaryBtn: CSSProperties = {
-  fontSize: "0.82rem",
-  padding: "0.3rem 0.7rem",
-  fontWeight: 600,
-};

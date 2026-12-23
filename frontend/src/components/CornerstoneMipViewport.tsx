@@ -23,6 +23,7 @@
 
 import * as cs from "@cornerstonejs/core";
 import * as csTools from "@cornerstonejs/tools";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ensureCornerstoneInit } from "@/lib/cornerstoneSetup";
@@ -205,6 +206,8 @@ export default function CornerstoneMipViewport({
   fusionFailed,
   suvFactorBw,
 }: Props) {
+  const t = useTranslations("mipViewport");
+  const tv = useTranslations("viewer");
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<cs.RenderingEngine | null>(null);
   const animFrameRef = useRef<number | null>(null);
@@ -356,7 +359,7 @@ export default function CornerstoneMipViewport({
       engine = cs.getRenderingEngine(engineId);
     }
     if (!engine) {
-      setErr("MPR rendering engine not available");
+      setErr("engine-unavailable");
       return;
     }
     engineRef.current = engine;
@@ -1096,7 +1099,8 @@ export default function CornerstoneMipViewport({
             background: "rgba(0,0,0,0.55)",
           }}
         >
-          {err}
+          {/* A code is stored so the engine effect needs no translator. */}
+          {err === "engine-unavailable" ? t("engineUnavailable") : err}
         </div>
       )}
       {fusionPending && !err && (
@@ -1113,7 +1117,7 @@ export default function CornerstoneMipViewport({
             background: "#fff",
           }}
         >
-          loading fusion…
+          {t("loadingFusion")}
         </div>
       )}
       {(() => {
@@ -1171,7 +1175,7 @@ export default function CornerstoneMipViewport({
                   minWidth: 50,
                 }}
               >
-                {autoplay ? "Pause" : "Play"}
+                {autoplay ? tv("mipPause") : tv("mipPlay")}
               </button>
               <label
                 style={{
@@ -1183,7 +1187,7 @@ export default function CornerstoneMipViewport({
                   flex: 1,
                 }}
               >
-                Slab
+                {t("slab")}
                 <input
                   type="range"
                   min={0}
@@ -1194,7 +1198,7 @@ export default function CornerstoneMipViewport({
                   style={{ flex: 1 }}
                 />
                 <span style={{ minWidth: 56, textAlign: "right" }}>
-                  {slabMm === 0 ? "full" : `${slabMm} mm`}
+                  {slabMm === 0 ? t("slabFull") : `${slabMm} mm`}
                 </span>
               </label>
             </div>
@@ -1202,7 +1206,7 @@ export default function CornerstoneMipViewport({
               <button
                 type="button"
                 onClick={() => setWinLoHi(null)}
-                title="Reset window to auto-percentile"
+                title={t("resetWindow")}
                 style={{
                   background: "transparent",
                   color: "#e6ecf3",
@@ -1214,7 +1218,7 @@ export default function CornerstoneMipViewport({
                   minWidth: 50,
                 }}
               >
-                Auto W/L
+                {t("autoWl")}
               </button>
               <label
                 style={{
@@ -1225,7 +1229,7 @@ export default function CornerstoneMipViewport({
                   gap: 4,
                   flex: 1,
                 }}
-                title="Window center (level)"
+                title={t("windowCenter")}
               >
                 L
                 <input
@@ -1247,7 +1251,7 @@ export default function CornerstoneMipViewport({
                   gap: 4,
                   flex: 1,
                 }}
-                title="Window width"
+                title={t("windowWidth")}
               >
                 W
                 <input

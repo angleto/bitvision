@@ -52,106 +52,105 @@ export default function NewPatientPage() {
 
   return (
     <main>
-      <h1>{t("title")}</h1>
-      <p className="meta">{t("intro")}</p>
-
-      <form className="form" onSubmit={onSubmit}>
+      <form className="form form--wide" onSubmit={onSubmit}>
+        <h1>{t("title")}</h1>
+        <p className="meta">{t("intro")}</p>
         {err && <div className="error">{err}</div>}
 
-        <label>
-          {t("displayName")} <span className="meta">{t("displayNameRequired")}</span>
-          <input
-            required
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            // biome-ignore lint/a11y/noAutofocus: dedicated form page; sending the cursor to the first field is the obvious productivity choice.
-            autoFocus
-          />
-        </label>
-
-        <label>
-          {t("externalId")} <span className="meta">{t("externalIdHint")}</span>
-          <input value={externalId} onChange={(e) => setExternalId(e.target.value)} />
-        </label>
-
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+        <fieldset>
+          <legend>{t("groupPerson")}</legend>
           <label>
-            {t("birthDate")}
-            <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
-          </label>
-          <label>
-            {t("sex")}
-            <select value={sex} onChange={(e) => setSex(e.target.value)}>
-              <option value="">—</option>
-              <option value="M">M</option>
-              <option value="F">F</option>
-              <option value="O">O</option>
-            </select>
-          </label>
-        </div>
-
-        <label>
-          {t("codiceFiscaleLabel")}
-          <input
-            value={taxId}
-            onChange={(e) => setTaxId(e.target.value.toUpperCase())}
-            maxLength={32}
-          />
-        </label>
-
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
-          <label>
-            {t("phone")}
+            {t("displayName")} <span className="meta">{t("displayNameRequired")}</span>
             <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              required
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              // biome-ignore lint/a11y/noAutofocus: dedicated form page; sending the cursor to the first field is the obvious productivity choice.
+              autoFocus
+            />
+          </label>
+          <div className="form__pair">
+            <label>
+              {t("birthDate")}
+              <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
+            </label>
+            <label>
+              {t("sex")}
+              <select value={sex} onChange={(e) => setSex(e.target.value)}>
+                <option value="">{t("notSet")}</option>
+                <option value="M">{t("sexM")}</option>
+                <option value="F">{t("sexF")}</option>
+                <option value="O">{t("sexO")}</option>
+              </select>
+            </label>
+          </div>
+          <label>
+            {t("codiceFiscaleLabel")}
+            <input
+              value={taxId}
+              onChange={(e) => setTaxId(e.target.value.toUpperCase())}
               maxLength={32}
             />
           </label>
+        </fieldset>
+        <fieldset>
+          <legend>{t("groupHealth")}</legend>
           <label>
-            {t("email")}
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              maxLength={255}
-            />
+            {t("allergies")} <span className="meta">{t("allergiesHint")}</span>
+            <textarea rows={2} value={allergies} onChange={(e) => setAllergies(e.target.value)} />
           </label>
-        </div>
-
-        <label>
-          {t("address")}
-          <input value={address} onChange={(e) => setAddress(e.target.value)} />
-        </label>
-
-        <label>
-          {t("bloodType")}
-          <select value={bloodType} onChange={(e) => setBloodType(e.target.value)}>
-            <option value="">—</option>
-            <option value="0+">0+</option>
-            <option value="0-">0-</option>
-            <option value="A+">A+</option>
-            <option value="A-">A-</option>
-            <option value="B+">B+</option>
-            <option value="B-">B-</option>
-            <option value="AB+">AB+</option>
-            <option value="AB-">AB-</option>
-          </select>
-        </label>
-
-        <label>
-          {t("allergies")}
-          <textarea rows={2} value={allergies} onChange={(e) => setAllergies(e.target.value)} />
-        </label>
-
-        <label>
-          {t("clinicalNotes")}
-          <textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} />
-        </label>
-
+          <label>
+            {t("bloodType")}
+            <select value={bloodType} onChange={(e) => setBloodType(e.target.value)}>
+              <option value="">{t("notSet")}</option>
+              <option value="0+">0+</option>
+              <option value="0-">0-</option>
+              <option value="A+">A+</option>
+              <option value="A-">A-</option>
+              <option value="B+">B+</option>
+              <option value="B-">B-</option>
+              <option value="AB+">AB+</option>
+              <option value="AB-">AB-</option>
+            </select>
+          </label>
+          <label>
+            {t("clinicalNotes")} <span className="meta">{t("clinicalNotesHint")}</span>
+            <textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>{t("groupContacts")}</legend>
+          <div className="form__pair">
+            <label>
+              {t("phone")}
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                maxLength={32}
+              />
+            </label>
+            <label>
+              {t("email")}
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                maxLength={255}
+              />
+            </label>
+          </div>
+          <label>
+            {t("address")}
+            <input value={address} onChange={(e) => setAddress(e.target.value)} />
+          </label>
+          <label>
+            {t("externalId")} <span className="meta">{t("externalIdHint")}</span>
+            <input value={externalId} onChange={(e) => setExternalId(e.target.value)} />
+          </label>
+        </fieldset>
         <div className="actions">
-          <Link href="/patients" className="meta">
+          <Link href="/patients" className="button-link button-link--soft">
             {t("cancel")}
           </Link>
           <button type="submit" disabled={busy || !displayName.trim()}>

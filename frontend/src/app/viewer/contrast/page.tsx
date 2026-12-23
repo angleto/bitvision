@@ -294,7 +294,7 @@ function PhasePane({
             pointerEvents: "none",
           }}
         >
-          Full-res · {(fullProgress.loaded / 1_048_576).toFixed(1)} MB
+          {t("fullResProgress", { mb: (fullProgress.loaded / 1_048_576).toFixed(1) })}
         </div>
       ) : null}
       {outOfCov ? (
@@ -314,9 +314,9 @@ function PhasePane({
             border: "1px solid #d97706",
             pointerEvents: "none",
           }}
-          title="Questa fase non copre la posizione sincronizzata; mostrata la slice più vicina."
+          title={t("outOfCoverageHint")}
         >
-          ⚠ fuori copertura
+          {t("outOfCoverage")}
         </div>
       ) : null}
     </div>
@@ -408,7 +408,8 @@ function PhaseSeriesPicker({
                         {t(`phase.${p.acquisition_phase}`)}
                       </span>
                     )}
-                    {p.series_description || `series ${p.series_number ?? "?"}`}
+                    {p.series_description ||
+                      t("seriesNumber", { number: String(p.series_number ?? "?") })}
                     {p.series_plane && p.series_plane !== "axial" && (
                       <span className="meta" style={{ marginLeft: 6, fontSize: "0.72rem" }}>
                         · {t(`plane.${p.series_plane}`)}
@@ -416,7 +417,7 @@ function PhaseSeriesPicker({
                     )}
                   </span>
                   <span className="meta" style={{ fontSize: "0.72rem", whiteSpace: "nowrap" }}>
-                    {p.instance_count ?? 0} img
+                    {t("imageCount", { count: String(p.instance_count ?? 0) })}
                   </span>
                 </label>
               </li>
@@ -462,11 +463,12 @@ function PhaseSeriesPicker({
 }
 
 export default function ContrastViewerPage() {
+  const t = useTranslations("contrast");
   return (
     <Suspense
       fallback={
         <main style={{ padding: "2rem" }}>
-          <p className="meta">Loading…</p>
+          <p className="meta">{t("pageLoading")}</p>
         </main>
       }
     >
@@ -1469,7 +1471,7 @@ function ContrastViewerInner() {
   if (!studyId) {
     return (
       <main style={{ padding: "2rem" }}>
-        <Link href="/studies">← studies</Link>
+        <Link href="/studies">{t("backToStudies")}</Link>
         <h1>{t("title")}</h1>
         <p className="meta">{t("pickHint")}</p>
       </main>

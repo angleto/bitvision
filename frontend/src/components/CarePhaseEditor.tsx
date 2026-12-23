@@ -23,6 +23,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import EvidenceEditor from "@/components/EvidenceEditor";
+import NativeDialog from "@/components/NativeDialog";
 import {
   type CarePhase,
   type CarePhaseRevision,
@@ -52,42 +53,6 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
   const [revisionsFor, setRevisionsFor] = useState<string | null>(null);
   const [revisions, setRevisions] = useState<CarePhaseRevision[]>([]);
   const [editingPhase, setEditingPhase] = useState<CarePhase | null>(null);
-
-  // Native <dialog> handle. ``showModal()`` puts the element in the
-  // browser's top-layer (above every fixed/sticky thing on the page,
-  // including the site-header) without z-index gymnastics, traps
-  // focus, and hooks Escape automatically — emitting a "close" event
-  // we forward to ``onClose``. The previous ``div role=dialog`` lost
-  // all of that and required hand-rolled keyboard / z-index handling.
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-
-  useEffect(() => {
-    const dlg = dialogRef.current;
-    if (!dlg) return;
-    if (!dlg.open) dlg.showModal();
-    const onCancel = (e: Event) => {
-      // Native Escape fires "cancel" then "close". Block default close
-      // when a nested editor (e.g. EvidenceEditor inline edit) is
-      // open — same guard the previous keydown listener applied.
-      if (editingPhase) {
-        e.preventDefault();
-        return;
-      }
-    };
-    const onClose_ = () => onClose();
-    dlg.addEventListener("cancel", onCancel);
-    dlg.addEventListener("close", onClose_);
-    return () => {
-      dlg.removeEventListener("cancel", onCancel);
-      dlg.removeEventListener("close", onClose_);
-      // The dialog element is being unmounted; closing it explicitly
-      // avoids a "removed-from-DOM-while-open" warning in some
-      // browsers and ensures the top-layer is released.
-      if (dlg.open) dlg.close();
-    };
-    // ``editingPhase`` participates so the cancel handler captures
-    // the latest value; ``onClose`` is stable from the parent.
-  }, [onClose, editingPhase]);
 
   // ----- drop handlers -----------------------------------------------
   async function handleDrop(payload: DragPayload, targetPhaseId: string) {
@@ -184,9 +149,10 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
 
   // ----- render ------------------------------------------------------
   return (
-    <dialog
-      ref={dialogRef}
-      aria-label={t("openLabel")}
+    <NativeDialog
+      open
+      onClose={onClose}
+      ariaLabel={t("openLabel")}
       className="care-phase-editor"
       style={{
         // Native <dialog> + showModal() puts the element in the
@@ -506,7 +472,7 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
           onSave={(patch) => handleSavePhase(editingPhase, patch)}
         />
       )}
-    </dialog>
+    </NativeDialog>
   );
 }
 
@@ -526,26 +492,11 @@ function PhaseInlineEditor({
   const [color, setColor] = useState(phase.color_hex);
   const [narrative, setNarrative] = useState(phase.narrative_md ?? "");
 
-  // Native nested <dialog>. Browsers stack ``showModal()`` calls in
-  // a top-layer LIFO, so this dialog appears above the parent
-  // CarePhaseEditor without z-index coordination.
-  const innerRef = useRef<HTMLDialogElement | null>(null);
-  useEffect(() => {
-    const dlg = innerRef.current;
-    if (!dlg) return;
-    if (!dlg.open) dlg.showModal();
-    const onClose_ = () => onCancel();
-    dlg.addEventListener("close", onClose_);
-    return () => {
-      dlg.removeEventListener("close", onClose_);
-      if (dlg.open) dlg.close();
-    };
-  }, [onCancel]);
-
   return (
-    <dialog
-      ref={innerRef}
-      aria-label={t("editPhaseAriaLabel")}
+    <NativeDialog
+      open
+      onClose={onCancel}
+      ariaLabel={t("editPhaseAriaLabel")}
       className="care-phase-inner-editor"
       style={{
         padding: 0,
@@ -614,6 +565,6 @@ function PhaseInlineEditor({
           <button type="submit">{t("save")}</button>
         </div>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 }

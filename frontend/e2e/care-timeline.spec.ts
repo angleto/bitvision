@@ -310,18 +310,13 @@ test.describe("care-timeline (Health Record events tab)", () => {
     // ── Step 1+2: open the Health Record, assert the empty state ──
     await gotoHealthRecord(page);
     const salute = page.getByLabel("Stato timeline");
-    await expect(salute).toContainText("Fasi");
-    // n_phases statistic must read 0 for the empty fixture.
-    await expect(salute).toContainText(/Fasi[\s\S]*0/);
-    await expect(
-      page.getByText("Eventi presenti, ma nessuna fase clinica ancora classificata."),
-    ).toBeVisible();
+    await expect(salute).toContainText("0 periodi di cura");
 
-    // ── Step 3: click "Proponi fasi con LLM" ──
+    // ── Step 3: let the assistant divide the history into periods ──
     const proposeReq = page.waitForRequest(
       (req) => req.url().includes("/care-phases:propose") && req.method() === "POST",
     );
-    await page.getByRole("button", { name: /Proponi fasi con LLM/i }).click();
+    await page.getByRole("button", { name: "Dividi in periodi con l'assistente" }).click();
     await proposeReq;
 
     // ── Step 4: timeline rerenders with chips on the left and dots on
@@ -336,13 +331,13 @@ test.describe("care-timeline (Health Record events tab)", () => {
     // Event dots are present.
     await expect(page.locator(".timeline-event-dot").first()).toBeVisible();
 
-    // ── Step 5: click an event dot → URL changes to /studies/... ──
-    await page.locator(".timeline-event-dot").first().getByRole("link").click();
-    await expect(page).toHaveURL(/\/studies\/study-/);
+    // ── Step 5: an event opens beside the list, without leaving it ──
+    await page.locator(".timeline-event-dot").first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    // ── Step 6: back, then click a phase chip header ──
-    await page.goBack();
-    await expect(page.getByLabel("Stato timeline")).toBeVisible();
+    // ── Step 6: click a phase chip header ──
     await page.getByRole("button", { name: /Apri fase Imaging pre-op/i }).click();
     await expect(page).toHaveURL(new RegExp(`/patients/${PATIENT_ID}/care-phases/imaging-pre-op`));
     // Phase detail page sub-tabs. The page used to expose 4 tabs
@@ -357,13 +352,10 @@ test.describe("care-timeline (Health Record events tab)", () => {
     // ── Step 7: back to the timeline, toggle Modifica, drag dot ──
     await page.goBack();
     await expect(page.getByLabel("Stato timeline")).toBeVisible();
-    // Three buttons share the bare label "Modifica" (clinical notes,
-    // anagrafica, timeline drag&drop). Pick the timeline one by its
-    // tooltip title — the only stable disambiguator on this page.
-    await page
-      .getByRole("button", { name: "Modifica" })
-      .and(page.locator('[title*="drag"]'))
-      .click();
+    // The less frequent acts on the timeline sit in its own menu.
+    const timelineMenu = page.getByRole("button", { name: "Altro (storia clinica)" });
+    await timelineMenu.click();
+    await page.getByRole("button", { name: "Riordina i periodi di cura" }).click();
     const editor = page.getByRole("dialog", { name: "Modifica fasi cliniche" });
     await expect(editor).toBeVisible();
 
@@ -410,21 +402,14 @@ test.describe("care-timeline (Health Record events tab)", () => {
     await page.keyboard.press("Escape");
     await expect(editor).toBeHidden();
 
-    // Step 9 verifies the export anchors are wired up with the right
-    // backend URL + query string. The original spec opened the popup
-    // tab and waited for the GET ``format=svg`` request, but the
-    // anchor's ``rel="noreferrer"`` + Chromium's headless popup gating
-    // makes that flaky. Asserting on the resolved ``href`` is the
-    // contract that actually matters: if it is wrong the user will
-    // hit a 404 in the new tab, regardless of whether Playwright sees
-    // the popup event. Cheaper, deterministic, and covers the same
-    // regression class.
-    const svgAnchor = page.getByTitle("Esporta SVG");
-    await expect(svgAnchor).toHaveAttribute(
-      "href",
-      new RegExp(`/api/patients/${PATIENT_ID}/care-timeline\\?format=svg&lang=it`),
+    // The file is fetched with the session and saved, not opened in a tab:
+    // the request it makes is what decides whether the person gets it.
+    const svgRequest = page.waitForRequest((req) =>
+      req.url().includes(`/api/patients/${PATIENT_ID}/care-timeline?format=svg&lang=it`),
     );
-    await expect(svgAnchor).toHaveAttribute("target", "_blank");
+    await timelineMenu.click();
+    await page.getByRole("button", { name: "Immagine SVG" }).click();
+    await svgRequest;
 
     // ── Step 10: keyboard a11y ──
     // Editor was already closed before the SVG export. Tab to the

@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -8,12 +8,14 @@ import ReactMarkdown from "react-markdown";
 
 import FolderExportButton from "@/components/FolderExportButton";
 import FolderGlimpse from "@/components/FolderGlimpse";
+import HeaderMenu from "@/components/HeaderMenu";
 import LicenseBadge from "@/components/LicenseBadge";
 import { useModal } from "@/components/ModalHost";
 import PathologyThumbnail from "@/components/PathologyThumbnail";
 import SendFolderButton from "@/components/SendFolderButton";
 import SendStudyButton from "@/components/SendStudyButton";
 import StudyExportButton from "@/components/StudyExportButton";
+import LineIcon from "@/components/icons/LineIcon";
 import {
   API_BASE_URL,
   type TreeNode,
@@ -242,20 +244,10 @@ export default function ContentPane({
   // we render the view shell instead of the bare empty card.
   if (nodes.length === 0 && !parentNavigation) {
     return (
-      <div
-        style={{
-          padding: "3rem 1rem",
-          textAlign: "center",
-          border: "2px dashed var(--bv-card-border, #e5e7eb)",
-          borderRadius: 10,
-          color: "var(--bv-muted, #667085)",
-        }}
-      >
-        <div style={{ marginBottom: "0.25rem" }}>
-          <TypeIcon type="folder" size={32} />
-        </div>
-        <div>{tFasc("emptyFolderTitle")}</div>
-        <div style={{ fontSize: "0.85rem", marginTop: "0.25rem" }}>{tFasc("emptyFolderHint")}</div>
+      <div className="empty-folder">
+        <LineIcon name="files" size={32} />
+        <strong>{tFasc("emptyFolderTitle")}</strong>
+        {onDropOnNode && <p className="meta">{tFasc("emptyFolderHint")}</p>}
       </div>
     );
   }
@@ -382,7 +374,7 @@ function GridView({
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))",
+        gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
         gap: "0.75rem",
       }}
     >
@@ -428,23 +420,10 @@ function GridView({
       )}
       {nodes.map((n) => {
         const isDragOver = dragEnabled && hoverId === n.id && draggingId !== n.id;
-        const canDelete = n.type === "folder" && !!onDeleteFolder;
-        const canRename = RENAMABLE_KINDS.has(n.type) && !!onRenameItem;
-        // Studies render their own ``StudyExportButton`` which owns
-        // the queued/running/ready/failed state via ``useScopedJob``.
-        // Documents still use the synchronous ``DownloadButton`` +
-        // ``onDownload`` round-trip.
-        const canDownload = n.type === "document" && !!onDownload;
-        const isStudy = n.type === "study";
-        const isFolder = n.type === "folder";
-        const studyTargetId = isStudy ? (n.target_id ?? n.id) : null;
-        // Selection checkbox + action icons (rename / delete / download)
-        // all live in the card foot. Keeping them on a single strip
-        // avoids a top bar that would clip the folder peek-tile stack
-        // and frees the thumbnail area for the primary "open"
-        // affordance.
+        // Selection and actions sit in the card foot, clear of the preview
+        // that opens the item.
         const hasBottomToolbar =
-          showCheckbox || canDelete || canRename || canDownload || isStudy || isFolder;
+          showCheckbox || n.type === "folder" || n.type === "study" || n.type === "document";
         return (
           <div
             key={n.id}
@@ -489,15 +468,10 @@ function GridView({
             className={`card${n.type === "folder" ? " folder-grid-card" : ""}`}
             style={{
               position: "relative",
-              outline: isDragOver ? "2px solid #e96b1f" : undefined,
+              outline: isDragOver ? "2px solid var(--bv-accent)" : undefined,
               borderRadius: 8,
               padding: 0,
               margin: 0,
-              // The folder hover preview is positioned ``top: 100%`` and
-              // would be clipped by ``overflow: hidden``. Cards that
-              // never expand (non-folders) keep clipping so their drag
-              // outline doesn't bleed.
-              overflow: n.type === "folder" ? "visible" : "hidden",
               display: "flex",
               flexDirection: "column",
             }}
@@ -609,9 +583,9 @@ function GridView({
                       style={{
                         fontSize: "0.65rem",
                         padding: "1px 6px",
-                        background: "var(--bv-card-bg, #fff)",
-                        color: "var(--bv-fg-soft, #475569)",
-                        border: "1px solid var(--bv-card-border, #e5e7eb)",
+                        background: "var(--bv-card-bg)",
+                        color: "var(--bv-fg-soft)",
+                        border: "1px solid var(--bv-card-border)",
                         borderRadius: 999,
                         maxWidth: "100%",
                         whiteSpace: "nowrap",
@@ -631,13 +605,14 @@ function GridView({
                     (typeof n.series_count === "number" ||
                       typeof n.instance_count === "number") && (
                       <div className="meta" style={{ fontSize: "0.7rem", opacity: 0.85 }}>
-                        {typeof n.series_count === "number" &&
-                          `${n.series_count} ${n.series_count === 1 ? "series" : "series"}`}
-                        {typeof n.series_count === "number" &&
+                        {[
+                          typeof n.series_count === "number" &&
+                            tFasc("seriesCount", { n: n.series_count }),
                           typeof n.instance_count === "number" &&
-                          " · "}
-                        {typeof n.instance_count === "number" &&
-                          `${n.instance_count} ${n.instance_count === 1 ? "image" : "images"}`}
+                            tFasc("imageCount", { n: n.instance_count }),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </div>
                     )}
                   {/* OpenData public-dataset chip: only renders when the
@@ -702,7 +677,7 @@ function GridView({
                   )}
                   {n.type === "series" && typeof n.instance_count === "number" && (
                     <div className="meta" style={{ fontSize: "0.7rem", opacity: 0.85 }}>
-                      {n.instance_count} {n.instance_count === 1 ? "image" : "images"}
+                      {tFasc("imageCount", { n: n.instance_count })}
                     </div>
                   )}
                 </Wrapper>
@@ -710,22 +685,9 @@ function GridView({
             })()}
             {hasBottomToolbar && (
               <div
+                className="item-card__foot"
                 onClick={(e) => e.stopPropagation()}
                 onKeyDown={(e) => e.stopPropagation()}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 4,
-                  padding: "4px 6px",
-                  minHeight: 28,
-                  borderTop: "1px solid var(--bv-card-border, #e5e7eb)",
-                  background: "var(--bv-card-bg, #fff)",
-                  // Keep these icons clickable above the folder
-                  // peek-tile fan-out (z-index 10-12).
-                  position: "relative",
-                  zIndex: 25,
-                }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                   {showCheckbox && (
@@ -739,6 +701,7 @@ function GridView({
                     >
                       <input
                         type="checkbox"
+                        className="item-check"
                         checked={selectedIds?.has(n.id) ?? false}
                         onChange={() => onToggleSelection?.(n)}
                         aria-label={tFasc("list.selectRow", { name: n.name })}
@@ -749,37 +712,16 @@ function GridView({
                     typeof n.folder_count === "number" &&
                     n.folder_count >= 2 && <HardlinkBadge count={n.folder_count} />}
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                  {n.type === "document" && onHardlinkItem && (
-                    <HardlinkAddButton onClick={() => onHardlinkItem(n)} />
-                  )}
-                  {canDownload && (
-                    <DownloadButton busy={downloadingId === n.id} onClick={() => onDownload?.(n)} />
-                  )}
-                  {isStudy && studyTargetId && (
-                    <StudyExportButton studyId={studyTargetId} studyLabel={n.name} variant="icon" />
-                  )}
-                  {canShare && isStudy && studyTargetId && (
-                    <SendStudyButton
-                      studyId={studyTargetId}
-                      patientId={patientId}
-                      studyLabel={n.name}
-                      variant="icon"
-                    />
-                  )}
-                  {isFolder && (
-                    <FolderExportButton
-                      folderId={n.id}
-                      patientId={patientId}
-                      folderLabel={n.name}
-                    />
-                  )}
-                  {canShare && isFolder && (
-                    <SendFolderButton folderId={n.id} patientId={patientId} folderLabel={n.name} />
-                  )}
-                  {canRename && <RenameButton onClick={() => onRenameItem?.(n)} />}
-                  {canDelete && <FolderDeleteButton onClick={() => onDeleteFolder?.(n)} />}
-                </div>
+                <ItemActions
+                  node={n}
+                  patientId={patientId}
+                  canShare={canShare}
+                  downloading={downloadingId === n.id}
+                  onDownload={onDownload}
+                  onRename={onRenameItem}
+                  onHardlink={onHardlinkItem}
+                  onDeleteFolder={onDeleteFolder}
+                />
               </div>
             )}
             {n.type === "folder" && (
@@ -876,7 +818,7 @@ function FolderHoverDetails({
           style={{
             margin: "0 0 4px",
             fontSize: "0.78rem",
-            color: "var(--bv-accent, #e96b1f)",
+            color: "var(--bv-accent)",
             fontWeight: 500,
           }}
         >
@@ -925,7 +867,7 @@ function ParentShortcutCard({
       onDrop={onDrop}
       style={{
         position: "relative",
-        outline: isDragOver ? "2px solid #e96b1f" : undefined,
+        outline: isDragOver ? "2px solid var(--bv-accent)" : undefined,
         borderRadius: 8,
       }}
     >
@@ -940,8 +882,8 @@ function ParentShortcutCard({
           alignItems: "center",
           gap: "0.5rem",
           padding: "0.75rem",
-          background: "var(--bv-card-bg, #fff)",
-          border: "1px dashed var(--bv-card-border, #e5e7eb)",
+          background: "var(--bv-card-bg)",
+          border: "1px dashed var(--bv-card-border)",
           color: "inherit",
           cursor: "pointer",
           textAlign: "center",
@@ -988,9 +930,9 @@ function HardlinkBadge({ count }: { count: number }) {
         gap: 2,
         padding: "1px 6px",
         borderRadius: 999,
-        border: "1px solid var(--bv-card-border, #e5e7eb)",
-        background: "var(--bv-card-bg, #fff)",
-        color: "var(--bv-fg, #0f172a)",
+        border: "1px solid var(--bv-card-border)",
+        background: "var(--bv-card-bg)",
+        color: "var(--bv-fg)",
         fontSize: "0.65rem",
         fontFamily: "ui-monospace, monospace",
         lineHeight: 1,
@@ -1017,160 +959,79 @@ function HardlinkBadge({ count }: { count: number }) {
 }
 
 /**
- * Card toolbar button that triggers the folder picker so the user can
- * link the document to an additional folder (hardlink). Distinct
- * affordance from "move" so the gesture is discoverable without the
- * Cmd/Alt+drag trick.
+ * What can be done with one item, the same in the grid and in the list. The
+ * two things people come for (share, save a copy) are one click away; the ones
+ * that change the record are named in words behind the menu.
  */
-function HardlinkAddButton({ onClick }: { onClick: () => void }) {
-  const tFasc = useTranslations("fascicolo");
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      title={tFasc("list.hardlinkAdd")}
-      aria-label={tFasc("list.hardlinkAdd")}
-      style={{
-        width: 22,
-        height: 22,
-        padding: 0,
-        borderRadius: 6,
-        border: "1px solid var(--bv-card-border, #e5e7eb)",
-        background: "var(--bv-card-bg, #fff)",
-        color: "var(--bv-fg, #0f172a)",
-        cursor: "pointer",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <svg
-        width="13"
-        height="13"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5" />
-        <path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5" />
-      </svg>
-    </button>
-  );
-}
-
-/**
- * Compact "x" overlay shown on folder cards when the parent supplies a
- * deletion handler. Stops propagation so the click doesn't also navigate
- * into the folder.
- */
-function FolderDeleteButton({ onClick }: { onClick: () => void }) {
-  const tFasc = useTranslations("fascicolo");
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      title={tFasc("list.deleteFolder")}
-      aria-label={tFasc("list.deleteFolder")}
-      style={{
-        width: 22,
-        height: 22,
-        padding: 0,
-        borderRadius: 6,
-        border: "1px solid var(--bv-card-border, #e5e7eb)",
-        background: "var(--bv-card-bg, #fff)",
-        color: "var(--bv-danger, #b42318)",
-        fontSize: "0.85rem",
-        lineHeight: 1,
-        cursor: "pointer",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      ×
-    </button>
-  );
-}
-
-function DownloadButton({
-  onClick,
-  busy,
+function ItemActions({
+  node: n,
+  patientId,
+  canShare,
+  downloading,
+  onDownload,
+  onRename,
+  onHardlink,
+  onDeleteFolder,
 }: {
-  onClick: () => void;
-  busy: boolean;
+  node: TreeNode;
+  patientId: string;
+  canShare: boolean;
+  downloading: boolean;
+  onDownload?: (n: TreeNode) => void;
+  onRename?: (n: TreeNode) => void;
+  onHardlink?: (n: TreeNode) => void;
+  onDeleteFolder?: (n: TreeNode) => void;
 }) {
   const tFasc = useTranslations("fascicolo");
+  const canRename = RENAMABLE_KINDS.has(n.type) && !!onRename;
+  const canHardlink = n.type === "document" && !!onHardlink;
+  const canDelete = n.type === "folder" && !!onDeleteFolder;
   return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      disabled={busy}
-      title={tFasc("list.download")}
-      aria-label={tFasc("list.download")}
-      style={{
-        width: 22,
-        height: 22,
-        padding: 0,
-        borderRadius: 6,
-        border: "1px solid var(--bv-card-border, #e5e7eb)",
-        background: "var(--bv-card-bg, #fff)",
-        color: "var(--bv-fg, #0f172a)",
-        fontSize: "0.78rem",
-        lineHeight: 1,
-        cursor: busy ? "wait" : "pointer",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        opacity: busy ? 0.55 : 1,
-      }}
-    >
-      {busy ? "…" : "⬇"}
-    </button>
-  );
-}
-
-function RenameButton({ onClick }: { onClick: () => void }) {
-  const tFasc = useTranslations("fascicolo");
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      title={tFasc("list.rename")}
-      aria-label={tFasc("list.rename")}
-      style={{
-        width: 22,
-        height: 22,
-        padding: 0,
-        borderRadius: 6,
-        border: "1px solid var(--bv-card-border, #e5e7eb)",
-        background: "var(--bv-card-bg, #fff)",
-        color: "var(--bv-fg, #0f172a)",
-        fontSize: "0.78rem",
-        lineHeight: 1,
-        cursor: "pointer",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      ✎
-    </button>
+    <span className="item-actions">
+      {canShare && n.type === "study" && (
+        <SendStudyButton studyId={n.target_id ?? n.id} patientId={patientId} studyLabel={n.name} />
+      )}
+      {canShare && n.type === "folder" && (
+        <SendFolderButton folderId={n.id} patientId={patientId} folderLabel={n.name} />
+      )}
+      {n.type === "study" && (
+        <StudyExportButton studyId={n.target_id ?? n.id} studyLabel={n.name} variant="icon" />
+      )}
+      {n.type === "folder" && (
+        <FolderExportButton folderId={n.id} patientId={patientId} folderLabel={n.name} />
+      )}
+      {n.type === "document" && onDownload && (
+        <button
+          type="button"
+          className="icon-btn"
+          disabled={downloading}
+          onClick={() => onDownload(n)}
+          title={tFasc("list.download")}
+          aria-label={tFasc("list.download")}
+        >
+          {downloading ? "…" : <LineIcon name="download" />}
+        </button>
+      )}
+      {(canRename || canHardlink || canDelete) && (
+        <HeaderMenu label={<LineIcon name="more" />} title={tFasc("list.more", { name: n.name })}>
+          {canRename && (
+            <button type="button" onClick={() => onRename?.(n)}>
+              {tFasc("list.rename")}
+            </button>
+          )}
+          {canHardlink && (
+            <button type="button" onClick={() => onHardlink?.(n)}>
+              {tFasc("list.hardlinkAdd")}
+            </button>
+          )}
+          {canDelete && (
+            <button type="button" className="danger" onClick={() => onDeleteFolder?.(n)}>
+              {tFasc("list.deleteFolder")}
+            </button>
+          )}
+        </HeaderMenu>
+      )}
+    </span>
   );
 }
 
@@ -1225,7 +1086,7 @@ function StudyThumbnail({
         position: "relative",
         width: "100%",
         height: 110,
-        background: "#0a0d14",
+        background: "var(--bv-image-bg)",
         borderRadius: 6,
         overflow: "hidden",
         display: "flex",
@@ -1248,42 +1109,9 @@ function StudyThumbnail({
       ) : failed ? (
         <TypeIcon type="study" size={48} />
       ) : (
-        <div style={{ color: "#475569", fontSize: "0.75rem" }}>{tThumb("loading")}</div>
+        <div style={{ color: "var(--bv-muted)", fontSize: "0.75rem" }}>{tThumb("loading")}</div>
       )}
-      {modality && (
-        <span
-          style={{
-            position: "absolute",
-            top: 4,
-            left: 4,
-            background: "rgba(0,0,0,0.65)",
-            color: "#e6ecf3",
-            fontSize: "0.65rem",
-            padding: "1px 5px",
-            borderRadius: 3,
-            fontFamily: "ui-monospace, monospace",
-            letterSpacing: "0.04em",
-          }}
-        >
-          {modality}
-        </span>
-      )}
-      <span
-        style={{
-          position: "absolute",
-          bottom: 4,
-          right: 4,
-          background: "rgba(233,107,31,0.85)",
-          color: "#fff",
-          fontSize: "0.6rem",
-          padding: "1px 5px",
-          borderRadius: 3,
-          letterSpacing: "0.05em",
-          fontWeight: 600,
-        }}
-      >
-        DICOM
-      </span>
+      {modality && <span className="thumb-tag thumb-tag--start">{modality}</span>}
     </div>
   );
 }
@@ -1349,7 +1177,7 @@ function DocumentThumbnail({
         position: "relative",
         width: "100%",
         height: 110,
-        background: "#f4f4f5",
+        background: "var(--bv-divider)",
         borderRadius: 6,
         overflow: "hidden",
         display: "flex",
@@ -1372,7 +1200,7 @@ function DocumentThumbnail({
       ) : failed ? (
         <TypeIcon type="document" size={48} />
       ) : (
-        <div style={{ color: "#475569", fontSize: "0.75rem" }}>…</div>
+        <div style={{ color: "var(--bv-muted)", fontSize: "0.75rem" }}>…</div>
       )}
       <FileTypeBadge mime={mimeType} filename={filename} />
     </div>
@@ -1393,24 +1221,7 @@ function FileTypeBadge({
 }) {
   const label = fileTypeBadgeText(mime, filename);
   if (!label) return null;
-  return (
-    <span
-      style={{
-        position: "absolute",
-        bottom: 4,
-        right: 4,
-        background: "rgba(71,85,105,0.85)",
-        color: "#fff",
-        fontSize: "0.6rem",
-        padding: "1px 5px",
-        borderRadius: 3,
-        letterSpacing: "0.05em",
-        fontWeight: 600,
-      }}
-    >
-      {label}
-    </span>
-  );
+  return <span className="thumb-tag">{label}</span>;
 }
 
 const _MIME_TO_BADGE: Record<string, string> = {
@@ -1493,7 +1304,7 @@ function ListView({
   onSetSelection,
   onDropOnNode,
   onHardlinkOnNode: _onHardlinkOnNode,
-  onHardlinkItem: _onHardlinkItem,
+  onHardlinkItem,
   draggingId,
   onDragStartId,
   onDragEnd,
@@ -1522,7 +1333,6 @@ function ListView({
   // gestures. Variables prefixed with ``_`` to silence unused
   // checker.
   void _onHardlinkOnNode;
-  void _onHardlinkItem;
   void _onHardlinkOnParent;
   const tFasc = useTranslations("fascicolo");
   const showActions = !!onDeleteFolder || !!onRenameItem || !!onDownload;
@@ -1698,11 +1508,14 @@ function ListView({
     <div className="card" style={{ padding: 0, overflow: "hidden", margin: 0 }}>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.9rem" }}>
         <thead>
-          <tr style={{ background: "#fafbfc", borderBottom: "1px solid #e5e7eb" }}>
+          <tr
+            style={{ background: "var(--bv-bg)", borderBottom: "1px solid var(--bv-card-border)" }}
+          >
             {showCheckbox && (
               <th style={{ ...thStyle, width: 36 }}>
                 <input
                   type="checkbox"
+                  className="item-check"
                   aria-label={tFasc("list.selectAll")}
                   checked={nodes.length > 0 && nodes.every((n) => selectedIds?.has(n.id))}
                   ref={(el) => {
@@ -1787,11 +1600,14 @@ function ListView({
               }}
               tabIndex={0}
               style={{
-                borderBottom: "1px solid #f0f1f4",
+                borderBottom: "1px solid var(--bv-divider)",
                 cursor: "pointer",
                 background:
-                  dragEnabled && hoverId === PARENT_ROW_ID ? "rgba(233,107,31,0.18)" : undefined,
-                outline: dragEnabled && hoverId === PARENT_ROW_ID ? "2px solid #e96b1f" : undefined,
+                  dragEnabled && hoverId === PARENT_ROW_ID ? "var(--bv-accent-soft)" : undefined,
+                outline:
+                  dragEnabled && hoverId === PARENT_ROW_ID
+                    ? "2px solid var(--bv-accent)"
+                    : undefined,
               }}
               title={tFasc("list.goParent")}
             >
@@ -1862,19 +1678,19 @@ function ListView({
                 }}
                 onDoubleClick={() => onOpen(n)}
                 style={{
-                  borderBottom: "1px solid #f0f1f4",
+                  borderBottom: "1px solid var(--bv-divider)",
                   cursor: "pointer",
                   background: isDragOver
-                    ? "rgba(233,107,31,0.18)"
+                    ? "var(--bv-accent-soft)"
                     : isSelected
-                      ? "rgba(233,107,31,0.10)"
+                      ? "var(--bv-accent-soft)"
                       : isFocused
-                        ? "rgba(0,0,0,0.04)"
+                        ? "var(--bv-divider)"
                         : undefined,
                   outline: isDragOver
-                    ? "2px solid #e96b1f"
+                    ? "2px solid var(--bv-accent)"
                     : isFocused
-                      ? "1px solid #e96b1f"
+                      ? "1px solid var(--bv-accent)"
                       : undefined,
                 }}
               >
@@ -1886,6 +1702,7 @@ function ListView({
                   >
                     <input
                       type="checkbox"
+                      className="item-check"
                       aria-label={tFasc("list.selectRow", { name: n.name })}
                       checked={isSelected}
                       onChange={() => onToggleSelection?.(n)}
@@ -1932,38 +1749,10 @@ function ListView({
                       <span style={{ display: "inline-block", width: 18 }} />
                     )}
                     <TypeIcon type={n.type} size={16} />
-                    {/* Wrap the name in a real <Link> when the row
-                        targets a URL: cmd/middle-click then opens
-                        in a new tab. Plain click on the row keeps
-                        the existing handleRowClick semantics
-                        (selection model + open) — we stop propagation
-                        on the link click only when modifier keys are
-                        present so the row-level click can still run
-                        for plain clicks. */}
-                    {(() => {
-                      const href = nodeHref(n);
-                      if (!href) return n.name;
-                      return (
-                        <Link
-                          href={href}
-                          style={{ color: "inherit", textDecoration: "none" }}
-                          onClick={(e) => {
-                            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) {
-                              // let the browser open in new tab / new
-                              // window; don't bubble to the row.
-                              e.stopPropagation();
-                              return;
-                            }
-                            // Plain click: cancel default Link nav and
-                            // defer to row-level handleRowClick which
-                            // handles selection vs open.
-                            e.preventDefault();
-                          }}
-                        >
-                          {n.name}
-                        </Link>
-                      );
-                    })()}
+                    {/* The name opens the item; the rest of the row selects it.
+                        The whole row used to select, so a click on a name
+                        did nothing a person could see as opening. */}
+                    <OpenByName node={n} href={nodeHref(n)} onOpen={onOpen} />
                   </span>
                 </td>
                 <td style={tdStyle}>{tFasc(`kind.${n.type}`)}</td>
@@ -1977,83 +1766,16 @@ function ListView({
                     onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => e.stopPropagation()}
                   >
-                    {n.type === "study" && (
-                      <StudyExportButton
-                        studyId={n.target_id ?? n.id}
-                        studyLabel={n.name}
-                        variant="icon"
-                      />
-                    )}
-                    {canShare && n.type === "study" && (
-                      <SendStudyButton
-                        studyId={n.target_id ?? n.id}
-                        patientId={patientId}
-                        studyLabel={n.name}
-                        variant="icon"
-                      />
-                    )}
-                    {n.type === "document" && onDownload && (
-                      <button
-                        type="button"
-                        className="ghost"
-                        disabled={downloadingId === n.id}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDownload(n);
-                        }}
-                        title={tFasc("list.download")}
-                        aria-label={tFasc("list.download")}
-                        style={{
-                          padding: "0.1rem 0.4rem",
-                          color: "var(--bv-fg-soft, #475569)",
-                          fontSize: "0.85rem",
-                          marginRight: "0.2rem",
-                          cursor: downloadingId === n.id ? "wait" : "pointer",
-                          opacity: downloadingId === n.id ? 0.55 : 1,
-                        }}
-                      >
-                        {downloadingId === n.id ? "…" : "⬇"}
-                      </button>
-                    )}
-                    {RENAMABLE_KINDS.has(n.type) && onRenameItem && (
-                      <button
-                        type="button"
-                        className="ghost"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onRenameItem(n);
-                        }}
-                        title={tFasc("list.rename")}
-                        aria-label={tFasc("list.rename")}
-                        style={{
-                          padding: "0.1rem 0.4rem",
-                          color: "var(--bv-fg-soft, #475569)",
-                          fontSize: "0.85rem",
-                          marginRight: "0.2rem",
-                        }}
-                      >
-                        ✎
-                      </button>
-                    )}
-                    {n.type === "folder" && onDeleteFolder && (
-                      <button
-                        type="button"
-                        className="ghost"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDeleteFolder(n);
-                        }}
-                        title={tFasc("list.deleteFolder")}
-                        aria-label={tFasc("list.deleteFolder")}
-                        style={{
-                          padding: "0.1rem 0.4rem",
-                          color: "var(--bv-danger, #b42318)",
-                          fontSize: "0.85rem",
-                        }}
-                      >
-                        ×
-                      </button>
-                    )}
+                    <ItemActions
+                      node={n}
+                      patientId={patientId}
+                      canShare={canShare}
+                      downloading={downloadingId === n.id}
+                      onDownload={onDownload}
+                      onRename={onRenameItem}
+                      onHardlink={onHardlinkItem}
+                      onDeleteFolder={onDeleteFolder}
+                    />
                   </td>
                 )}
               </tr>
@@ -2065,15 +1787,45 @@ function ListView({
   );
 }
 
+function OpenByName({
+  node,
+  href,
+  onOpen,
+}: {
+  node: TreeNode;
+  href: string | null;
+  onOpen: (n: TreeNode) => void;
+}) {
+  if (href)
+    return (
+      <Link href={href} className="item-name" onClick={(e) => e.stopPropagation()}>
+        {node.name}
+      </Link>
+    );
+  return (
+    <button
+      type="button"
+      className="item-name"
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen(node);
+      }}
+    >
+      {node.name}
+    </button>
+  );
+}
+
 const thStyle: React.CSSProperties = {
   textAlign: "left",
   padding: "0.5rem 0.75rem",
   fontWeight: 600,
   fontSize: "0.8rem",
-  color: "#667085",
+  color: "var(--bv-muted)",
 };
 
 const tdStyle: React.CSSProperties = {
+  verticalAlign: "middle",
   padding: "0.5rem 0.75rem",
 };
 
@@ -2088,6 +1840,7 @@ function TimelineView({
   onOpen: (n: TreeNode) => void;
   onDeleteFolder?: (n: TreeNode) => void;
 }) {
+  const shortDate = useShortDate();
   const tFasc = useTranslations("fascicolo");
   // Sort leaf items by descending date. Folders (no date) get pushed to the
   // top so the user still sees navigable containers first.
@@ -2141,7 +1894,7 @@ function TimelineView({
             </div>
             <div className="meta" style={{ fontSize: "0.8rem" }}>
               {tFasc(`kind.${n.type}`)}
-              {n.date ? ` · ${formatDate(n.date)}` : ""}
+              {n.date ? ` · ${shortDate(n.date)}` : ""}
             </div>
           </div>
           {n.type === "folder" && onDeleteFolder && (
@@ -2156,11 +1909,11 @@ function TimelineView({
               aria-label={tFasc("list.deleteFolder")}
               style={{
                 padding: "0.15rem 0.5rem",
-                color: "var(--bv-danger, #b42318)",
+                color: "var(--bv-danger)",
                 fontSize: "0.9rem",
               }}
             >
-              ×
+              <LineIcon name="trash" />
             </button>
           )}
         </div>
@@ -2172,7 +1925,7 @@ function TimelineView({
 // ---- Shared helpers ----
 
 function formatSize(bytes: number | null): string {
-  if (bytes == null) return "-";
+  if (bytes == null) return "";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -2181,12 +1934,22 @@ function formatSize(bytes: number | null): string {
 
 /**
  * The backend emits a mix of plain ISO dates ("2026-04-08") and full
- * timestamps ("2026-04-25T20:25:51.130014+00:00"). We only want the
- * day-precision portion in the listing — consistent and readable.
+ * timestamps. A plain date is a calendar day and is read in UTC: read in the
+ * reader's zone it would show the day before west of Greenwich.
  */
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "-";
-  return value.length >= 10 ? value.slice(0, 10) : value;
+function useShortDate(): (value: string | null | undefined) => string {
+  const format = useFormatter();
+  return (value) => {
+    if (!value) return "";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return value;
+    return format.dateTime(d, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      ...(value.length === 10 ? { timeZone: "UTC" } : {}),
+    });
+  };
 }
 
 /**
@@ -2212,9 +1975,11 @@ function DateStamps({
   kindFallback?: string;
 }) {
   const tFasc = useTranslations("fascicolo");
-  const primary = date ? formatDate(date) : (kindFallback ?? "-");
-  const showSecondary = !!updatedAt;
-  const secondary = showSecondary ? formatDate(updatedAt) : null;
+  const shortDate = useShortDate();
+  const primary = date ? shortDate(date) : (kindFallback ?? "");
+  // The same day twice says nothing: the second line is for a later change.
+  const showSecondary = !!updatedAt && shortDate(updatedAt) !== primary;
+  const secondary = showSecondary ? shortDate(updatedAt) : null;
   return (
     <div
       className="meta"
@@ -2353,23 +2118,18 @@ function TypeIcon({ type, size = 24 }: { type: TreeNode["type"]; size?: number }
 
 function iconColor(t: TreeNode["type"]): string {
   switch (t) {
-    case "folder":
-      return "#e96b1f";
     case "study":
-      return "#1e40af";
     case "series":
-      return "#1e3a8a";
-    case "document":
-      return "#475569";
+      return "var(--bv-info)";
     case "report":
-      return "#059669";
+      return "var(--bv-success)";
     case "annotation":
-      return "#854d0e";
-    case "consultation":
-      return "#6d28d9";
+      return "var(--bv-warning)";
     case "pathology_slide":
-      // Bordeaux for histology — distinct from the radiology blue
-      // family above so the user reads the card kind at a glance.
-      return "#7f1d1d";
+      return "var(--bv-danger)";
+    case "document":
+      return "var(--bv-fg-soft)";
+    default:
+      return "var(--bv-accent)";
   }
 }

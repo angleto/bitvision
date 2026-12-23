@@ -14,11 +14,13 @@
 // signals state changes via ``onChanged`` so the parent re-fetches
 // (TaskTimeline / MergedTimelineView use this to refresh).
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useModal } from "@/components/ModalHost";
 import { ApiError } from "@/lib/api";
 import { type PatientTask, type TaskTransitionVerb, tasksApi } from "@/lib/api_records";
+import { formatInZone } from "@/lib/event_dates";
 import { allowedVerbs } from "@/lib/task_fsm";
 
 interface Props {
@@ -49,8 +51,10 @@ export default function TaskDrawer({ taskId, canWrite, onClose, onChanged }: Pro
   const tStatus = useTranslations("taskStatus");
   const tCat = useTranslations("taskCategory");
   const tPri = useTranslations("taskPriority");
+  const locale = useLocale();
   const [task, setTask] = useState<PatientTask | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const modal = useModal();
   const [pending, setPending] = useState<PendingAction>(null);
   const [busy, setBusy] = useState(false);
   const mouseDownOnBackdrop = useRef(false);
@@ -137,7 +141,9 @@ export default function TaskDrawer({ taskId, canWrite, onClose, onChanged }: Pro
         return;
       }
       await runTransition("snooze", {
-        snooze_until: pending.snooze_until,
+        // The box speaks the reader's clock and carries no zone; sent as it is,
+        // the server read it as UTC and the task came back an hour or two late.
+        snooze_until: new Date(pending.snooze_until).toISOString(),
         reason: pending.reason || null,
       });
       setPending(null);
@@ -161,7 +167,7 @@ export default function TaskDrawer({ taskId, canWrite, onClose, onChanged }: Pro
 
   async function handleSoftDelete(): Promise<void> {
     if (!task || busy) return;
-    if (!confirm(t("confirmDelete"))) return;
+    if (!(await modal.confirm({ message: t("confirmDelete"), destructive: true }))) return;
     setBusy(true);
     setError(null);
     try {
@@ -180,7 +186,7 @@ export default function TaskDrawer({ taskId, canWrite, onClose, onChanged }: Pro
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Task detail"
+      aria-label={t("heading")}
       style={{
         position: "fixed",
         inset: 0,
@@ -245,17 +251,17 @@ export default function TaskDrawer({ taskId, canWrite, onClose, onChanged }: Pro
               <dt style={dtStyle}>{t("fieldStatus")}</dt>
               <dd>{tStatus(task.status)}</dd>
               <dt style={dtStyle}>{t("fieldDueAt")}</dt>
-              <dd>{task.due_at ? new Date(task.due_at).toLocaleString() : "—"}</dd>
+              <dd>{task.due_at ? formatInZone(task.due_at, locale) : "—"}</dd>
               {task.snooze_until && (
                 <>
                   <dt style={dtStyle}>{t("fieldSnoozeUntil")}</dt>
-                  <dd>{new Date(task.snooze_until).toLocaleString()}</dd>
+                  <dd>{formatInZone(task.snooze_until, locale)}</dd>
                 </>
               )}
               {task.completed_at && (
                 <>
                   <dt style={dtStyle}>{t("fieldCompletedAt")}</dt>
-                  <dd>{new Date(task.completed_at).toLocaleString()}</dd>
+                  <dd>{formatInZone(task.completed_at, locale)}</dd>
                 </>
               )}
               <dt style={dtStyle}>{t("fieldCategory")}</dt>

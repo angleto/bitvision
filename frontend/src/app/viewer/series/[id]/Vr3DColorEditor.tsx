@@ -72,6 +72,7 @@ export default function Vr3DColorEditor({
   value: Array<{ pos: number; color: [number, number, number] }> | null;
   onChange: (v: Array<{ pos: number; color: [number, number, number] }> | null) => void;
 }) {
+  const t = useTranslations("vr3d");
   const stops =
     value ??
     ([
@@ -119,11 +120,9 @@ export default function Vr3DColorEditor({
   ];
   return (
     <>
-      <h2 style={{ marginTop: "0.5rem" }}>Color transfer function</h2>
+      <h2 style={{ marginTop: "0.5rem" }}>{t("colorTf")}</h2>
       <p className="meta" style={{ marginTop: "-0.4rem", fontSize: "0.7rem" }}>
-        {value
-          ? `${stops.length} stops · drag positions, pick colours`
-          : "Preset colours · click Edit to override"}
+        {value ? t("stopsHint", { n: stops.length }) : t("presetColoursHint")}
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
         {stops.map((s, i) => (
@@ -174,7 +173,7 @@ export default function Vr3DColorEditor({
               onClick={() => removeAt(i)}
               disabled={!value || stops.length <= 2}
               style={{ fontSize: "0.7rem", padding: "0 0.3rem", color: "#f66" }}
-              title="Remove stop"
+              title={t("removeStop")}
             >
               ×
             </button>
@@ -189,7 +188,7 @@ export default function Vr3DColorEditor({
             style={{ fontSize: "0.7rem" }}
             onClick={() => onChange(stops)}
           >
-            Edit
+            {t("edit")}
           </button>
         ) : (
           <>
@@ -199,16 +198,16 @@ export default function Vr3DColorEditor({
               style={{ fontSize: "0.7rem" }}
               onClick={addStop}
             >
-              + stop
+              {t("addStop")}
             </button>
             <button
               type="button"
               className="viewer-btn"
               style={{ fontSize: "0.7rem" }}
               onClick={() => onChange(null)}
-              title="Restore the preset's RGB ramp"
+              title={t("restoreRamp")}
             >
-              Reset
+              {t("reset")}
             </button>
           </>
         )}

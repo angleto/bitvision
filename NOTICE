@@ -94,6 +94,12 @@ in the manifests of each package (pyproject.toml for backend,
 workers, crawler, mcp; package.json for frontend) and are reproduced
 in any licenses bundle distributed with binary or container builds.
 
+The line icons in frontend/src/components/icons/LineIcon.tsx are paths
+from Lucide (https://lucide.dev), ISC License, Copyright (c) for
+portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather
+(MIT). All other copyright (c) for Lucide are held by Lucide
+Contributors 2022.
+
 ================================================================
 Contact
 ================================================================

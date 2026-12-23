@@ -26,9 +26,9 @@ export default function FolderTree({ patientId, currentPath, onNavigate }: Props
       const data = await patientTreeApi.tree(patientId, "/");
       setRoot(data.nodes.filter((n) => n.type === "folder"));
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "load failed");
+      setErr(e instanceof ApiError ? e.message : tFasc("loadFailed"));
     }
-  }, [patientId]);
+  }, [patientId, tFasc]);
 
   useEffect(() => {
     loadRoot();
@@ -43,12 +43,12 @@ export default function FolderTree({ patientId, currentPath, onNavigate }: Props
   if (!root)
     return (
       <aside style={asideStyle} className="bv-folder-tree">
-        <p className="meta">Loading...</p>
+        <p className="meta">{tFasc("loading")}</p>
       </aside>
     );
 
   return (
-    <aside style={asideStyle} aria-label="folder tree" className="bv-folder-tree">
+    <aside style={asideStyle} aria-label={tFasc("treeLabel")} className="bv-folder-tree">
       <TreeRow
         node={{
           id: "__root__",
@@ -77,8 +77,8 @@ const asideStyle: React.CSSProperties = {
   minWidth: 200,
   width: 220,
   flexShrink: 0,
-  background: "var(--bv-card-bg, #fff)",
-  border: "1px solid var(--bv-card-border, #e5e7eb)",
+  background: "var(--bv-card-bg)",
+  border: "1px solid var(--bv-card-border)",
   borderRadius: 10,
   padding: "0.5rem",
   overflowY: "auto",
@@ -108,6 +108,7 @@ function TreeRow({
   initialChildren,
   initialExpanded = false,
 }: RowProps) {
+  const tFasc = useTranslations("fascicolo");
   const [expanded, setExpanded] = useState(initialExpanded);
   const [children, setChildren] = useState<TreeNode[] | null>(initialChildren ?? null);
   const [loading, setLoading] = useState(false);
@@ -153,8 +154,8 @@ function TreeRow({
           paddingLeft: `${0.35 + depth * 0.9}rem`,
           borderRadius: 4,
           cursor: "pointer",
-          background: isActive ? "#fff7ef" : "transparent",
-          color: isActive ? "#e96b1f" : "inherit",
+          background: isActive ? "var(--bv-accent-soft)" : "transparent",
+          color: isActive ? "var(--bv-accent)" : "inherit",
           fontSize: "0.88rem",
           fontWeight: isActive ? 600 : 400,
         }}
@@ -162,14 +163,14 @@ function TreeRow({
         <button
           type="button"
           onClick={toggle}
-          aria-label={expanded ? "collapse" : "expand"}
+          aria-label={expanded ? tFasc("list.collapse") : tFasc("list.expand")}
           style={{
             background: "transparent",
             border: "none",
             color: "inherit",
             padding: 0,
-            width: 14,
-            height: 14,
+            width: 24,
+            height: 24,
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
@@ -189,7 +190,7 @@ function TreeRow({
             color: "inherit",
             font: "inherit",
             fontWeight: "inherit",
-            padding: "0.1rem 0",
+            padding: "0.35rem 0",
             cursor: "pointer",
             display: "flex",
             alignItems: "center",
@@ -202,7 +203,9 @@ function TreeRow({
           <FolderIcon />
           <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{node.name}</span>
           {typeof node.item_count === "number" && node.item_count > 0 && (
-            <span style={{ color: "#94a3b8", fontSize: "0.75rem" }}>({node.item_count})</span>
+            <span style={{ color: "var(--bv-muted)", fontSize: "0.75rem" }}>
+              ({node.item_count})
+            </span>
           )}
         </button>
       </div>
@@ -213,7 +216,7 @@ function TreeRow({
               className="meta"
               style={{ paddingLeft: `${1.6 + depth * 0.9}rem`, fontSize: "0.8rem" }}
             >
-              Loading...
+              {tFasc("loading")}
             </div>
           )}
           {children?.map((c) => (

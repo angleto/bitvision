@@ -97,6 +97,40 @@ export default function AdminUsersPage() {
     [refresh, t],
   );
 
+  // For somebody nothing else gets back in. The administrator writes down how
+  // they checked who is asking, and the server keeps it.
+  const onRecover = useCallback(
+    async (u: AdminUser, kind: "code" | "email") => {
+      const newEmail =
+        kind === "email"
+          ? await modal.prompt({ title: t("recoverEmail"), label: t("recoverNewEmail") })
+          : null;
+      if (kind === "email" && !newEmail) return;
+      const check = await modal.prompt({
+        title: kind === "code" ? t("recoverCode") : t("recoverEmail"),
+        message: t("recoverCheckHint", { email: u.email }),
+        label: t("recoverCheck"),
+        multiline: true,
+      });
+      if (!check) return;
+      setBusy(u.subject_id);
+      try {
+        if (newEmail) await adminUsersApi.changeEmail(u.subject_id, newEmail, check);
+        else await adminUsersApi.resetSecondFactor(u.subject_id, check);
+        await modal.alert({ message: newEmail ? t("recoverEmailDone") : t("recoverCodeDone") });
+        await refresh();
+      } catch (e) {
+        await modal.alert({
+          variant: "danger",
+          message: e instanceof ApiError ? e.message : t("recoverFailed"),
+        });
+      } finally {
+        setBusy(null);
+      }
+    },
+    [refresh, t, modal],
+  );
+
   const onDelete = useCallback(
     async (u: AdminUser) => {
       const ok = await modal.confirm({
@@ -220,6 +254,7 @@ export default function AdminUsersPage() {
                 onTopup={() => setTopupTarget(u)}
                 onQuota={() => setQuotaTarget(u)}
                 onToggleBlocked={() => onToggleBlocked(u)}
+                onRecover={(kind) => onRecover(u, kind)}
                 onDelete={() => onDelete(u)}
               />
             ))}
@@ -274,6 +309,7 @@ function UserRow({
   onTopup,
   onQuota,
   onToggleBlocked,
+  onRecover,
   onDelete,
 }: {
   u: AdminUser;
@@ -283,6 +319,7 @@ function UserRow({
   onTopup: () => void;
   onQuota: () => void;
   onToggleBlocked: () => void;
+  onRecover: (kind: "code" | "email") => void;
   onDelete: () => void;
 }) {
   const t = useTranslations("adminUsers");
@@ -368,6 +405,24 @@ function UserRow({
             <>
               <button type="button" className="ghost" onClick={onToggleBlocked} disabled={busy}>
                 {u.is_active ? t("block") : t("unblock")}
+              </button>
+              {u.mfa_enabled_at && (
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => onRecover("code")}
+                  disabled={busy}
+                >
+                  {t("recoverCode")}
+                </button>
+              )}
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => onRecover("email")}
+                disabled={busy}
+              >
+                {t("recoverEmail")}
               </button>
               <button
                 type="button"

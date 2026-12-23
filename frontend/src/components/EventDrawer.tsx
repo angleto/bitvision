@@ -48,6 +48,8 @@ const ALLOWED_FROM: Record<EventStatus, ActionKind[]> = {
 export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: Props) {
   const t = useTranslations("eventActions");
   const tStatus = useTranslations("eventStatus");
+  const tKind = useTranslations("fascicolo.v3.events.kindSingular");
+  const tA = useTranslations("actions");
   const locale = useLocale();
   const [event, setEvent] = useState<ClinicalEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -146,7 +148,7 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Event detail"
+      aria-label={t("drawerLabel")}
       style={{
         position: "fixed",
         inset: 0,
@@ -187,7 +189,7 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
             type="button"
             className="ghost"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={tA("close")}
             style={{ fontSize: "1rem" }}
           >
             ✕
@@ -211,7 +213,7 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
               {sStyle.glyph} {tStatus(currentStatus)}
             </div>
             <dl style={dlStyle}>
-              <Row label="Kind">{event.kind}</Row>
+              <Row label={t("rowKind")}>{tKind(event.kind)}</Row>
               {/* One authoritative "when", rendered in the event's own
                * timezone, with a caption naming what it is derived from.
                * Listing Date / Planned / Actual side by side left the user
@@ -246,7 +248,7 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
                 </Row>
               )}
               {event.location_struct && (
-                <Row label="Location">
+                <Row label={t("rowLocation")}>
                   {[
                     event.location_struct.facility,
                     event.location_struct.room,
@@ -256,8 +258,10 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
                     .join(", ")}
                 </Row>
               )}
-              {event.status_change_reason && <Row label="Reason">{event.status_change_reason}</Row>}
-              {event.parent_event_id && <Row label="Parent">{event.parent_event_id}</Row>}
+              {event.status_change_reason && (
+                <Row label={t("rowReason")}>{event.status_change_reason}</Row>
+              )}
+              {event.parent_event_id && <Row label={t("rowLinked")}>{event.parent_event_id}</Row>}
             </dl>
             <section style={{ marginTop: "0.6rem" }}>
               <h4 style={sectionHeading}>{t("phaseLabel")}</h4>

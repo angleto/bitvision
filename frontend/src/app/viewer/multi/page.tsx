@@ -13,6 +13,7 @@
 // ``Open as PET-CT fusion`` flow from the study page; this multi
 // route is the "look at multiple unrelated series" tool.
 
+import { useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -53,11 +54,12 @@ interface PaneState {
 }
 
 export default function MultiViewerPage() {
+  const t = useTranslations("multiViewer");
   return (
     <Suspense
       fallback={
         <main>
-          <p className="meta">Loading…</p>
+          <p className="meta">{t("loading")}</p>
         </main>
       }
     >
@@ -67,6 +69,7 @@ export default function MultiViewerPage() {
 }
 
 function MultiViewerInner() {
+  const t = useTranslations("multiViewer");
   const search = useSearchParams();
   const seriesIds = useMemo(() => {
     const all: string[] = [];
@@ -188,12 +191,10 @@ function MultiViewerInner() {
     return (
       <main style={{ padding: "2rem" }}>
         <Link href="/studies" style={{ color: "#9cb9e6" }}>
-          ← studies
+          {t("backToStudies")}
         </Link>
-        <h1>Multi-series viewer</h1>
-        <p className="meta">
-          No series selected. Pick 2+ series in a study and choose “Open as multi-series”.
-        </p>
+        <h1>{t("title")}</h1>
+        <p className="meta">{t("empty")}</p>
       </main>
     );
   }
@@ -242,8 +243,7 @@ function MultiViewerInner() {
             textShadow: "0 1px 2px rgba(0,0,0,0.6)",
           }}
         >
-          ⚠ DIFFERENT PATIENTS — this layout shows {patientColor.size} different patients
-          side-by-side. Verify every measurement and finding against the correct study.
+          {t("differentPatients", { count: patientColor.size })}
         </div>
       )}
       <div
@@ -288,6 +288,7 @@ function Pane({
   onRemove: () => void;
   accentColor?: string;
 }) {
+  const t = useTranslations("multiViewer");
   const mprRef = useRef<MPRLayoutHandle | null>(null);
   const [tool, setTool] = useState<PaneTool>("wl");
   const presets = pane.series
@@ -345,13 +346,14 @@ function Pane({
           }}
           title={
             pane.series
-              ? `${pane.series.modality ?? "?"} · ${pane.series.series_description ?? "(no description)"}`
+              ? `${pane.series.modality ?? "?"} · ${pane.series.series_description ?? t("noDescription")}`
               : pane.seriesId
           }
         >
           {pane.series
             ? `${pane.series.modality ?? "?"} · ${
-                pane.series.series_description ?? `series ${pane.seriesId.slice(0, 8)}`
+                pane.series.series_description ??
+                t("seriesShort", { id: pane.seriesId.slice(0, 8) })
               }`
             : pane.seriesId.slice(0, 8)}
         </span>
@@ -366,16 +368,16 @@ function Pane({
             fontSize: "0.7rem",
             padding: "1px 4px",
           }}
-          title="Active mouse tool (primary button)"
+          title={t("activeTool")}
         >
-          <option value="wl">Crosshair / WL</option>
-          <option value="measure-dist">Length</option>
-          <option value="measure-angle">Angle</option>
-          <option value="measure-ellipse">Ellipse ROI</option>
-          <option value="measure-rect">Rectangle ROI</option>
-          <option value="measure-arrow">Arrow</option>
-          <option value="measure-probe">Probe</option>
-          <option value="measure-area">Freehand ROI</option>
+          <option value="wl">{t("tool.wl")}</option>
+          <option value="measure-dist">{t("tool.distance")}</option>
+          <option value="measure-angle">{t("tool.angle")}</option>
+          <option value="measure-ellipse">{t("tool.ellipse")}</option>
+          <option value="measure-rect">{t("tool.rect")}</option>
+          <option value="measure-arrow">{t("tool.arrow")}</option>
+          <option value="measure-probe">{t("tool.probe")}</option>
+          <option value="measure-area">{t("tool.freehand")}</option>
         </select>
         {presets.length > 0 && (
           <select
@@ -396,9 +398,9 @@ function Pane({
               fontSize: "0.7rem",
               padding: "1px 4px",
             }}
-            title="W/L preset"
+            title={t("wlPreset")}
           >
-            <option value="">W/L preset…</option>
+            <option value="">{t("wlPresetPlaceholder")}</option>
             {presets.map((p, i) => (
               <option key={p.label} value={i}>
                 {p.label} ({p.wc}/{p.ww})
@@ -419,14 +421,14 @@ function Pane({
             cursor: "pointer",
             fontSize: "0.7rem",
           }}
-          title="Reset W/L to volume range"
+          title={t("resetWl")}
         >
           R
         </button>
         <button
           type="button"
           onClick={onRemove}
-          title="Remove pane"
+          title={t("removePane")}
           style={{
             background: "transparent",
             color: "#fca5a5",
@@ -469,7 +471,7 @@ function Pane({
               fontSize: "0.85rem",
             }}
           >
-            loading…
+            {t("paneLoading")}
           </div>
         ) : (
           <CornerstoneMPRLayout

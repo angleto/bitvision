@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export default function SimilarCasesPanel({ targetId, k = 8, modality }: Props) {
+  const t = useTranslations("similarCases");
   const [items, setItems] = useState<SimilarStudy[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -47,13 +49,13 @@ export default function SimilarCasesPanel({ targetId, k = 8, modality }: Props) 
   if (err)
     return (
       <p className="error" style={{ fontSize: "0.85rem" }}>
-        Similar cases: {err}
+        {t("error", { detail: err === "load failed" ? t("loadFailed") : err })}
       </p>
     );
 
-  if (items === null) return <p className="meta">Loading similar cases…</p>;
+  if (items === null) return <p className="meta">{t("loading")}</p>;
 
-  if (items.length === 0) return <p className="meta">No similar cases found.</p>;
+  if (items.length === 0) return <p className="meta">{t("none")}</p>;
 
   return (
     <div className="series-grid">
@@ -65,6 +67,7 @@ export default function SimilarCasesPanel({ targetId, k = 8, modality }: Props) 
 }
 
 function SimilarCaseCard({ item }: { item: SimilarStudy }) {
+  const t = useTranslations("similarCases");
   const { study, score, matched_series_id } = item;
   const [thumbSrc, setThumbSrc] = useState<string | null>(null);
 
@@ -115,7 +118,7 @@ function SimilarCaseCard({ item }: { item: SimilarStudy }) {
         {thumbSrc ? (
           <img
             src={thumbSrc}
-            alt={study.study_description ?? "similar case"}
+            alt={study.study_description ?? t("thumbnailAlt")}
             draggable={false}
             style={{ width: "100%", height: "100%", objectFit: "contain" }}
           />
@@ -130,7 +133,7 @@ function SimilarCaseCard({ item }: { item: SimilarStudy }) {
               fontSize: "0.85rem",
             }}
           >
-            loading…
+            {t("thumbnailLoading")}
           </div>
         )}
         <div
@@ -150,7 +153,7 @@ function SimilarCaseCard({ item }: { item: SimilarStudy }) {
         </div>
       </div>
       <div style={{ padding: "0.6rem 0 0" }}>
-        <h3 style={{ fontSize: "0.9rem" }}>{study.study_description ?? "(no description)"}</h3>
+        <h3 style={{ fontSize: "0.9rem" }}>{study.study_description ?? t("noDescription")}</h3>
         <div className="meta" style={{ fontSize: "0.8rem" }}>
           <span className="badges" style={{ marginLeft: 0 }}>
             {study.modalities.map((m) => (
@@ -159,7 +162,7 @@ function SimilarCaseCard({ item }: { item: SimilarStudy }) {
               </span>
             ))}
           </span>{" "}
-          {study.study_date ?? "date unknown"}
+          {study.study_date ?? t("dateUnknown")}
         </div>
       </div>
     </Link>

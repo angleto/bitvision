@@ -191,7 +191,7 @@ export default function MfaSettingsPage() {
                 {t("disableLabel")}
                 <input
                   type="text"
-                  inputMode="numeric"
+                  autoCapitalize="characters"
                   autoComplete="one-time-code"
                   required
                   value={totp}

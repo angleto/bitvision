@@ -70,7 +70,7 @@ export default function Breadcrumb({
         gap: "0.25rem",
         fontSize: "0.9rem",
         padding: "0.35rem 0",
-        color: "var(--bv-muted, #667085)",
+        color: "var(--bv-muted)",
       }}
     >
       {full.map((seg, i) => {
@@ -80,9 +80,17 @@ export default function Breadcrumb({
             key={`${seg.path}-${i}`}
             style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem" }}
           >
-            {i > 0 && <span style={{ color: "#c0c8d8" }}>/</span>}
+            {i > 0 && <span style={{ color: "var(--bv-muted)" }}>/</span>}
             {isLast ? (
-              <span style={{ color: "var(--bv-fg, #111)", fontWeight: 500 }}>
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "var(--bv-s-1)",
+                  color: "var(--bv-fg)",
+                  fontWeight: 500,
+                }}
+              >
                 {i === 0 ? <HomeIcon /> : null}
                 {seg.name}
               </span>
@@ -117,7 +125,7 @@ export default function Breadcrumb({
                   display: "inline-flex",
                   alignItems: "center",
                   gap: "0.25rem",
-                  outline: hoverIdx === i ? "2px dashed #e96b1f" : undefined,
+                  outline: hoverIdx === i ? "2px dashed var(--bv-accent)" : undefined,
                   outlineOffset: hoverIdx === i ? 2 : undefined,
                 }}
               >

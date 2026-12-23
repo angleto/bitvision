@@ -30,7 +30,7 @@
 // []}`` is surfaced inline above the editor so the user can locate
 // and remove the offending mention(s).
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -43,6 +43,7 @@ import {
   type ReportContentStatus,
   reportContentsApi,
 } from "@/lib/api_records";
+import { formatInZone } from "@/lib/event_dates";
 import { type EvidenceLinkViolation, parseEvidenceLinkError } from "@/lib/evidenceLinks";
 
 const AUTHORITY_COLOR: Record<ReportContentAuthority, string> = {
@@ -50,6 +51,13 @@ const AUTHORITY_COLOR: Record<ReportContentAuthority, string> = {
   derived: "#d97706",
   canonical_synthesis: "#2563eb",
   stale: "#9ca3af",
+};
+
+// Unknown link roles render raw, so a new backend role stays visible.
+const DOCUMENT_ROLE_KEYS: Record<string, string> = {
+  extracted_from: "documentRole.extracted_from",
+  cites: "documentRole.cites",
+  mentions: "documentRole.mentions",
 };
 
 const TERMINAL_STATUSES: ReadonlySet<ReportContentStatus> = new Set([
@@ -89,6 +97,11 @@ export default function ReportContentDetail({
   const t = useTranslations("reportContent");
   const tAuthority = useTranslations("reportContent.authority");
   const tStatus = useTranslations("reportContent.status");
+  const locale = useLocale();
+  const format = useFormatter();
+  const dateTime = (iso: string) => formatInZone(iso, locale);
+  const roleLabel = (role: string) =>
+    DOCUMENT_ROLE_KEYS[role] ? t(DOCUMENT_ROLE_KEYS[role]) : role;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOp, setConfirmOp] = useState<"endorse" | "reject" | "sign" | "supersede" | null>(
@@ -298,11 +311,11 @@ export default function ReportContentDetail({
         {rc.is_ai_generated && (
           <span
             title={[
-              rc.provider ? `provider: ${rc.provider}` : null,
-              rc.model_id ? `model: ${rc.model_id}` : null,
-              `extracted: ${new Date(rc.created_at).toLocaleString()}`,
-              rc.endorsed_at ? `endorsed: ${new Date(rc.endorsed_at).toLocaleString()}` : null,
-              rc.signed_at ? `signed: ${new Date(rc.signed_at).toLocaleString()}` : null,
+              rc.provider ? t("tooltipProvider", { value: rc.provider }) : null,
+              rc.model_id ? t("tooltipModel", { value: rc.model_id }) : null,
+              t("tooltipExtracted", { date: dateTime(rc.created_at) }),
+              rc.endorsed_at ? t("tooltipEndorsed", { date: dateTime(rc.endorsed_at) }) : null,
+              rc.signed_at ? t("tooltipSigned", { date: dateTime(rc.signed_at) }) : null,
             ]
               .filter(Boolean)
               .join("\n")}
@@ -315,7 +328,8 @@ export default function ReportContentDetail({
               cursor: "help",
             }}
           >
-            AI{rc.model_id ? ` · ${rc.model_id}` : rc.provider ? ` · ${rc.provider}` : ""}
+            {t("aiBadge")}
+            {rc.model_id ? ` · ${rc.model_id}` : rc.provider ? ` · ${rc.provider}` : ""}
           </span>
         )}
       </header>
@@ -368,9 +382,16 @@ export default function ReportContentDetail({
                   <Link
                     href={`/patients/${patientId}/documents/${d.id}${back}`}
                     title={[
-                      d.kind_id ? `tipo: ${d.kind_id}` : null,
-                      d.document_date ? `data: ${d.document_date}` : null,
-                      d.role ? `ruolo: ${d.role}` : null,
+                      d.kind_id ? t("docTooltipKind", { value: d.kind_id }) : null,
+                      d.document_date
+                        ? t("docTooltipDate", {
+                            date: format.dateTime(new Date(d.document_date), {
+                              dateStyle: "medium",
+                              timeZone: "UTC",
+                            }),
+                          })
+                        : null,
+                      d.role ? t("docTooltipRole", { value: roleLabel(d.role) }) : null,
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -379,7 +400,7 @@ export default function ReportContentDetail({
                   </Link>
                   {d.role && (
                     <span className="meta" style={{ marginLeft: "0.4rem", fontSize: "0.78rem" }}>
-                      ({d.role})
+                      ({roleLabel(d.role)})
                     </span>
                   )}
                 </li>
@@ -397,10 +418,9 @@ export default function ReportContentDetail({
         }}
       >
         <div>
-          {new Date(rc.created_at).toLocaleString()}
-          {rc.endorsed_at &&
-            t("endorsedSuffix", { date: new Date(rc.endorsed_at).toLocaleString() })}
-          {rc.signed_at && t("signedSuffix", { date: new Date(rc.signed_at).toLocaleString() })}
+          {dateTime(rc.created_at)}
+          {rc.endorsed_at && t("endorsedSuffix", { date: dateTime(rc.endorsed_at) })}
+          {rc.signed_at && t("signedSuffix", { date: dateTime(rc.signed_at) })}
         </div>
         {rc.rejected_reason && (
           <div style={{ color: "#c00" }}>
@@ -410,7 +430,7 @@ export default function ReportContentDetail({
         {rc.superseded_by_id && (
           <div>
             {t("supersededBy")} <code>{rc.superseded_by_id}</code>
-            {rc.supersede_reason && ` — ${rc.supersede_reason}`}
+            {rc.supersede_reason && ` · ${rc.supersede_reason}`}
           </div>
         )}
       </footer>
@@ -499,7 +519,7 @@ export default function ReportContentDetail({
         // biome-ignore lint/a11y/useSemanticElements: inline confirmation panel, not a centered modal — anchored under the action that triggered it. Native <dialog> would teleport to the viewport center.
         <div
           role="dialog"
-          aria-label={t("confirmAriaLabel", { op: confirmOp })}
+          aria-label={t("confirmAriaLabel", { op: t(confirmOp) })}
           style={{
             marginTop: "1rem",
             padding: "1rem",
@@ -679,6 +699,7 @@ function EditPanel({
   onCancel,
   t,
 }: EditPanelProps) {
+  const tLink = useTranslations("evidence.linkError");
   const showFindings = authority === "canonical_synthesis";
   const showRecs = authority === "canonical_synthesis";
   return (
@@ -717,7 +738,9 @@ function EditPanel({
           <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
             {linkErrors.map((v) => (
               <li key={v.raw}>
-                <code>{v.raw}</code> ({v.reason})
+                {v.reason === "cross_patient"
+                  ? tLink("violationCrossPatient", { raw: v.raw })
+                  : tLink("violationNotFound", { raw: v.raw })}
               </li>
             ))}
           </ul>

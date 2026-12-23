@@ -16,6 +16,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useModal } from "@/components/ModalHost";
 import { ApiError, type LlmPromptEntry, adminLlmPromptsApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 
@@ -112,6 +113,7 @@ export default function AdminLlmPromptsPage() {
   const [view, setView] = useState<ViewMode>("editor");
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const modal = useModal();
   const [saving, setSaving] = useState<string | null>(null);
 
   useEffect(() => {
@@ -180,7 +182,10 @@ export default function AdminLlmPromptsPage() {
   async function onReset() {
     if (!active) return;
     const label = localeLabel(active.locale, t);
-    if (!window.confirm(t("resetConfirm", { locale: label }))) return;
+    if (
+      !(await modal.confirm({ message: t("resetConfirm", { locale: label }), destructive: true }))
+    )
+      return;
     setSaving(active.locale);
     setErr(null);
     setInfo(null);

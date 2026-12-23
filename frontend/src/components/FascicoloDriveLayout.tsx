@@ -11,8 +11,11 @@ import EditFolderDialog from "@/components/EditFolderDialog";
 import ExportFascicoloDialog from "@/components/ExportFascicoloDialog";
 import FolderTree from "@/components/FolderTree";
 import HardlinkPickerModal from "@/components/HardlinkPickerModal";
+import HeaderMenu from "@/components/HeaderMenu";
 import { useModal } from "@/components/ModalHost";
 import NativeDialog from "@/components/NativeDialog";
+import UniversalUploader from "@/components/UniversalUploader";
+import LineIcon, { type LineIconName } from "@/components/icons/LineIcon";
 import {
   ApiError,
   type BreadcrumbSegment,
@@ -25,6 +28,7 @@ import {
   foldersApi,
   patientTreeApi,
 } from "@/lib/api";
+import { type ExtractedFile, extractFiles, hasFiles } from "@/lib/drag_drop";
 import type { RecordPowers } from "@/lib/recordPowers";
 
 interface Props {
@@ -32,23 +36,25 @@ interface Props {
   powers: RecordPowers;
 }
 
-const VIEW_MODE_KEYS: ReadonlyArray<
-  readonly [ViewMode, "viewModeGrid" | "viewModeList" | "viewModeTimeline"]
+const VIEW_MODES: ReadonlyArray<
+  readonly [ViewMode, "viewModeGrid" | "viewModeList" | "viewModeTimeline", LineIconName]
 > = [
-  ["grid", "viewModeGrid"],
-  ["list", "viewModeList"],
-  ["timeline", "viewModeTimeline"],
+  ["grid", "viewModeGrid", "grid"],
+  ["list", "viewModeList", "list"],
+  ["timeline", "viewModeTimeline", "history"],
 ];
 
 type SortMode = "name" | "updated" | "created";
 
-const SORT_MODE_KEYS: ReadonlyArray<
-  readonly [SortMode, "sortByName" | "sortByUpdated" | "sortByCreated"]
-> = [
-  ["name", "sortByName"],
-  ["updated", "sortByUpdated"],
-  ["created", "sortByCreated"],
-];
+/** One choice instead of a field and a direction: each line of the select says
+ *  what comes first. */
+const SORTS = {
+  newest: ["created", "desc"],
+  oldest: ["created", "asc"],
+  changed: ["updated", "desc"],
+  name: ["name", "asc"],
+} as const satisfies Record<string, readonly [SortMode, "asc" | "desc"]>;
+type Sort = keyof typeof SORTS;
 
 // Natural-numeric collator: "1" < "2" < "10". Locale-aware,
 // case-insensitive (matches "case 1" and "Case 1" the same way).
@@ -94,18 +100,14 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
   const initialPath = searchParams.get("path") || "/";
   const [currentPath, setCurrentPath] = useState(initialPath);
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
-  // Default sort is creation date (newest first). For a clinical
-  // record the natural axis is "when did this enter the fascicolo",
-  // not the alphabetical filename. Folders carry ``clinical_date`` so
-  // their position reflects the underlying episode date, not just the
-  // metadata-edit timestamp.
-  const [sortMode, setSortMode] = useState<SortMode>("created");
-  // Sort direction is independent of sort field. Default ``desc`` for
-  // dates (newest first, the clinically natural orientation) and for
-  // names (z→a is unusual but the user can flip with one click).
-  // Clicking the active sort field flips direction; clicking a
-  // different field selects it without changing direction.
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  // Newest first: what a person looks for in a health record is usually the
+  // last thing that happened. Folders carry the date of the episode.
+  const [sort, setSort] = useState<Sort>("newest");
+  const [sortMode, sortDir] = SORTS[sort];
+  // Files on their way in: ``null`` closed, an empty list when opened from the
+  // button, the dropped files when opened by a drop.
+  const [adding, setAdding] = useState<ExtractedFile[] | null>(null);
+  const [fileOver, setFileOver] = useState(false);
   const [listing, setListing] = useState<TreeListing | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -157,12 +159,12 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
       const data = await patientTreeApi.tree(patientId, currentPath);
       setListing(data);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "load failed");
+      setErr(e instanceof ApiError ? e.message : tFasc("actionFailed"));
       setListing(null);
     } finally {
       setLoading(false);
     }
-  }, [patientId, currentPath]);
+  }, [patientId, currentPath, tFasc]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloadTick is the explicit "force-refresh" trigger bumped by folder mutations.
   useEffect(() => {
@@ -380,7 +382,7 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
         await patientTreeApi.renameItem(patientId, node.type, resourceId, trimmed);
         setReloadTick((t) => t + 1);
       } catch (e) {
-        setErr(e instanceof ApiError ? e.message : "rename failed");
+        setErr(e instanceof ApiError ? e.message : tFasc("actionFailed"));
       }
     },
     [modal, patientId, tFasc],
@@ -409,12 +411,12 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
         setEditFolderTarget(null);
         setReloadTick((t) => t + 1);
       } catch (e) {
-        setEditFolderErr(e instanceof ApiError ? e.message : "save failed");
+        setEditFolderErr(e instanceof ApiError ? e.message : tFasc("actionFailed"));
       } finally {
         setEditFolderBusy(false);
       }
     },
-    [editFolderTarget, patientId],
+    [editFolderTarget, patientId, tFasc],
   );
 
   const handleDeleteFolder = useCallback(
@@ -433,7 +435,7 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
         await patientTreeApi.deleteFolder(patientId, node.id);
         setReloadTick((t) => t + 1);
       } catch (e) {
-        setErr(e instanceof ApiError ? e.message : "delete failed");
+        setErr(e instanceof ApiError ? e.message : tFasc("actionFailed"));
       }
     },
     [modal, patientId, tFasc],
@@ -471,10 +473,10 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
         // card as soon as ``folder_count`` crosses 2.
         setReloadTick((t) => t + 1);
       } catch (e) {
-        setErr(e instanceof ApiError ? e.message : "hardlink failed");
+        setErr(e instanceof ApiError ? e.message : tFasc("actionFailed"));
       }
     },
-    [],
+    [tFasc],
   );
 
   const handleHardlinkOnNode = useCallback(
@@ -520,10 +522,10 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
         );
         setReloadTick((t) => t + 1);
       } catch (e) {
-        setErr(e instanceof ApiError ? e.message : "move failed");
+        setErr(e instanceof ApiError ? e.message : tFasc("actionFailed"));
       }
     },
-    [patientId],
+    [patientId, tFasc],
   );
 
   // Drop a card onto a Breadcrumb crumb → move the resource to that
@@ -557,10 +559,10 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
         setDraggingNodeId(null);
         setReloadTick((t) => t + 1);
       } catch (e) {
-        setErr(e instanceof ApiError ? e.message : "move failed");
+        setErr(e instanceof ApiError ? e.message : tFasc("actionFailed"));
       }
     },
-    [patientId, listing, linkResourceToFolder],
+    [patientId, listing, linkResourceToFolder, tFasc],
   );
 
   const handleBatchMove = useCallback(
@@ -644,7 +646,7 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
       clearSelection();
       setReloadTick((t) => t + 1);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "delete failed");
+      setErr(e instanceof ApiError ? e.message : tFasc("actionFailed"));
     }
   }, [selectedNodes, modal, clearSelection, tFasc]);
 
@@ -703,7 +705,7 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
         );
         setReloadTick((t) => t + 1);
       } catch (e) {
-        setErr(e instanceof ApiError ? e.message : "drop failed");
+        setErr(e instanceof ApiError ? e.message : tFasc("actionFailed"));
       }
     },
     [patientId, modal, listing, tFasc],
@@ -755,7 +757,7 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
           );
         }
       } catch (e) {
-        setErr(e instanceof ApiError ? e.message : "reassign failed");
+        setErr(e instanceof ApiError ? e.message : tFasc("actionFailed"));
       }
     },
     [selectedNodes, modal, clearSelection, tFasc],
@@ -776,7 +778,7 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
       setNewFolderOpen(false);
       setReloadTick((t) => t + 1);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "create failed");
+      setErr(e instanceof ApiError ? e.message : tFasc("actionFailed"));
     } finally {
       setNewFolderBusy(false);
     }
@@ -793,7 +795,25 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
     >
       <FolderTree patientId={patientId} currentPath={currentPath} onNavigate={navigate} />
 
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div
+        className={`drive-body${fileOver ? " is-over" : ""}`}
+        onDragOver={(e) => {
+          if (!canWrite || !hasFiles(e.dataTransfer)) return;
+          e.preventDefault();
+          setFileOver(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFileOver(false);
+        }}
+        onDrop={(e) => {
+          if (!canWrite || !hasFiles(e.dataTransfer)) return;
+          e.preventDefault();
+          setFileOver(false);
+          void extractFiles(e.dataTransfer).then((files) => {
+            if (files.length > 0) setAdding(files);
+          });
+        }}
+      >
         <div
           style={{
             display: "flex",
@@ -810,93 +830,56 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
             draggingId={draggingNodeId}
           />
 
-          <div
-            style={{
-              display: "flex",
-              gap: "0.35rem",
-              alignItems: "center",
-              flexWrap: "wrap",
-              rowGap: "0.35rem",
-            }}
-          >
-            {VIEW_MODE_KEYS.map(([mode, key]) => (
-              <ViewModeButton
-                key={mode}
-                label={tFasc(key)}
-                active={viewMode === mode}
-                onClick={() => setViewMode(mode)}
-              />
-            ))}
-            <span
-              aria-hidden
-              style={{
-                width: 1,
-                alignSelf: "stretch",
-                background: "var(--bv-card-border)",
-                margin: "0 0.15rem",
-              }}
-            />
-            <span className="meta" style={{ fontSize: "0.78rem" }}>
-              {tFasc("sortLabel")}
-            </span>
-            {SORT_MODE_KEYS.map(([mode, key]) => (
-              <ViewModeButton
-                key={mode}
-                label={
-                  sortMode === mode ? `${tFasc(key)} ${sortDir === "asc" ? "▲" : "▼"}` : tFasc(key)
-                }
-                active={sortMode === mode}
-                onClick={() => {
-                  // Click on the active field flips direction; click
-                  // on a different field selects it without changing
-                  // direction so the user's prior asc/desc preference
-                  // is preserved across switches.
-                  if (sortMode === mode) {
-                    setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-                  } else {
-                    setSortMode(mode);
-                  }
-                }}
-                title={
-                  sortMode === mode
-                    ? tFasc("sortDirToggleTitle")
-                    : sortDir === "asc"
-                      ? tFasc("sortDirAscTitle")
-                      : tFasc("sortDirDescTitle")
-                }
-              />
-            ))}
-            {canWrite && (
-              <button
-                type="button"
-                className="ghost"
-                style={{ fontSize: "0.85rem" }}
-                onClick={() => setNewFolderOpen((v) => !v)}
-              >
-                {newFolderOpen ? tFasc("newFolderCancel") : tFasc("newFolder")}
-              </button>
-            )}
-            {listing?.folder_id && (
-              <button
-                type="button"
-                className="ghost"
-                style={{ fontSize: "0.85rem" }}
-                onClick={() => setFolderExportId(listing.folder_id ?? null)}
-                title={tExport("openFolderTitle")}
-              >
-                {tExport("openFolderLabel")}
-              </button>
-            )}
-            <button
-              type="button"
-              className="ghost"
-              style={{ fontSize: "0.85rem" }}
-              onClick={() => setExportOpen(true)}
+          <div className="drive-tools">
+            <select
+              aria-label={tFasc("sortLabel")}
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
             >
-              {tExport("openLabel")}
-            </button>
+              <option value="newest">{tFasc("sortNewest")}</option>
+              <option value="oldest">{tFasc("sortOldest")}</option>
+              <option value="changed">{tFasc("sortChanged")}</option>
+              <option value="name">{tFasc("sortByName")}</option>
+            </select>
+            <div className="segmented">
+              {VIEW_MODES.map(([mode, key, icon]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={viewMode === mode}
+                  aria-label={tFasc(key)}
+                  title={tFasc(key)}
+                  onClick={() => setViewMode(mode)}
+                >
+                  <LineIcon name={icon} />
+                </button>
+              ))}
+            </div>
+            <HeaderMenu label={tExport("menuLabel")}>
+              {currentPath !== "/" && listing?.folder_id && (
+                <button type="button" onClick={() => setFolderExportId(listing.folder_id ?? null)}>
+                  {tExport("openFolderLabel")}
+                </button>
+              )}
+              <button type="button" onClick={() => setExportOpen(true)}>
+                {tExport("openLabel")}
+              </button>
+            </HeaderMenu>
           </div>
         </div>
+
+        {canWrite && (
+          <div className="drive-actions">
+            <button type="button" onClick={() => setAdding([])}>
+              <LineIcon name="upload" />
+              {tFasc("addFiles")}
+            </button>
+            <button type="button" className="ghost" onClick={() => setNewFolderOpen((v) => !v)}>
+              <LineIcon name="folderPlus" />
+              {newFolderOpen ? tFasc("newFolderCancel") : tFasc("newFolder")}
+            </button>
+          </div>
+        )}
 
         {newFolderOpen && canWrite && (
           <form
@@ -985,9 +968,6 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
                       type="button"
                       onClick={handleBatchDelete}
                       style={{
-                        background: "var(--bv-danger, #b42318)",
-                        color: "#fff",
-                        border: "1px solid var(--bv-danger, #b42318)",
                         fontSize: "0.85rem",
                       }}
                     >
@@ -1003,7 +983,7 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
         {listing?.current_folder && <CurrentFolderHeader folder={listing.current_folder} />}
 
         {loading && !listing ? (
-          <p className="meta">Loading...</p>
+          <p className="meta">{tFasc("loading")}</p>
         ) : (
           <div style={{ marginTop: "0.5rem" }}>
             <ContentPane
@@ -1029,6 +1009,34 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
           </div>
         )}
       </div>
+      {adding !== null && (
+        <NativeDialog
+          open
+          onClose={() => setAdding(null)}
+          ariaLabel={tFasc("addFiles")}
+          className="bv-dialog share-dialog"
+        >
+          <div className="share-dialog__box">
+            <div className="dialog-head">
+              <h2>{tFasc("addFiles")}</h2>
+              <button type="button" className="ghost" onClick={() => setAdding(null)}>
+                {tFasc("close")}
+              </button>
+            </div>
+            <p className="meta">
+              {currentPath !== "/"
+                ? tFasc("addFilesIntoFolder", { name: breadcrumb.at(-1)?.name ?? "" })
+                : tFasc("addFilesIntoRecord")}
+            </p>
+            <UniversalUploader
+              patientId={patientId}
+              targetFolderId={listing?.folder_id ?? undefined}
+              initialFiles={adding}
+              onComplete={() => setReloadTick((n) => n + 1)}
+            />
+          </div>
+        </NativeDialog>
+      )}
       {reassignOpen && (
         <ReassignTargetModal
           excludePatientId={patientId}
@@ -1150,9 +1158,9 @@ function ReassignTargetModal({
     >
       <div
         style={{
-          background: "var(--bv-card-bg, #fff)",
-          color: "var(--bv-fg, inherit)",
-          border: "1px solid var(--bv-card-border, #d0d5dd)",
+          background: "var(--bv-card-bg)",
+          color: "var(--bv-fg)",
+          border: "1px solid var(--bv-card-border)",
           borderRadius: 10,
           boxShadow: "0 18px 42px rgba(0,0,0,0.35)",
           padding: "1rem 1.25rem",
@@ -1199,7 +1207,7 @@ function ReassignTargetModal({
                 marginBottom: "0.25rem",
                 background: "transparent",
                 color: "inherit",
-                border: "1px solid var(--bv-card-border, #e5e7eb)",
+                border: "1px solid var(--bv-card-border)",
                 borderRadius: 6,
                 cursor: "pointer",
                 font: "inherit",
@@ -1278,9 +1286,9 @@ function MoveTargetFolderModal({
     >
       <div
         style={{
-          background: "var(--bv-card-bg, #fff)",
-          color: "var(--bv-fg, inherit)",
-          border: "1px solid var(--bv-card-border, #d0d5dd)",
+          background: "var(--bv-card-bg)",
+          color: "var(--bv-fg)",
+          border: "1px solid var(--bv-card-border)",
           borderRadius: 10,
           boxShadow: "0 18px 42px rgba(0,0,0,0.35)",
           padding: "1rem 1.25rem",
@@ -1356,7 +1364,7 @@ function MoveTargetFolderModal({
                 marginBottom: "0.2rem",
                 background: "transparent",
                 color: "inherit",
-                border: "1px dashed var(--bv-card-border, #e5e7eb)",
+                border: "1px dashed var(--bv-card-border)",
                 borderRadius: 6,
                 cursor: "pointer",
                 font: "inherit",
@@ -1385,13 +1393,13 @@ function MoveTargetFolderModal({
                 marginBottom: "0.2rem",
                 background: "transparent",
                 color: "inherit",
-                border: "1px solid var(--bv-card-border, #e5e7eb)",
+                border: "1px solid var(--bv-card-border)",
                 borderRadius: 6,
                 cursor: "pointer",
                 font: "inherit",
               }}
             >
-              📁 {f.name}
+              <LineIcon name="files" /> {f.name}
             </button>
           ))}
         </div>
@@ -1420,35 +1428,5 @@ function MoveTargetFolderModal({
         </div>
       </div>
     </NativeDialog>
-  );
-}
-
-function ViewModeButton({
-  label,
-  active,
-  onClick,
-  title,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-  title?: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      className={active ? undefined : "ghost"}
-      style={{
-        fontSize: "0.85rem",
-        padding: "0.3rem 0.7rem",
-        background: active ? "#e96b1f" : undefined,
-        color: active ? "#fff" : undefined,
-        borderColor: active ? "#e96b1f" : undefined,
-      }}
-    >
-      {label}
-    </button>
   );
 }

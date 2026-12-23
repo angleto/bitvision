@@ -133,8 +133,8 @@ export default function HardlinkPickerModal({
     <NativeDialog open={open} onClose={onClose} ariaLabel={t("title")} className="bv-dialog">
       <div
         style={{
-          background: "var(--bv-card-bg, #fff)",
-          color: "var(--bv-fg, #0f172a)",
+          background: "var(--bv-card-bg)",
+          color: "var(--bv-fg)",
           borderRadius: 10,
           minWidth: 360,
           maxWidth: 480,
@@ -149,7 +149,7 @@ export default function HardlinkPickerModal({
         <p
           style={{
             margin: "0.25rem 0 0.75rem",
-            color: "var(--bv-muted, #667085)",
+            color: "var(--bv-muted)",
             fontSize: "0.85rem",
           }}
         >
@@ -159,22 +159,18 @@ export default function HardlinkPickerModal({
           style={{
             flex: 1,
             overflow: "auto",
-            border: "1px solid var(--bv-card-border, #e5e7eb)",
+            border: "1px solid var(--bv-card-border)",
             borderRadius: 6,
           }}
         >
           {loadErr && (
-            <div style={{ padding: "0.75rem", color: "var(--bv-danger, #b91c1c)" }}>{loadErr}</div>
+            <div style={{ padding: "0.75rem", color: "var(--bv-danger)" }}>{loadErr}</div>
           )}
           {!folders && !loadErr && (
-            <div style={{ padding: "0.75rem", color: "var(--bv-muted, #667085)" }}>
-              {t("loading")}
-            </div>
+            <div style={{ padding: "0.75rem", color: "var(--bv-muted)" }}>{t("loading")}</div>
           )}
           {folders && tree.length === 0 && (
-            <div style={{ padding: "0.75rem", color: "var(--bv-muted, #667085)" }}>
-              {t("empty")}
-            </div>
+            <div style={{ padding: "0.75rem", color: "var(--bv-muted)" }}>{t("empty")}</div>
           )}
           {tree.map(({ folder, depth }) => (
             <button
@@ -189,14 +185,14 @@ export default function HardlinkPickerModal({
                 padding: `0.5rem 0.75rem 0.5rem ${0.75 + depth * 0.9}rem`,
                 background: "transparent",
                 border: "none",
-                borderBottom: "1px solid var(--bv-card-border, #e5e7eb)",
+                borderBottom: "1px solid var(--bv-card-border)",
                 color: "inherit",
                 cursor: busyId === folder.id ? "wait" : "pointer",
                 fontSize: "0.9rem",
                 opacity: busyId !== null && busyId !== folder.id ? 0.55 : 1,
               }}
             >
-              <span aria-hidden style={{ marginRight: "0.4rem", color: "#e96b1f" }}>
+              <span aria-hidden style={{ marginRight: "0.4rem", color: "var(--bv-accent)" }}>
                 📁
               </span>
               {folder.name}
@@ -217,9 +213,9 @@ export default function HardlinkPickerModal({
             style={{
               padding: "0.4rem 0.9rem",
               borderRadius: 6,
-              border: "1px solid var(--bv-card-border, #e5e7eb)",
-              background: "var(--bv-card-bg, #fff)",
-              color: "var(--bv-fg, #0f172a)",
+              border: "1px solid var(--bv-card-border)",
+              background: "var(--bv-card-bg)",
+              color: "var(--bv-fg)",
               cursor: "pointer",
               fontSize: "0.85rem",
             }}

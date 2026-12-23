@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, type Series, fetchVolume, studiesApi } from "@/lib/api";
@@ -58,6 +59,7 @@ export default function FusionControls({
   onActiveSeriesIdChange,
   onLoadingChange,
 }: Props) {
+  const t = useTranslations("fusionControls");
   const [candidates, setCandidates] = useState<Series[] | null>(null);
   const [activeSeriesId, setActiveSeriesId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -190,17 +192,26 @@ export default function FusionControls({
 
   return (
     <>
-      <h2>Fusion overlay</h2>
+      <h2>{t("title")}</h2>
       <div className="card">
-        {err && <div style={{ color: "#f88", fontSize: "0.7rem" }}>{err}</div>}
+        {err && (
+          <div style={{ color: "#f88", fontSize: "0.7rem" }}>
+            {/* Fallbacks are stored untranslated so the loading effects need no translator. */}
+            {err === "failed to load fusion candidates"
+              ? t("candidatesFailed")
+              : err === "failed to load fusion volume"
+                ? t("volumeFailed")
+                : err}
+          </div>
+        )}
         {candidates === null && !err && (
           <div className="meta" style={{ fontSize: "0.7rem" }}>
-            loading candidate series…
+            {t("loadingCandidates")}
           </div>
         )}
         {empty && (
           <div className="meta" style={{ fontSize: "0.7rem" }}>
-            no sibling series in this study to overlay
+            {t("noSiblings")}
           </div>
         )}
         {siblings.length > 0 && (
@@ -223,7 +234,7 @@ export default function FusionControls({
                   >
                     {isLoadingThis ? "⟳ " : ""}
                     {s.modality ?? "?"} · #{s.series_number ?? "?"} ·{" "}
-                    {s.series_description ?? s.body_part_examined ?? "(no description)"}
+                    {s.series_description ?? s.body_part_examined ?? t("noDescription")}
                   </button>
                 );
               })}
@@ -242,7 +253,7 @@ export default function FusionControls({
               >
                 <div style={{ display: "flex", justifyContent: "space-between" }}>
                   <span>
-                    {progress.phase === "download" ? "Scaricamento volume" : "Elaborazione"}
+                    {progress.phase === "download" ? t("downloading") : t("decoding")}
                     {progress.percent != null && progress.phase === "download"
                       ? ` · ${progress.percent}%`
                       : ""}
@@ -306,7 +317,7 @@ export default function FusionControls({
                   className="meta"
                   style={{ display: "block", fontSize: "0.7rem", marginTop: "0.5rem" }}
                 >
-                  Blend opacity: {opacity.toFixed(3)}
+                  {t("blendOpacity", { value: opacity.toFixed(3) })}
                   <input
                     type="range"
                     min={0}
@@ -323,16 +334,16 @@ export default function FusionControls({
                 <label
                   className="meta"
                   style={{ display: "block", fontSize: "0.7rem", marginTop: "0.5rem" }}
-                  title="Suppress background uptake. Higher = only the hottest focal lesions; lower = more diffuse uptake."
+                  title={t("thresholdHelp")}
                 >
-                  Uptake threshold: {Math.round(threshold * 100)}%{" "}
+                  {t("uptakeThreshold", { percent: Math.round(threshold * 100) })}{" "}
                   <span style={{ opacity: 0.6 }}>
                     (
                     {threshold >= 0.8
-                      ? "lesions only"
+                      ? t("lesionsOnly")
                       : threshold <= 0.45
-                        ? "all uptake"
-                        : "balanced"}
+                        ? t("allUptake")
+                        : t("balanced")}
                     )
                   </span>
                   <input
@@ -367,7 +378,7 @@ export default function FusionControls({
                         onColormapChange(c);
                       }}
                     >
-                      {c}
+                      {c === "green" || c === "magenta" || c === "cyan" ? t(`colormap.${c}`) : c}
                     </button>
                   ))}
                 </div>
@@ -377,7 +388,7 @@ export default function FusionControls({
                   style={{ fontSize: "0.7rem", marginTop: "0.4rem" }}
                   onClick={clear}
                 >
-                  Remove overlay
+                  {t("removeOverlay")}
                 </button>
               </>
             )}

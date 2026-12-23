@@ -79,19 +79,22 @@ export default function SiteHeader() {
         </Link>
         {isAuthed && (
           <form
-            className="site-header__search"
+            className={
+              pathname === "/patients"
+                ? "site-header__search site-header__search--here"
+                : "site-header__search"
+            }
             onSubmit={(e) => {
               e.preventDefault();
               const query = q.trim();
-              // The "Studies" tab is gone — searches now route to the
-              // unified Patients listing, which surfaces studies via
-              // their owning patient. Free-text queries match patient
-              // name / CF / external id server-side.
+              // Searches people, by name, tax code or outside number: the
+              // patients list is what answers, so that is what it offers.
               router.push(query ? `/patients?q=${encodeURIComponent(query)}` : "/patients");
             }}
           >
             <input
               type="search"
+              aria-label={t("searchPlaceholder")}
               placeholder={t("searchPlaceholder")}
               value={q}
               onChange={(e) => setQ(e.target.value)}

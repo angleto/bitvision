@@ -5,6 +5,7 @@
 // opt-in; when enabled, changes on one pane are mirrored to the others
 // (slice sync applies the delta and clamps per-pane).
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, fetchVolume } from "@/lib/api";
@@ -91,6 +92,7 @@ export default function ComparisonLayout({
   syncWL,
   onRemove,
 }: Props) {
+  const t = useTranslations("comparisonLayout");
   // Cache pane state by seriesId so add/remove doesn't trigger refetches for
   // panes already loaded. loadedRef tracks which ids have begun loading to
   // avoid the effect racing with itself across renders.
@@ -195,7 +197,7 @@ export default function ComparisonLayout({
   );
 
   if (panes.length === 0) {
-    return <div style={{ ...centered, color: "#666" }}>Add a series to start comparing.</div>;
+    return <div style={{ ...centered, color: "#666" }}>{t("empty")}</div>;
   }
 
   const cols = panes.length <= 1 ? 1 : 2;
@@ -221,9 +223,11 @@ export default function ComparisonLayout({
             style={{ position: "relative", overflow: "hidden", background: "#000" }}
           >
             {!st || st.loading ? (
-              <div style={centered}>loading {pane.label}…</div>
+              <div style={centered}>{t("loading", { label: pane.label })}</div>
             ) : st.err ? (
-              <div style={{ ...centered, color: "#f88" }}>error: {st.err}</div>
+              <div style={{ ...centered, color: "#f88" }}>
+                {t("error", { detail: st.err === "load failed" ? t("loadFailed") : st.err })}
+              </div>
             ) : st.volume ? (
               <MPRViewport
                 volume={st.volume}
@@ -241,7 +245,7 @@ export default function ComparisonLayout({
               <button
                 type="button"
                 onClick={() => onRemove(i)}
-                title="Remove pane"
+                title={t("removePane")}
                 style={{
                   position: "absolute",
                   top: 4,

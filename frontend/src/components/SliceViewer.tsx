@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { API_BASE_URL, getStoredToken } from "@/lib/api";
@@ -31,6 +32,7 @@ const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceViewer(
   { seriesId, sliceCount, onIndexChange, className },
   ref,
 ) {
+  const t = useTranslations("sliceViewer");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [index, setIndexRaw] = useState(Math.floor(sliceCount / 2));
@@ -127,9 +129,9 @@ const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceViewer(
         if (cancelled) return;
         setLoading(false);
         if (e instanceof Error && e.message === "no pixel data") {
-          setError("This series has no pixel data (structured report or key object).");
+          setError("noPixelData");
         } else {
-          setError("Failed to load slice.");
+          setError("loadFailed");
         }
       });
     return () => {
@@ -260,7 +262,8 @@ const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceViewer(
           padding: "2rem",
         }}
       >
-        {error}
+        {/* The state holds a code, so the fetch effect needs no translator. */}
+        {error === "noPixelData" ? t("noPixelData") : t("loadFailed")}
       </div>
     );
   }
@@ -288,14 +291,16 @@ const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceViewer(
 
       <div className="slice-hud">
         <span>
-          Slice {index + 1}/{sliceCount}
+          {t("hudSlice")} {index + 1}/{sliceCount}
         </span>
         <span>
           WC{wlDelta.wc >= 0 ? "+" : ""}
           {wlDelta.wc} WW{wlDelta.ww >= 0 ? "+" : ""}
           {wlDelta.ww}
         </span>
-        <span>Zoom {Math.round(zoom * 100)}%</span>
+        <span>
+          {t("hudZoom")} {Math.round(zoom * 100)}%
+        </span>
         {invert && <span>INV</span>}
       </div>
 
@@ -310,7 +315,7 @@ const SliceViewer = forwardRef<SliceViewerHandle, Props>(function SliceViewer(
             fontSize: "0.85rem",
           }}
         >
-          loading…
+          {t("loading")}
         </div>
       )}
     </div>

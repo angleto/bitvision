@@ -54,6 +54,7 @@ export default function TransferFunctionEditor({
   height = 120,
 }: Props) {
   const tv = useTranslations("viewer");
+  const t = useTranslations("transferFunction");
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [width, setWidth] = useState(280);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
@@ -179,7 +180,7 @@ export default function TransferFunctionEditor({
       <svg
         ref={svgRef}
         role="img"
-        aria-label="Transfer function editor"
+        aria-label={t("aria")}
         width={width}
         height={height}
         onDoubleClick={handleDoubleClick}

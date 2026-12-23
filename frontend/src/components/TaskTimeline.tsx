@@ -17,9 +17,16 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type CSSProperties, useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import CreateTaskDialog from "@/components/CreateTaskDialog";
+import FilterPanel, {
+  FilterChip,
+  FilterDates,
+  FilterGroup,
+  SortSelect,
+  useClearParams,
+} from "@/components/FilterPanel";
 import TaskDrawer from "@/components/TaskDrawer";
 import TimelineTaskDot from "@/components/TimelineTaskDot";
 import TimelineRail from "@/components/timeline/TimelineRail";
@@ -54,6 +61,14 @@ const URL_KEYS = {
   sort: "s",
   merge: "merge",
 } as const;
+
+const FILTER_KEYS = [
+  URL_KEYS.status,
+  URL_KEYS.category,
+  URL_KEYS.priority,
+  URL_KEYS.dueFrom,
+  URL_KEYS.dueTo,
+] as const;
 
 const STATUS_FILTER_VALUES: readonly TaskStatus[] = [
   "pending",
@@ -119,6 +134,7 @@ export default function TaskTimeline({ patientId, canWrite = false }: Props) {
     },
     [router, searchParams],
   );
+  const clearFilters = useClearParams(FILTER_KEYS);
 
   // ----- Default visible set -----------------------------------------
   // ``filters.statuses === null`` means "use the default": show
@@ -211,171 +227,102 @@ export default function TaskTimeline({ patientId, canWrite = false }: Props) {
 
   return (
     <div className="task-timeline" data-patient={patientId}>
-      <header
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: "0.6rem 1rem",
-          marginBottom: "0.85rem",
-        }}
-      >
-        <h2 style={{ margin: 0, fontSize: "1rem" }}>{t("heading")}</h2>
-        <span style={{ flex: 1 }} />
-        {canWrite && (
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            title={t("createTitle")}
-            style={smallButtonStyle}
-          >
-            <span aria-hidden style={{ marginRight: 4 }}>
-              +
-            </span>
-            {t("createLabel")}
-          </button>
-        )}
-        <button
-          type="button"
-          className="ghost"
-          onClick={goToMergedView}
-          aria-pressed={false}
-          title={tTimeline("toggleMergedTitle")}
-          style={smallButtonStyle}
-        >
-          {tTimeline("toggleMergedLabel")}
-        </button>
-      </header>
-
       {banner && (banner.overdue > 0 || banner.today > 0) && (
         <section
           aria-live="polite"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "0.6rem 1rem",
-            alignItems: "center",
-            padding: "0.5rem 0.8rem",
-            marginBottom: "0.85rem",
-            background:
-              banner.overdue > 0
-                ? "var(--bv-status-missed-bg, rgba(217,119,6,0.08))"
-                : "var(--bv-status-planned-bg, rgba(91,141,239,0.06))",
-            border: `1px solid ${
-              banner.overdue > 0
-                ? "var(--bv-status-missed-border, #d97706)"
-                : "var(--bv-status-planned-border, #5b8def)"
-            }`,
-            borderRadius: 8,
-            fontSize: "0.82rem",
-          }}
+          className={
+            banner.overdue > 0 ? "notice notice--row notice--warning" : "notice notice--row"
+          }
         >
-          {banner.today > 0 && (
-            <span>
-              <strong style={{ marginRight: 4 }}>☐ {banner.today}</strong>
-              {t("bannerToday", { n: banner.today })}
-            </span>
-          )}
-          {banner.overdue > 0 && (
-            <span style={{ color: "var(--bv-status-missed-border, #9a5b04)" }}>
-              <strong style={{ marginRight: 4 }}>△ {banner.overdue}</strong>
-              {t("bannerOverdue", { n: banner.overdue })}
-            </span>
-          )}
+          <p>
+            {banner.today > 0 && <span>{t("bannerToday", { n: banner.today })}</span>}
+            {banner.overdue > 0 && <strong>{t("bannerOverdue", { n: banner.overdue })}</strong>}
+          </p>
         </section>
       )}
 
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: "0.4rem 0.6rem",
-          marginBottom: "0.85rem",
-        }}
+      <FilterPanel
+        search={{ value: filters.q, onChange: (v) => setUrlParam(URL_KEYS.q, v) }}
+        activeCount={
+          [
+            filters.statuses,
+            filters.category,
+            filters.priority,
+            filters.dueFrom,
+            filters.dueTo,
+          ].filter((v) => v !== null).length
+        }
+        onClear={clearFilters}
+        actions={
+          <>
+            <SortSelect sort={filters.sort} onChange={(v) => setUrlParam(URL_KEYS.sort, v)} />
+            <button type="button" className="ghost" onClick={goToMergedView}>
+              {tTimeline("toggleMergedLabel")}
+            </button>
+            {canWrite && filteredTasks.length > 0 && (
+              <button type="button" onClick={() => setCreateOpen(true)}>
+                {t("createLabel")}
+              </button>
+            )}
+          </>
+        }
       >
-        <Chip
-          active={filters.statuses === null}
-          onClick={() => setUrlParam(URL_KEYS.status, null)}
-          label={t("allActive")}
-        />
-        {STATUS_FILTER_VALUES.map((s) => {
-          const active =
-            filters.statuses === null
-              ? s === "pending" || s === "in_progress" || s === "snoozed"
-              : filters.statuses.has(s);
-          return (
-            <Chip
+        <FilterGroup label={t("filterStatus")}>
+          <FilterChip
+            active={filters.statuses === null}
+            onClick={() => setUrlParam(URL_KEYS.status, null)}
+            label={t("allActive")}
+          />
+          {STATUS_FILTER_VALUES.map((s) => (
+            <FilterChip
               key={s}
-              active={active}
+              active={
+                filters.statuses === null
+                  ? s === "pending" || s === "in_progress" || s === "snoozed"
+                  : filters.statuses.has(s)
+              }
               onClick={() => {
-                const current = filters.statuses;
-                if (current === null) {
+                if (filters.statuses === null) {
                   setUrlParam(URL_KEYS.status, s);
                   return;
                 }
-                const next = new Set<TaskStatus>(current);
+                const next = new Set<TaskStatus>(filters.statuses);
                 if (next.has(s)) next.delete(s);
                 else next.add(s);
                 setUrlParam(URL_KEYS.status, next.size === 0 ? null : Array.from(next).join(","));
               }}
               label={tStatus(s)}
             />
-          );
-        })}
-        <span style={{ width: 1, height: 18, background: "var(--bv-card-border)" }} />
-        {CATEGORIES.map((c) => (
-          <Chip
-            key={c}
-            active={filters.category === c}
-            onClick={() => setUrlParam(URL_KEYS.category, filters.category === c ? null : c)}
-            label={tCategory(c)}
-          />
-        ))}
-        <span style={{ width: 1, height: 18, background: "var(--bv-card-border)" }} />
-        {PRIORITIES.map((p) => (
-          <Chip
-            key={p}
-            active={filters.priority === p}
-            onClick={() => setUrlParam(URL_KEYS.priority, filters.priority === p ? null : p)}
-            label={tPriority(p)}
-          />
-        ))}
-        <input
-          type="date"
-          value={filters.dueFrom ?? ""}
-          onChange={(e) => setUrlParam(URL_KEYS.dueFrom, e.target.value || null)}
-          style={smallInputStyle}
-          title={t("dueFromTitle")}
+          ))}
+        </FilterGroup>
+        <FilterGroup label={t("filterCategory")}>
+          {CATEGORIES.map((c) => (
+            <FilterChip
+              key={c}
+              active={filters.category === c}
+              onClick={() => setUrlParam(URL_KEYS.category, filters.category === c ? null : c)}
+              label={tCategory(c)}
+            />
+          ))}
+        </FilterGroup>
+        <FilterGroup label={t("filterPriority")}>
+          {PRIORITIES.map((p) => (
+            <FilterChip
+              key={p}
+              active={filters.priority === p}
+              onClick={() => setUrlParam(URL_KEYS.priority, filters.priority === p ? null : p)}
+              label={tPriority(p)}
+            />
+          ))}
+        </FilterGroup>
+        <FilterDates
+          label={t("filterDue")}
+          from={filters.dueFrom}
+          to={filters.dueTo}
+          onFrom={(v) => setUrlParam(URL_KEYS.dueFrom, v)}
+          onTo={(v) => setUrlParam(URL_KEYS.dueTo, v)}
         />
-        <input
-          type="date"
-          value={filters.dueTo ?? ""}
-          onChange={(e) => setUrlParam(URL_KEYS.dueTo, e.target.value || null)}
-          style={smallInputStyle}
-          title={t("dueToTitle")}
-        />
-        <input
-          type="search"
-          placeholder={t("searchPlaceholder")}
-          value={filters.q}
-          onChange={(e) => setUrlParam(URL_KEYS.q, e.target.value || null)}
-          style={{ ...smallInputStyle, minWidth: 140 }}
-        />
-        <button
-          type="button"
-          className="ghost"
-          onClick={() => setUrlParam(URL_KEYS.sort, filters.sort === "desc" ? "asc" : null)}
-          style={smallButtonStyle}
-          aria-pressed={filters.sort === "asc"}
-          title={filters.sort === "desc" ? t("sortDescTitle") : t("sortAscTitle")}
-        >
-          <span aria-hidden>{filters.sort === "desc" ? "↓" : "↑"}</span>
-          <span style={{ marginLeft: 6 }}>
-            {filters.sort === "desc" ? t("sortDescLabel") : t("sortAscLabel")}
-          </span>
-        </button>
-      </div>
+      </FilterPanel>
 
       {filteredTasks.length === 0 ? (
         <EmptyState
@@ -428,33 +375,6 @@ export default function TaskTimeline({ patientId, canWrite = false }: Props) {
   );
 }
 
-function Chip({
-  active,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={active ? undefined : "ghost"}
-      style={{
-        padding: "0.15rem 0.55rem",
-        borderRadius: 999,
-        fontSize: "0.75rem",
-        fontWeight: active ? 600 : 400,
-      }}
-    >
-      {label}
-    </button>
-  );
-}
-
 function EmptyState({
   canWrite,
   hint,
@@ -469,45 +389,16 @@ function EmptyState({
   onCreate: () => void;
 }) {
   return (
-    <div
-      style={{
-        padding: "1.2rem",
-        textAlign: "center",
-        border: "1px dashed var(--bv-card-border)",
-        borderRadius: 8,
-        color: "var(--bv-fg-soft)",
-      }}
-    >
-      <p style={{ marginTop: 0 }}>{hint}</p>
+    <section className="empty-state">
+      <h2>{hint}</h2>
       {canWrite && (
         <>
-          <p style={{ fontSize: "0.85rem", marginBottom: "0.6rem" }}>{cta}</p>
+          <p>{cta}</p>
           <button type="button" onClick={onCreate}>
-            <span aria-hidden style={{ marginRight: 4 }}>
-              +
-            </span>
             {createLabel}
           </button>
         </>
       )}
-    </div>
+    </section>
   );
 }
-
-const smallInputStyle: CSSProperties = {
-  fontSize: "0.78rem",
-  padding: "0.2rem 0.4rem",
-  border: "1px solid var(--bv-card-border, #d0d5dd)",
-  borderRadius: 6,
-  background: "var(--bv-card-bg, transparent)",
-  color: "var(--bv-fg)",
-};
-
-const smallButtonStyle: CSSProperties = {
-  fontSize: "0.72rem",
-  padding: "0.18rem 0.5rem",
-  textDecoration: "none",
-  borderRadius: 6,
-  display: "inline-flex",
-  alignItems: "center",
-};

@@ -10,12 +10,14 @@
 // ``usePathname``. The server has no session context in this app, so
 // there is no gain to server-rendering the guard.
 
+import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect } from "react";
 
 import { useAuth } from "@/lib/auth-context";
 
 export default function SettingsLayout({ children }: { children: ReactNode }) {
+  const t = useTranslations("common");
   const router = useRouter();
   const pathname = usePathname();
   const { user, status } = useAuth();
@@ -29,7 +31,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
   if (status !== "ready" || !user) {
     return (
       <main>
-        <p className="meta">Loading…</p>
+        <p className="meta">{t("loading")}</p>
       </main>
     );
   }

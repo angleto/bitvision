@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import NativeDialog from "@/components/NativeDialog";
 import type { HotkeyBinding } from "@/lib/hotkeys";
 import { formatHotkey } from "@/lib/hotkeys";
@@ -18,13 +20,9 @@ interface Props {
 // Modal overlay listing every registered shortcut grouped by section.
 // Rendered by the viewer page when the user hits "?".
 export default function HotkeyHelpOverlay({ open, onClose, sections }: Props) {
+  const t = useTranslations("hotkeyHelp");
   return (
-    <NativeDialog
-      open={open}
-      onClose={onClose}
-      ariaLabel="Keyboard shortcuts"
-      className="bv-dialog"
-    >
+    <NativeDialog open={open} onClose={onClose} ariaLabel={t("title")} className="bv-dialog">
       <div
         role="document"
         style={{
@@ -48,15 +46,15 @@ export default function HotkeyHelpOverlay({ open, onClose, sections }: Props) {
             marginBottom: "0.75rem",
           }}
         >
-          <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#e96b1f" }}>Keyboard shortcuts</h2>
+          <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#e96b1f" }}>{t("title")}</h2>
           <button
             type="button"
             onClick={onClose}
             className="viewer-btn"
             style={{ fontSize: "0.75rem" }}
-            aria-label="Close"
+            aria-label={t("close")}
           >
-            Close (Esc)
+            {t("closeEsc")}
           </button>
         </div>
         {sections.map((section) => (
@@ -92,7 +90,7 @@ export default function HotkeyHelpOverlay({ open, onClose, sections }: Props) {
                       </kbd>
                     </td>
                     <td style={{ padding: "0.15rem 0", color: "#bbb" }}>
-                      {b.description ?? "(no description)"}
+                      {b.description ?? t("noDescription")}
                     </td>
                   </tr>
                 ))}
@@ -109,7 +107,7 @@ export default function HotkeyHelpOverlay({ open, onClose, sections }: Props) {
             paddingTop: "0.5rem",
           }}
         >
-          Shortcuts are inactive while typing in an input field.
+          {t("inactiveInInput")}
         </div>
       </div>
     </NativeDialog>

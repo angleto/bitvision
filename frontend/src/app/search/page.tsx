@@ -27,7 +27,7 @@
  * narrow that set, never widen it.
  */
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -36,6 +36,13 @@ import { ApiError, type HybridSearchOut, type Paginated, type Study, searchApi }
 import { useAuth } from "@/lib/auth-context";
 
 type Mode = "studies" | "metadata";
+
+// Unknown ranking signals render raw.
+const SIGNAL_KEYS: Record<string, string> = {
+  tag: "signal.tag",
+  text: "signal.text",
+  image: "signal.image",
+};
 
 // Page size for the metadata path. The hybrid path is not paginated
 // (the backend honours ``k`` only, not limit/offset), so it stays at a
@@ -142,13 +149,13 @@ export default function UnifiedSearchPage() {
           });
         }
       } catch (e) {
-        setErr(e instanceof ApiError ? e.message : "search failed");
+        setErr(e instanceof ApiError ? e.message : t("failed"));
       } finally {
         if (append) setLoadingMore(false);
         else setBusy(false);
       }
     },
-    [hasActiveFilter],
+    [hasActiveFilter, t],
   );
 
   // "Load more" handler: fetch the next metadata page and append it.
@@ -272,6 +279,8 @@ function HybridList({
   out: HybridSearchOut;
   t: (key: string, vals?: Record<string, string | number | Date>) => string;
 }) {
+  const format = useFormatter();
+  const signalName = (k: string) => (SIGNAL_KEYS[k] ? t(SIGNAL_KEYS[k]) : k);
   if (out.items.length === 0) {
     return <p className="meta">{t("noHybridResults", { q })}</p>;
   }
@@ -280,7 +289,7 @@ function HybridList({
       <p className="meta" style={{ fontSize: "0.82rem", margin: "0.5rem 0 0.75rem" }}>
         {t("studiesCount", { n: out.items.length })} · {t("weightsLabel")}{" "}
         {Object.entries(out.weights_used)
-          .map(([k, v]) => `${k}=${v}`)
+          .map(([k, v]) => `${signalName(k)}=${v}`)
           .join(", ")}
       </p>
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "0.5rem" }}>
@@ -296,18 +305,22 @@ function HybridList({
                   href={`/studies/${it.study.id}`}
                   style={{ fontWeight: 600, textDecoration: "none" }}
                 >
-                  {it.study.study_description || it.study.modalities?.join(", ") || "Studio"}
+                  {it.study.study_description ||
+                    it.study.modalities?.join(", ") ||
+                    t("studyFallback")}
                 </Link>
                 <span className="meta" style={{ fontSize: "0.78rem" }}>
-                  score {it.score.toFixed(3)}
+                  {t("score", { score: it.score.toFixed(3) })}
                 </span>
               </div>
               <div className="meta" style={{ fontSize: "0.78rem", marginTop: "0.15rem" }}>
                 {it.study.modalities?.join(" / ")}{" "}
-                {it.study.study_date ? `· ${it.study.study_date}` : ""}{" "}
+                {it.study.study_date
+                  ? `· ${format.dateTime(new Date(it.study.study_date), { dateStyle: "medium", timeZone: "UTC" })}`
+                  : ""}{" "}
                 {it.study.patient_id ? (
                   <>
-                    · <Link href={`/patients/${it.study.patient_id}`}>fascicolo</Link>
+                    · <Link href={`/patients/${it.study.patient_id}`}>{t("recordLink")}</Link>
                   </>
                 ) : null}
                 {it.study.is_opendata && (
@@ -337,9 +350,12 @@ function HybridList({
                       border: "1px solid var(--bv-card-border)",
                       opacity: it.signals[sig] > 0 ? 1 : 0.4,
                     }}
-                    title={`Contributo ${sig}: ${it.signals[sig].toFixed(3)}`}
+                    title={t("signalTitle", {
+                      signal: signalName(sig),
+                      value: it.signals[sig].toFixed(3),
+                    })}
                   >
-                    {sig} {it.signals[sig].toFixed(2)}
+                    {signalName(sig)} {it.signals[sig].toFixed(2)}
                   </span>
                 ))}
               </div>
@@ -364,6 +380,7 @@ function MetaList({
   onLoadMore: () => void;
   loadingMore: boolean;
 }) {
+  const format = useFormatter();
   if (out.items.length === 0) {
     return <p className="meta">{t("noMetaResults", { q })}</p>;
   }
@@ -383,13 +400,16 @@ function MetaList({
         {out.items.map((s) => (
           <li key={s.id} className="card" style={{ padding: "0.55rem 0.85rem" }}>
             <Link href={`/studies/${s.id}`} style={{ fontWeight: 600, textDecoration: "none" }}>
-              {s.study_description || s.modalities?.join(", ") || "Studio"}
+              {s.study_description || s.modalities?.join(", ") || t("studyFallback")}
             </Link>
             <div className="meta" style={{ fontSize: "0.78rem", marginTop: "0.15rem" }}>
-              {s.modalities?.join(" / ")} {s.study_date ? `· ${s.study_date}` : ""}{" "}
+              {s.modalities?.join(" / ")}{" "}
+              {s.study_date
+                ? `· ${format.dateTime(new Date(s.study_date), { dateStyle: "medium", timeZone: "UTC" })}`
+                : ""}{" "}
               {s.patient_id ? (
                 <>
-                  · <Link href={`/patients/${s.patient_id}`}>fascicolo</Link>
+                  · <Link href={`/patients/${s.patient_id}`}>{t("recordLink")}</Link>
                 </>
               ) : null}
               {s.is_opendata && (

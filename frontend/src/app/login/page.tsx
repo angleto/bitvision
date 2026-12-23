@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, Suspense, useEffect, useState } from "react";
 
+import PasswordField from "@/components/PasswordField";
 import { authApi, systemApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { loginOutcome, oidcErrorKey } from "@/lib/authErrors";
@@ -97,7 +98,7 @@ function LoginForm() {
       // open-redirect / phishing vector: a crafted
       // ``/login?next=https://evil.example`` would otherwise punt the
       // freshly-authenticated user off-origin.
-      const dest = safeInternalPath(search.get("next"), "/studies");
+      const dest = safeInternalPath(search.get("next"), "/patients");
       // ``/api/*`` targets are served by the backend (e.g. the
       // auth-gated Swagger docs at /api/docs), not by the SPA router.
       // ``router.push`` would try to resolve them as app routes and
@@ -234,16 +235,12 @@ function LoginForm() {
               onChange={(e) => setEmail(e.target.value)}
             />
           </label>
-          <label>
-            {t("passwordLabel")}
-            <input
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
+          <PasswordField
+            label={t("passwordLabel")}
+            value={password}
+            onChange={setPassword}
+            autoComplete="current-password"
+          />
         </>
       )}
       {mfaRequired && (
@@ -253,7 +250,8 @@ function LoginForm() {
             {t("mfaCodeLabel")}
             <input
               type="text"
-              inputMode="numeric"
+              // Not a numeric keypad: the backup codes have letters.
+              autoCapitalize="characters"
               autoComplete="one-time-code"
               required
               value={totpCode}
@@ -262,20 +260,15 @@ function LoginForm() {
           </label>
         </>
       )}
-      <div className="actions">
-        {!mfaRequired ? (
-          <>
-            <Link href="/register" className="meta">
-              {t("noAccount")}
-            </Link>
-            <Link href="/forgot-password" className="meta">
-              {t("forgotPassword")}
-            </Link>
-          </>
-        ) : (
+      {mfaRequired && <p className="meta">{t("mfaNoPhone")}</p>}
+      <button type="submit" className="form__submit" disabled={busy}>
+        {busy ? t("submitBusy") : mfaRequired ? t("mfaVerify") : t("submit")}
+      </button>
+      <div className="form__help">
+        {mfaRequired ? (
           <button
             type="button"
-            className="meta"
+            className="link-btn"
             onClick={() => {
               setMfaRequired(false);
               setTotpCode("");
@@ -284,17 +277,22 @@ function LoginForm() {
           >
             {t("mfaUseDifferentAccount")}
           </button>
+        ) : (
+          <Link href="/forgot-password">{t("forgotPassword")}</Link>
         )}
-        <button type="submit" disabled={busy}>
-          {busy ? t("submitBusy") : mfaRequired ? t("mfaVerify") : t("submit")}
-        </button>
+        <Link href="/cannot-sign-in">{t("cannotSignIn")}</Link>
       </div>
+      {!mfaRequired && (
+        <p className="form__aside">
+          <Link href="/register">{t("noAccount")}</Link>
+        </p>
+      )}
       {ssoOn && !mfaRequired && (
         <a
           className="meta"
           style={{ display: "block", marginTop: "0.75rem", textAlign: "center" }}
           href={`/api/auth/oidc/login?${new URLSearchParams({
-            next: safeInternalPath(search.get("next"), "/studies"),
+            next: safeInternalPath(search.get("next"), "/patients"),
           }).toString()}`}
         >
           {t("ssoButton")}

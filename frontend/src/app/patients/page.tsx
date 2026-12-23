@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
+import HeaderMenu from "@/components/HeaderMenu";
 import { useModal } from "@/components/ModalHost";
 import SendIcon from "@/components/icons/SendIcon";
 import { ApiError, type Paginated, type Patient, type PatientScope, patientsApi } from "@/lib/api";
@@ -149,7 +150,7 @@ function PatientsList() {
         </Link>
       </header>
 
-      <ScopeBar scope={scope} onChange={setScope} />
+      <ScopeBar scope={scope} showAll={scope === "all" || !!user?.is_admin} onChange={setScope} />
 
       {tag && (
         <p>
@@ -218,16 +219,20 @@ function PatientsList() {
 
 function ScopeBar({
   scope,
+  showAll,
   onChange,
 }: {
   scope: PatientScope;
+  /** For whoever runs the service: to anyone else it repeats the first tab
+   *  with the public examples mixed in. */
+  showAll: boolean;
   onChange: (next: PatientScope) => void;
 }) {
   const tPatients = useTranslations("patientsList");
   return (
     <fieldset className="segmented">
       <legend className="visually-hidden">{tPatients("scopeGroup")}</legend>
-      {SCOPES.map(([value, suffix]) => (
+      {SCOPES.filter(([value]) => value !== "all" || showAll).map(([value, suffix]) => (
         <button
           key={value}
           type="button"
@@ -304,10 +309,19 @@ function PatientCard({
         </Link>
       )}
       {onDelete && (
-        <button type="button" className="ghost ghost--danger" onClick={onDelete}>
-          {tPatients("deleteConfirm")}
-          <span className="visually-hidden"> {patient.display_name}</span>
-        </button>
+        <HeaderMenu
+          title={tPatients("moreFor", { name: patient.display_name })}
+          label={
+            <>
+              {tPatients("more")}
+              <span className="visually-hidden"> {patient.display_name}</span>
+            </>
+          }
+        >
+          <button type="button" className="danger-text" onClick={onDelete}>
+            {tPatients("deleteRecord")}
+          </button>
+        </HeaderMenu>
       )}
     </div>
   );

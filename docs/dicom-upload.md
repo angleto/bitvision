@@ -127,11 +127,10 @@ open.
 ## 5. Frontend
 
 The React uploader lives at `frontend/src/app/upload/page.tsx` and
-delegates to `frontend/src/components/DicomUploader.tsx`. It uses
-`XMLHttpRequest` rather than `fetch` to get upload progress events and
-renders a per-file list, a total-bytes summary, and a completion
+delegates to `frontend/src/components/UniversalUploader.tsx`. It sends
+the files in chunks through an upload session, so an interrupted upload
+resumes, and shows the progress by bytes acknowledged and a completion
 report.
-
 Client-side validation is intentionally shallow (extension hint, empty
 file guard). Magic-byte and pydicom checks are authoritative on the
 server — this avoids shipping a Part-10 parser to the browser and

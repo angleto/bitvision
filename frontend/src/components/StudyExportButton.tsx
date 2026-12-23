@@ -17,6 +17,7 @@
 import { useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 
+import LineIcon from "@/components/icons/LineIcon";
 import { ApiError, studiesApi } from "@/lib/api";
 import { downloadJobResult } from "@/lib/api";
 import { type JobOut, jobsApi, jobsStorage } from "@/lib/jobs";
@@ -184,7 +185,7 @@ export default function StudyExportButton({
   const titleText = isReady
     ? t("exportReadyTitle")
     : isExpired
-      ? `${t("exportExpired")} — ${t("exportExpiredHint")}`
+      ? `${t("exportExpired")}. ${t("exportExpiredHint")}`
       : isRunning && pct != null
         ? t("exportRunningTitle", {
             done: job?.progress_done ?? 0,
@@ -203,7 +204,6 @@ export default function StudyExportButton({
     // Compact icon for card / row toolbars. Single button switches
     // glyph by state so the card layout stays stable: ⬇ for idle &
     // ready (different titles), spinner for active, ⚠ for failed.
-    const glyph = isActive ? "…" : isFailed || isExpired ? "⚠" : isReady ? "⬇" : "⬇";
     const busy = enqueueing || downloading;
     return (
       <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
@@ -213,28 +213,13 @@ export default function StudyExportButton({
           disabled={busy}
           title={titleText}
           aria-label={titleText}
-          style={{
-            width: 22,
-            height: 22,
-            padding: 0,
-            borderRadius: 6,
-            border: "1px solid var(--bv-card-border, #e5e7eb)",
-            background: isReady
-              ? "var(--bv-success-soft, #dcfce7)"
-              : isFailed || isExpired
-                ? "var(--bv-danger-soft, #fee2e2)"
-                : "var(--bv-card-bg, #fff)",
-            color: "var(--bv-fg, #0f172a)",
-            fontSize: "0.78rem",
-            lineHeight: 1,
-            cursor: busy ? "wait" : "pointer",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: busy ? 0.55 : 1,
-          }}
+          className={`icon-btn${isReady ? " is-ready" : isFailed || isExpired ? " is-failed" : ""}`}
         >
-          {busy ? "…" : glyph}
+          {busy || isActive ? (
+            "…"
+          ) : (
+            <LineIcon name={isFailed || isExpired ? "alert" : "download"} />
+          )}
         </button>
         {isActive && pct != null && (
           // Tiny inline progress strip beside the icon when there's
@@ -247,7 +232,7 @@ export default function StudyExportButton({
               width: 24,
               height: 4,
               borderRadius: 2,
-              background: "var(--bv-card-border, #e5e7eb)",
+              background: "var(--bv-card-border)",
               position: "relative",
               overflow: "hidden",
             }}
@@ -257,7 +242,7 @@ export default function StudyExportButton({
                 position: "absolute",
                 inset: 0,
                 width: `${pct}%`,
-                background: "var(--bv-accent, #2563eb)",
+                background: "var(--bv-accent)",
               }}
             />
           </span>

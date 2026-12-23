@@ -1,6 +1,7 @@
 "use client";
 
 import { HANGING_PROTOCOLS, type HangingProtocol } from "@/lib/hangingProtocols";
+import { useTranslations } from "next-intl";
 
 interface Props {
   value: string;
@@ -14,7 +15,8 @@ interface Props {
  * to the parent via `onChange` so it can reconfigure the viewports.
  */
 export default function HangingProtocolPicker({ value, modality, onChange }: Props) {
-  const hint = modality ? `modality: ${modality.toUpperCase()}` : null;
+  const t = useTranslations("hangingProtocol");
+  const hint = modality ? t("modality", { modality: modality.toUpperCase() }) : null;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
@@ -33,7 +35,7 @@ export default function HangingProtocolPicker({ value, modality, onChange }: Pro
           fontSize: "0.75rem",
           width: "100%",
         }}
-        title="Hanging protocol"
+        title={t("title")}
       >
         {HANGING_PROTOCOLS.map((p) => (
           <option key={p.id} value={p.id}>

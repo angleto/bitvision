@@ -5,7 +5,7 @@
 // + render fallback) and the canonical patient-namespaced
 // ``/patients/:pid/studies/:sid`` page can share it.
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -43,6 +43,10 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
   const { user } = useAuth();
   const t = useTranslations("study");
   const tStudyDetail = useTranslations("studyDetail");
+  const tC = useTranslations("common");
+  const tA = useTranslations("actions");
+  const tKinds = useTranslations("entityKinds");
+  const format = useFormatter();
   const [study, setStudy] = useState<StudyDetail | null>(initialStudy ?? null);
   const [err, setErr] = useState<string | null>(null);
   const [reportDialogOpen, setReportDialogOpen] = useState(false);
@@ -70,14 +74,14 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
         const data = await studiesApi.detail(studyId);
         if (!cancelled) setStudy(data);
       } catch (e) {
-        if (!cancelled) setErr(e instanceof ApiError ? e.message : "load failed");
+        if (!cancelled) setErr(e instanceof ApiError ? e.message : t("loadFailed"));
       }
     };
     run();
     return () => {
       cancelled = true;
     };
-  }, [studyId, initialStudy]);
+  }, [studyId, initialStudy, t]);
 
   if (err)
     return (
@@ -88,7 +92,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
   if (!study)
     return (
       <main>
-        <p className="meta">Loading…</p>
+        <p className="meta">{tC("loading")}</p>
       </main>
     );
 
@@ -114,20 +118,27 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
         )}
       </p>
       <h1>
-        {study.study_description ?? "(no description)"}
+        {study.study_description ?? tStudyDetail("noDescription")}
         <span className="badges">
           {study.modalities.map((m) => (
             <span key={m} className="badge">
               {m}
             </span>
           ))}
-          {study.is_public && <span className="badge badge--public">public</span>}
-          <span className="badge">tier {study.contribution_tier}</span>
+          {study.is_public && (
+            <span className="badge badge--public">{tStudyDetail("publicBadge")}</span>
+          )}
+          <span className="badge">
+            {tStudyDetail("tierBadge", { tier: study.contribution_tier })}
+          </span>
           <LicenseBadge study={study} variant="header" />
         </span>
       </h1>
       <p className="meta">
-        {study.study_date ?? "date unknown"} · {study.series.length} series · Study UID{" "}
+        {study.study_date
+          ? format.dateTime(new Date(study.study_date), { dateStyle: "medium", timeZone: "UTC" })
+          : tStudyDetail("dateUnknown")}{" "}
+        · {tStudyDetail("seriesCount", { n: study.series.length })} · {tStudyDetail("studyUid")}{" "}
         <code>{study.study_instance_uid}</code>
       </p>
 
@@ -164,7 +175,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
         canWrite={!!study.my_permissions?.includes("write:annotations")}
       />
 
-      <h2 style={{ marginTop: "2rem" }}>Series</h2>
+      <h2 style={{ marginTop: "2rem" }}>{tKinds("series")}</h2>
       {/* Sticky action bar with two distinct open modes when 2+
           series are selected:
             - Fusion / overlay: 2 series where at least one is PT.
@@ -286,11 +297,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
             }}
           >
             <strong style={{ fontSize: "0.85rem" }}>
-              {selectedSeriesIds.size === 0
-                ? "Select series to open"
-                : selectedSeriesIds.size === 1
-                  ? "1 series selected — pick one more for fusion"
-                  : `${selectedSeriesIds.size} series selected`}
+              {tStudyDetail("selectionStatus", { n: selectedSeriesIds.size })}
             </strong>
             {selectedSeriesIds.size > 0 && (
               <button
@@ -299,7 +306,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
                 style={{ fontSize: "0.78rem" }}
                 onClick={() => setSelectedSeriesIds(new Set())}
               >
-                Cancel
+                {tA("cancel")}
               </button>
             )}
             <button
@@ -310,11 +317,11 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
               onClick={() => setSelectedSeriesIds(new Set(study.series.map((s) => s.id)))}
               title={
                 selectedSeriesIds.size === study.series.length
-                  ? "All series already selected"
-                  : `Select all ${study.series.length} series`
+                  ? tStudyDetail("allSelected")
+                  : tStudyDetail("selectAllTitle", { n: study.series.length })
               }
             >
-              Select all
+              {tStudyDetail("selectAll")}
             </button>
             <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
               <Link
@@ -333,14 +340,14 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
                 title={
                   fusionEligible
                     ? ptSeries.length === 2
-                      ? "Open both PT reconstructions as overlay (CTAC primary if identifiable, NAC overlay)"
-                      : "Open the CT as anatomic base with the PT as colour overlay (PET-CT fusion)"
-                    : "Pick 2 series: PT+CT for fusion, or 2 PT for reconstruction overlay"
+                      ? tStudyDetail("fusionPtTitle")
+                      : tStudyDetail("fusionPetCtTitle")
+                    : tStudyDetail("fusionHintTitle")
                 }
               >
                 {fusionEligible && ptSeries.length === 2
-                  ? "Open as PT overlay →"
-                  : "Open as PET-CT fusion →"}
+                  ? tStudyDetail("fusionPtButton")
+                  : tStudyDetail("fusionPetCtButton")}
               </Link>
               <Link
                 href={multiUrl}
@@ -355,9 +362,9 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
                   opacity: selectedSeriesIds.size >= 2 ? 1 : 0.45,
                   pointerEvents: selectedSeriesIds.size >= 2 ? "auto" : "none",
                 }}
-                title="Open the selected series side-by-side, each with its own full tool set"
+                title={tStudyDetail("multiTitle")}
               >
-                Open as multi-series →
+                {tStudyDetail("multiButton")}
               </Link>
               <Link
                 href={compareUrl}
@@ -372,9 +379,9 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
                   opacity: compareIds.length === 2 ? 1 : 0.45,
                   pointerEvents: compareIds.length === 2 ? "auto" : "none",
                 }}
-                title="Compare two series side-by-side with a synchronised crosshair (baseline vs follow-up)"
+                title={tStudyDetail("compareTitle")}
               >
-                Compare follow-up →
+                {tStudyDetail("compareButton")}
               </Link>
               <Link
                 href={contrastUrl}
@@ -391,13 +398,13 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
                 }}
                 title={
                   contrastSel.length >= 2
-                    ? `Open the ${contrastSel.length} selected CT series as contrast phases, synced by anatomy and auto-windowed`
-                    : "Open this CT study's contrast phases side-by-side, synced by anatomy and auto-windowed (non-contrast / arterial / portal / delayed). Tick 2+ CT series to open exactly those."
+                    ? tStudyDetail("contrastSelectedTitle", { n: contrastSel.length })
+                    : tStudyDetail("contrastTitle")
                 }
               >
                 {contrastSel.length >= 2
-                  ? `Contrast phases (${contrastSel.length}) →`
-                  : "Contrast phases →"}
+                  ? tStudyDetail("contrastSelectedButton", { n: contrastSel.length })
+                  : tStudyDetail("contrastButton")}
               </Link>
               {study.patient_id && (
                 <ComparePriorButton
@@ -479,6 +486,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
                 >
                   <input
                     type="checkbox"
+                    aria-label={tStudyDetail("selectForCompareTitle")}
                     checked={checked}
                     onChange={() => toggleSeriesSelected(s.id)}
                   />
@@ -493,7 +501,8 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
                     href={`/viewer/series/${s.id}`}
                     style={{ color: "inherit", textDecoration: "none" }}
                   >
-                    #{s.series_number ?? "?"} — {s.series_description ?? "(no description)"}
+                    #{s.series_number ?? "?"} ·{" "}
+                    {s.series_description ?? tStudyDetail("noDescription")}
                   </Link>
                 </h3>
                 <div className="meta" style={{ fontSize: "0.8rem" }}>
@@ -501,8 +510,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
                     {s.modality && <span className="badge">{s.modality}</span>}
                     {s.body_part_examined && <span className="badge">{s.body_part_examined}</span>}
                   </span>{" "}
-                  {s.received_instance_count} slice
-                  {s.received_instance_count === 1 ? "" : "s"}
+                  {tStudyDetail("sliceCount", { n: s.received_instance_count })}
                 </div>
                 <div style={{ marginTop: "0.5rem" }}>
                   <Link
@@ -535,7 +543,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
           flexWrap: "wrap",
         }}
       >
-        <span>Reports</span>
+        <span>{tKinds("report")}</span>
         {user && (
           <>
             <button
@@ -581,7 +589,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
         />
       )}
 
-      <h2 style={{ marginTop: "2rem" }}>Similar cases</h2>
+      <h2 style={{ marginTop: "2rem" }}>{tStudyDetail("similarCases")}</h2>
       <SimilarCasesPanel targetId={studyId} />
 
       {study.patient_id && (

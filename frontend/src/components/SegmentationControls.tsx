@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { type FormEvent, useCallback, useState } from "react";
 
 import type { VolumeData } from "./VolumeViewer";
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export default function SegmentationControls({ volume, onMaskChange }: Props) {
+  const t = useTranslations("segmentationControls");
   const [lo, setLo] = useState(
     Math.round(volume.range[0] + (volume.range[1] - volume.range[0]) * 0.4),
   );
@@ -45,10 +47,10 @@ export default function SegmentationControls({ volume, onMaskChange }: Props) {
 
   return (
     <>
-      <h2>Segmentation</h2>
+      <h2>{t("title")}</h2>
       <div className="card">
         <label className="meta" style={{ display: "block", fontSize: "0.7rem" }}>
-          Threshold min: {lo}
+          {t("thresholdMin", { value: lo })}
           <input
             type="range"
             min={rangeMin}
@@ -58,7 +60,7 @@ export default function SegmentationControls({ volume, onMaskChange }: Props) {
           />
         </label>
         <label className="meta" style={{ display: "block", fontSize: "0.7rem" }}>
-          Threshold max: {hi}
+          {t("thresholdMax", { value: hi })}
           <input
             type="range"
             min={rangeMin}
@@ -69,7 +71,7 @@ export default function SegmentationControls({ volume, onMaskChange }: Props) {
         </label>
         <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", marginTop: "0.5rem" }}>
           <label className="meta" style={{ fontSize: "0.7rem" }}>
-            Color
+            {t("color")}
             <input
               type="color"
               value={color}
@@ -78,11 +80,11 @@ export default function SegmentationControls({ volume, onMaskChange }: Props) {
             />
           </label>
           <button type="button" className="viewer-btn" onClick={apply}>
-            Apply
+            {t("apply")}
           </button>
           {active && (
             <button type="button" className="viewer-btn" onClick={clear}>
-              Clear
+              {t("clear")}
             </button>
           )}
         </div>

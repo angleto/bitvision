@@ -74,6 +74,7 @@ export default function Vr3DCropBox({
     v: { lower: [number, number, number]; upper: [number, number, number] } | null,
   ) => void;
 }) {
+  const t = useTranslations("vr3d");
   const enabled = value !== null;
   const lower = value?.lower ?? [0, 0, 0];
   const upper = value?.upper ?? [1, 1, 1];
@@ -93,9 +94,9 @@ export default function Vr3DCropBox({
   };
   return (
     <>
-      <h2 style={{ marginTop: "0.5rem" }}>Crop box</h2>
+      <h2 style={{ marginTop: "0.5rem" }}>{t("cropBox")}</h2>
       <p className="meta" style={{ marginTop: "-0.4rem", fontSize: "0.7rem" }}>
-        {enabled ? "Drag faces to expose internal anatomy" : "Off · click Crop to enable"}
+        {enabled ? t("cropDrag") : t("cropOffHint")}
       </p>
       {!enabled ? (
         <button
@@ -104,7 +105,7 @@ export default function Vr3DCropBox({
           style={{ fontSize: "0.7rem" }}
           onClick={() => onChange({ lower: [0, 0, 0], upper: [1, 1, 1] })}
         >
-          Crop
+          {t("crop")}
         </button>
       ) : (
         <>
@@ -142,18 +143,18 @@ export default function Vr3DCropBox({
               className="viewer-btn"
               style={{ fontSize: "0.7rem" }}
               onClick={() => onChange({ lower: [0, 0, 0], upper: [1, 1, 1] })}
-              title="Reopen the full volume but keep cropping enabled"
+              title={t("cropOpenHelp")}
             >
-              Open
+              {t("cropOpen")}
             </button>
             <button
               type="button"
               className="viewer-btn"
               style={{ fontSize: "0.7rem" }}
               onClick={() => onChange(null)}
-              title="Disable cropping entirely (no clipping planes)"
+              title={t("cropOffHelp")}
             >
-              Off
+              {t("cropOff")}
             </button>
           </div>
         </>

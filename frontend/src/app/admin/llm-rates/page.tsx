@@ -15,9 +15,11 @@
  * false to avoid round-tripping a load that would 401 anyway.
  */
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useModal } from "@/components/ModalHost";
 import NativeDialog from "@/components/NativeDialog";
 import {
   ApiError,
@@ -324,6 +326,8 @@ function RateCardDialog({
   const [isActive, setIsActive] = useState(row?.is_active ?? true);
   const [isInHouse, setIsInHouse] = useState(row?.is_in_house ?? false);
   const [notes, setNotes] = useState(row?.notes ?? "");
+  const modal = useModal();
+  const t = useTranslations("adminLlmRates");
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -374,9 +378,10 @@ function RateCardDialog({
   const onDelete = async () => {
     if (!row) return;
     if (
-      !confirm(
-        `Cancellare definitivamente ${row.model_id}? Preferisci is_active=false se il modello potrebbe tornare.`,
-      )
+      !(await modal.confirm({
+        message: t("deleteConfirm", { model: row.model_id }),
+        destructive: true,
+      }))
     )
       return;
     setSubmitting(true);

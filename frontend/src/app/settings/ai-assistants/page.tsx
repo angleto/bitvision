@@ -21,6 +21,7 @@ import { DEFAULT_ON_SCOPES } from "@/lib/assistantScopes";
 
 export default function AiAssistantsPage() {
   const t = useTranslations("aiShare");
+  const tC = useTranslations("common");
   const modal = useModal();
   const [assistants, setAssistants] = useState<AiAssistant[] | null>(null);
   const [connectorInfo, setConnectorInfo] = useState<ConnectorInfo | null>(null);
@@ -234,7 +235,7 @@ export default function AiAssistantsPage() {
         />
       )}
 
-      {assistants === null && !err && <p className="meta">Loading…</p>}
+      {assistants === null && !err && <p className="meta">{tC("loading")}</p>}
       {assistants !== null && assistants.length === 0 && !creating && (
         <p className="meta">{t("noAssistants")}</p>
       )}
@@ -538,7 +539,7 @@ function AssistantCard({
               <>
                 {" · "}
                 <span title={t("secretPrefixHint")}>
-                  secret{" "}
+                  {t("secretLabel")}{" "}
                   <code style={{ fontSize: "0.75rem" }}>{assistant.client_secret_prefix}…</code>
                 </span>
               </>
@@ -549,7 +550,7 @@ function AssistantCard({
         </div>
         <div style={{ display: "flex", gap: "0.35rem", flexShrink: 0 }}>
           <button type="button" className="ghost" onClick={() => setOpen((v) => !v)}>
-            {open ? "▾" : "▸"} {t("patientsTitle", { label: "" }).trim()}
+            {open ? "▾" : "▸"} {t("patientsToggle")}
           </button>
           <button type="button" className="ghost" onClick={onEdit}>
             {t("editAssistant")}
@@ -729,6 +730,7 @@ function PatientShareList({
   onChanged: () => Promise<void> | void;
 }) {
   const t = useTranslations("aiShare");
+  const tC = useTranslations("common");
   const modal = useModal();
   const [patients, setPatients] = useState<AssistantSharedPatient[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -777,7 +779,7 @@ function PatientShareList({
         {t("patientsTitle", { label: assistantLabel })}
       </h3>
       {err && <p className="error">{err}</p>}
-      {patients === null && <p className="meta">Loading…</p>}
+      {patients === null && <p className="meta">{tC("loading")}</p>}
       {patients !== null && patients.length === 0 && (
         <p className="meta" style={{ fontSize: "0.85rem" }}>
           {t("patientsEmpty")}
@@ -798,6 +800,7 @@ function PatientShareList({
           <button
             type="button"
             className="ghost"
+            aria-label={t("removePatient", { name: p.display_name })}
             onClick={() => remove(p)}
             style={{ color: "var(--bv-danger, #b42318)", fontSize: "0.85rem" }}
           >

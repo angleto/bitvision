@@ -156,6 +156,9 @@ export interface SystemFeatures {
   /** True when sign-in through an external issuer (SSO) is configured;
    * the login page offers the button only then. */
   oidc_login: boolean;
+  /** Who to write to when nothing else gets a person back in; null when
+   * the operator has set none. */
+  support_email: string | null;
 }
 
 export const systemApi = {
@@ -163,6 +166,20 @@ export const systemApi = {
 };
 
 export const authApi = {
+  /** Mails the new address the link that moves the account to it. */
+  requestEmailChange: (newEmail: string, password: string, code: string | null) =>
+    request<{ status: string }>("/api/me/email-change", {
+      method: "POST",
+      json: { new_email: newEmail, current_password: password, totp_code: code },
+    }),
+  confirmEmailChange: (token: string) =>
+    request<{ email: string }>("/api/auth/email-change/confirm", {
+      method: "POST",
+      json: { token },
+    }),
+  /** From the notice to the old address; also discards the password. */
+  undoEmailChange: (token: string) =>
+    request<{ email: string }>("/api/auth/email-change/undo", { method: "POST", json: { token } }),
   /** No password: the mailed link sets it, so that only whoever reads
    * the mail can choose it. Never opens a session. */
   register: (email: string, displayName: string) =>
@@ -1632,6 +1649,10 @@ export interface ShareLink {
   resource_kind?: string;
   resource_id?: string;
   grantor_subject_id?: string | null;
+  /** Who made it; filled by the listing only. */
+  grantor_name?: string | null;
+  /** Whose record it opens; filled by the listing only. */
+  patient_name?: string | null;
   /** Pre-export cache snapshot (study scope only today). */
   prepared_job_id?: string | null;
   prepared_status?: string | null;
@@ -3276,15 +3297,8 @@ export const embeddingsAdminApi = {
 
 // -------- universal bulk upload --------
 
-/** Client-side classification buckets surfaced in the pre-upload table. */
+/** What a chosen file looks like before it is sent. */
 export type DetectedKind = "dicom" | "pdf" | "image" | "archive" | "text" | "unknown";
-
-/** Routing the UI suggests *before* the server makes the final call. */
-export type SuggestedRoute =
-  | { kind: "study" }
-  | { kind: "document"; document_type: string }
-  | { kind: "archive" }
-  | { kind: "skip"; reason: string };
 
 export interface BulkUploadFileResult {
   filename: string;
@@ -3310,17 +3324,12 @@ export interface BulkDocumentCreated {
   kind: string;
 }
 
-/**
- * Wire shape returned by ``POST /api/upload/bulk``. The backend nests
- * the per-resource results under ``uploaded`` (see
- * ``api/bulk_upload.UploadedSummary``); the client adapter flattens
- * it before handing the value to the UI so every consumer gets the
- * same friendly shape regardless of the wrapper.
- */
+/** What an upload job leaves in ``JobOut.result``. */
 export interface BulkUploadSummary {
   studies_created: BulkStudyCreated[];
   documents_created: BulkDocumentCreated[];
-  skipped: { filename: string; reason: string }[];
+  /** ``code`` is what the interface translates; results stored before it existed lack it. */
+  skipped: { filename: string; code?: string; reason: string }[];
   errors: { filename: string; message: string }[];
   files: BulkUploadFileResult[];
   dicomdir_found: boolean;
@@ -3330,146 +3339,10 @@ export interface BulkUploadSummary {
 
 export type ContributionTier = "t1" | "t2" | "t3" | "t4";
 
-export interface BulkUploadInput {
-  files: File[];
-  relativePaths: string[];
-  patientId?: string | null;
-  targetFolderId?: string | null;
-  /**
-   * Contribution tier (DESIGN.md §9). Defaults to t1 (private) on the
-   * server when omitted; the UI should pass the user's explicit
-   * selection so the auto-consent logic (F6.1) fires correctly.
-   */
-  tier?: ContributionTier;
-  /**
-   * Optional per-file override. The backend treats these as best-effort
-   * hints: unknown document_type values fall back to "other".
-   */
-  overrides?: { relative_path: string; route: SuggestedRoute }[];
-  /**
-   * When the payload includes a CD/DVD ``.iso`` image: keep the
-   * original archive on storage as a downloadable PatientDocument so
-   * a referring clinician can read it on a certified workstation.
-   * Default true; set false to save space when the unpacked content
-   * is sufficient.
-   */
-  keepIsoArchive?: boolean;
-  /**
-   * Wrap each ISO's unpacked content into a sub-folder named after
-   * the ISO stem so vendor README/autorun files don't pollute the
-   * parent folder. Default true.
-   */
-  wrapIsoInFolder?: boolean;
-  /**
-   * When true (default) the worker unpacks every uploaded ISO and
-   * ingests its DICOMDIR / DICOM members. Set false to attach the
-   * ISO as a downloadable PatientDocument ONLY without re-creating
-   * the underlying study — useful when the study has already been
-   * imported in a previous session and the operator now just wants
-   * to archive the original CD/DVD image.
-   */
-  extractIsoContents?: boolean;
-  onProgress?: (percent: number) => void;
-  signal?: AbortSignal;
-}
-
-/**
- * POST /api/upload/bulk — universal ingestion endpoint that sorts DICOM,
- * PDFs, images, and ZIP archives into studies vs. patient documents.
- *
- * XHR (not fetch) so we can surface upload progress: fetch()'s upload
- * streams still aren't uniformly supported across browsers.
- *
- * Async since 2026-04: the server stages the multipart bytes into S3
- * and returns ``202 Accepted`` with a ``JobOut``. The caller polls
- * ``GET /api/jobs/{id}`` (or wires the returned job id into the
- * ``useJob`` hook in ``./useJob.ts``) for progress + the final
- * summary on ``job.result``. Cancellation: ``DELETE /api/jobs/{id}``.
- */
-export const bulkUploadApi = {
-  upload(input: BulkUploadInput): Promise<import("../jobs").JobOut> {
-    const {
-      files,
-      relativePaths,
-      patientId,
-      targetFolderId,
-      tier,
-      overrides,
-      keepIsoArchive,
-      wrapIsoInFolder,
-      extractIsoContents,
-      onProgress,
-      signal,
-    } = input;
-
-    const form = new FormData();
-    for (let i = 0; i < files.length; i += 1) {
-      form.append("files", files[i], files[i].name);
-      // Parallel to "files" so the server can reconstruct the tree.
-      form.append("relative_paths", relativePaths[i] ?? files[i].name);
-    }
-    if (patientId) form.append("patient_id", patientId);
-    if (targetFolderId) form.append("target_folder_id", targetFolderId);
-    if (tier) form.append("tier", tier);
-    if (keepIsoArchive !== undefined) {
-      form.append("keep_iso_archive", keepIsoArchive ? "true" : "false");
-    }
-    if (wrapIsoInFolder !== undefined) {
-      form.append("wrap_iso_in_folder", wrapIsoInFolder ? "true" : "false");
-    }
-    if (extractIsoContents !== undefined) {
-      form.append("extract_iso_contents", extractIsoContents ? "true" : "false");
-    }
-    if (overrides && overrides.length > 0) {
-      // One JSON blob per override so the server parses them independently.
-      for (const o of overrides) form.append("manual_override", JSON.stringify(o));
-    }
-
-    const token = getStoredToken();
-    return new Promise<import("../jobs").JobOut>((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", `${API_BASE_URL}/api/upload/bulk`);
-      if (token) xhr.setRequestHeader("authorization", `Bearer ${token}`);
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable && onProgress) {
-          onProgress(Math.round((ev.loaded / ev.total) * 100));
-        }
-      };
-      xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          try {
-            const job = JSON.parse(xhr.responseText) as import("../jobs").JobOut;
-            resolve(job);
-          } catch (e) {
-            reject(new ApiError(xhr.status, `invalid JSON response: ${e}`));
-          }
-        } else {
-          let detail: unknown = xhr.responseText;
-          try {
-            detail = JSON.parse(xhr.responseText);
-          } catch {
-            /* keep as text */
-          }
-          if (xhr.status === 401) _markAuthExpired();
-          reject(new ApiError(xhr.status, detail));
-        }
-      };
-      xhr.onerror = () => reject(new ApiError(0, "network error"));
-      xhr.onabort = () => reject(new ApiError(0, "aborted"));
-      if (signal) {
-        if (signal.aborted) xhr.abort();
-        else signal.addEventListener("abort", () => xhr.abort(), { once: true });
-      }
-      xhr.send(form);
-    });
-  },
-};
-
 // -------- resumable upload sessions (DESIGN.md §11.6) --------
-// The recoverable replacement for bulkUploadApi.upload: a durable session is
+// How files are sent: a durable session is
 // created BEFORE any bytes, each file is PATCHed in fixed chunks carrying an
-// Upload-Offset, and a disconnect resumes from the server-acked offset. The
-// legacy bulkUploadApi above is kept as a fallback during the transition. All
+// Upload-Offset, and a disconnect resumes from the server-acked offset. All
 // bytes flow through the backend (storage isolation) — the client only ever
 // sees the session id + per-file offsets, never an S3 key.
 
@@ -4514,6 +4387,18 @@ export const adminUsersApi = {
     }),
   remove: (subjectId: string) =>
     request<void>(`/api/admin/users/${subjectId}`, { method: "DELETE" }),
+  /** Both record, in the audit trail, how the administrator checked who
+   * was asking. */
+  resetSecondFactor: (subjectId: string, identityCheck: string) =>
+    request<void>(`/api/admin/users/${subjectId}/mfa-reset`, {
+      method: "POST",
+      json: { identity_check: identityCheck },
+    }),
+  changeEmail: (subjectId: string, newEmail: string, identityCheck: string) =>
+    request<{ status: string }>(`/api/admin/users/${subjectId}/email-change`, {
+      method: "POST",
+      json: { new_email: newEmail, identity_check: identityCheck },
+    }),
   platformDefaults: () => request<PlatformDefaults>("/api/admin/platform-defaults"),
 };
 

@@ -104,7 +104,7 @@ export default function CurrentFolderHeader({ folder }: Props) {
               style={{
                 marginTop: "0.5rem",
                 padding: "0.55rem 0.75rem",
-                background: "var(--bv-bg, transparent)",
+                background: "var(--bv-bg)",
                 border: "1px solid var(--bv-card-border)",
                 borderRadius: "var(--bv-r-sm)",
                 fontSize: "0.9rem",

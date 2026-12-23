@@ -17,6 +17,7 @@
 
 import * as cs from "@cornerstonejs/core";
 import * as csTools from "@cornerstonejs/tools";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { API_BASE_URL, ApiError, fetchVolume, getStoredToken } from "@/lib/api";
@@ -52,6 +53,7 @@ const VIEWPORT_COR = "bvp-mpr-coronal";
 // the X-Volume-* headers, identity-frame fallback for legacy packs).
 
 export default function CornerstoneMPRPanel({ primarySeriesId, fusionSeriesId, className }: Props) {
+  const t = useTranslations("mprPanel");
   const axialRef = useRef<HTMLDivElement | null>(null);
   const sagRef = useRef<HTMLDivElement | null>(null);
   const corRef = useRef<HTMLDivElement | null>(null);
@@ -347,7 +349,7 @@ export default function CornerstoneMPRPanel({ primarySeriesId, fusionSeriesId, c
               pointerEvents: "none",
             }}
           >
-            {loading ? "loading…" : err ? `ERROR: ${err}` : null}
+            {loading ? t("loading") : err ? t("error", { detail: err }) : null}
           </div>
         )}
       </div>
@@ -394,19 +396,24 @@ export default function CornerstoneMPRPanel({ primarySeriesId, fusionSeriesId, c
           whiteSpace: "pre-wrap",
         }}
       >
-        Cornerstone3D MPR spike{"\n"}
-        primary: {primarySeriesId.slice(0, 8)}
+        {t("title")}
         {"\n"}
-        fusion : {fusionSeriesId ? fusionSeriesId.slice(0, 8) : "(none)"}
+        {t("primary", { id: primarySeriesId.slice(0, 8) })}
         {"\n"}
-        {loading ? "loading…" : err ? `ERROR: ${err}` : "ready"}
+        {t("fusion", { id: fusionSeriesId ? fusionSeriesId.slice(0, 8) : t("none") })}
+        {"\n"}
+        {loading ? t("loading") : err ? t("error", { detail: err }) : t("ready")}
         {"\n"}
         {"\n"}
-        Drag a line → translate{"\n"}
-        Drag a T-mark → oblique rotate{"\n"}
-        Right-drag → zoom{"\n"}
-        Middle-drag → pan{"\n"}
-        Wheel → slice scroll
+        {t("hintLine")}
+        {"\n"}
+        {t("hintRotate")}
+        {"\n"}
+        {t("hintZoom")}
+        {"\n"}
+        {t("hintPan")}
+        {"\n"}
+        {t("hintWheel")}
       </div>
     </div>
   );

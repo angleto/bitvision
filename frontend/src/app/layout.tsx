@@ -3,6 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import { type ReactNode, Suspense } from "react";
 
+import ApiErrorLanguage from "@/components/ApiErrorLanguage";
 import { ModalProvider } from "@/components/ModalHost";
 import ServiceWorkerRegistrar from "@/components/ServiceWorkerRegistrar";
 import ShareGuestBanner from "@/components/ShareGuestBanner";
@@ -69,6 +70,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <NextIntlClientProvider locale={locale} messages={messages}>
           <ThemeInit />
+          <ApiErrorLanguage />
           <ServiceWorkerRegistrar />
           <AuthProvider>
             <ModalProvider>

@@ -7,6 +7,7 @@ import {
   formatNormalRange,
   validateSlotValue,
 } from "@/lib/measurementTemplates";
+import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 
 export interface FilledSlot {
@@ -33,6 +34,7 @@ interface Props {
  * tool-driven measurement flow stays untouched.
  */
 export default function MeasurementTemplatePicker({ onSave, initialTemplateId }: Props) {
+  const tr = useTranslations("measurementTemplate");
   const [templateId, setTemplateId] = useState<string>(
     initialTemplateId ?? MEASUREMENT_TEMPLATES[0]?.id ?? "",
   );
@@ -77,22 +79,22 @@ export default function MeasurementTemplatePicker({ onSave, initialTemplateId }:
   const handleReset = () => setValues({});
 
   if (!template) {
-    return <div className="meta">No measurement templates available.</div>;
+    return <div className="meta">{tr("none")}</div>;
   }
 
   const completeness = (() => {
     const required = template.slots.filter((s) => s.required);
     if (required.length === 0) return null;
     const filled = required.filter((s) => parseValue(values[s.id] ?? "") !== null).length;
-    return `${filled}/${required.length} required slots filled`;
+    return tr("completeness", { filled, total: required.length });
   })();
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-      <h2>Measurement templates</h2>
+      <h2>{tr("title")}</h2>
 
       <label className="meta" style={{ fontSize: "0.75rem" }}>
-        Template
+        {tr("template")}
         <select
           value={templateId}
           onChange={(e) => changeTemplate(e.target.value)}
@@ -159,13 +161,13 @@ export default function MeasurementTemplatePicker({ onSave, initialTemplateId }:
                 <span>
                   {slot.label}
                   {slot.required && (
-                    <span style={{ color: "#f66" }} aria-label="required">
+                    <span style={{ color: "#f66" }} aria-label={tr("required")}>
                       {" *"}
                     </span>
                   )}
                 </span>
                 <span className="meta" style={{ fontSize: "0.7rem" }}>
-                  {slot.kind}
+                  {tr(`kind.${slot.kind}`)}
                   {slot.unit !== "none" ? ` · ${slot.unit}` : ""}
                 </span>
               </label>
@@ -177,7 +179,7 @@ export default function MeasurementTemplatePicker({ onSave, initialTemplateId }:
                   inputMode="decimal"
                   step="any"
                   value={raw}
-                  placeholder={normal ? `Normal: ${normal}` : "Value"}
+                  placeholder={normal ? tr("normal", { range: normal }) : tr("value")}
                   onChange={(e) => handleChange(slot.id, e.target.value)}
                   style={{ flex: 1, padding: "0.25rem 0.4rem", fontSize: "0.8rem" }}
                 />
@@ -196,7 +198,7 @@ export default function MeasurementTemplatePicker({ onSave, initialTemplateId }:
 
               {normal && (
                 <p className="meta" style={{ fontSize: "0.68rem", margin: 0 }}>
-                  Normal: {normal}
+                  {tr("normal", { range: normal })}
                   {slot.normal?.qualifier ? ` (${slot.normal.qualifier})` : ""}
                 </p>
               )}
@@ -219,10 +221,10 @@ export default function MeasurementTemplatePicker({ onSave, initialTemplateId }:
 
       <div style={{ display: "flex", gap: "0.4rem" }}>
         <button type="button" className="viewer-btn" onClick={handleSave}>
-          Save template
+          {tr("save")}
         </button>
         <button type="button" className="viewer-btn" onClick={handleReset}>
-          Reset
+          {tr("reset")}
         </button>
       </div>
     </div>

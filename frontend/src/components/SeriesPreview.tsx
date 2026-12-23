@@ -300,7 +300,7 @@ export default function SeriesPreview({ seriesId, sliceCount, className }: Props
             onPointerDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
-            aria-label={`Slice (1 di ${sliceCount})`}
+            aria-label={t("sliderAria", { total: sliceCount })}
             style={{
               flex: 1,
               accentColor: "#e96b1f",

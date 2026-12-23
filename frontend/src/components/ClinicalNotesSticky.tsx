@@ -33,12 +33,13 @@ interface Props {
   onUpdated: () => void | Promise<void>;
 }
 
-// Collapsed preview height. Roughly 5 lines of body text at the
-// project's default line-height. The exact px is intentional: a
+// Collapsed preview height. Roughly 3 lines of body text at the
+// project's default line-height: enough to recognise the memo without
+// pushing the documents off the first screen. The exact px is intentional: a
 // rem-relative cap would jitter when the user changes the root font
 // size mid-session, and the fade-out mask reads more cleanly with a
 // known box height.
-const COLLAPSED_MAX_PX = 140;
+const COLLAPSED_MAX_PX = 84;
 
 // localStorage key for the per-patient expanded preference. Scoping
 // by patient_id keeps an "expanded for the chronic case I'm working
@@ -105,6 +106,8 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
   // (tab switch) restores the user's last choice on this patient.
   const [expanded, setExpandedState] = useState<boolean>(() => readPersistedExpanded(patient.id));
   const [editing, setEditing] = useState(false);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const [overflows, setOverflows] = useState(false);
   const [draft, setDraft] = useState(patient.notes ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -119,6 +122,19 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
     },
     [patient.id],
   );
+
+  // The body renders markdown and images, so its height is known only once
+  // laid out, and changes with the width of the page.
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body || editing) return;
+    const measure = () => setOverflows(body.scrollHeight > COLLAPSED_MAX_PX + 4);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(body);
+    if (body.firstElementChild) observer.observe(body.firstElementChild);
+    return () => observer.disconnect();
+  }, [editing]);
 
   const hasContent = !!(patient.notes && patient.notes.trim().length > 0);
 
@@ -323,7 +339,7 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
             width: 8,
             height: 8,
             borderRadius: "50%",
-            background: "var(--bv-accent, #e96b1f)",
+            background: "var(--bv-spark)",
             flexShrink: 0,
           }}
         />
@@ -375,19 +391,6 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
           </span>
         )}
         <div style={{ marginLeft: "auto", display: "inline-flex", gap: "0.35rem" }}>
-          {hasContent && !editing && (
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setExpanded((v) => !v)}
-              aria-expanded={expanded}
-              aria-controls="bv-clinical-notes-body"
-              title={expanded ? t("collapseTitle") : t("expandTitle")}
-              style={{ fontSize: "0.78rem", padding: "0.2rem 0.55rem" }}
-            >
-              {expanded ? "▾" : "▸"} {expanded ? t("collapse") : t("expand")}
-            </button>
-          )}
           {canWrite && !editing && (
             <button
               type="button"
@@ -426,6 +429,7 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
       ) : hasContent ? (
         <>
           <div
+            ref={bodyRef}
             id="bv-clinical-notes-body"
             data-clinical-notes-sticky-body=""
             // Drives the COLLAPSED-only mobile max-height cap in globals.css
@@ -440,15 +444,17 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
               // the cut isn't a hard line. ``mask-image`` is widely
               // supported (incl. Safari 16+) and degrades to "no fade,
               // hard cut" on older browsers without a layout shift.
-              maskImage: expanded
-                ? "none"
-                : "linear-gradient(to bottom, black 60%, transparent 100%)",
-              WebkitMaskImage: expanded
-                ? "none"
-                : "linear-gradient(to bottom, black 60%, transparent 100%)",
+              maskImage:
+                expanded || !overflows
+                  ? "none"
+                  : "linear-gradient(to bottom, black 60%, transparent 100%)",
+              WebkitMaskImage:
+                expanded || !overflows
+                  ? "none"
+                  : "linear-gradient(to bottom, black 60%, transparent 100%)",
               // Only animate the COLLAPSE. Transitioning max-height to
               // ``none`` is unreliable on WebKit (iOS/mobile Safari): the
-              // value stays stuck at the collapsed 140px while overflow
+              // value stays stuck at the collapsed height while overflow
               // flips to visible, so the body spills out and (with the old
               // z-index) painted over the elements below — the mobile-only
               // "expanded memo overflows over other elements" bug. Disabling
@@ -464,54 +470,22 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
               ctx={`evidence:patient:${patient.id}`}
             />
           </div>
-          {/* Full-width footer toggle: a top-right "Espandi" was the only
-              affordance and clinicians complained it was awkward to reach.
-              The big bottom strip is the primary control now; the chevron
-              rotates 180° on expand for a clear state cue. */}
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            aria-expanded={expanded}
-            aria-controls="bv-clinical-notes-body"
-            title={expanded ? t("collapseTitle") : t("expandTitle")}
-            style={{
-              width: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "0.4rem",
-              padding: "0.45rem 0.85rem",
-              border: "none",
-              borderTop: "1px solid var(--bv-card-border)",
-              background: "transparent",
-              color: "inherit",
-              cursor: "pointer",
-              fontSize: "0.78rem",
-              borderBottomLeftRadius: "var(--bv-r-md)",
-              borderBottomRightRadius: "var(--bv-r-md)",
-              transition: "background 0.15s ease",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = "var(--bv-hover-bg, rgba(127,127,127,0.08))";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = "transparent";
-            }}
-          >
-            <span
-              aria-hidden
-              style={{
-                display: "inline-block",
-                fontSize: "0.85rem",
-                lineHeight: 1,
-                transition: "transform 0.2s ease",
-                transform: expanded ? "rotate(180deg)" : "rotate(0deg)",
-              }}
+          {/* The one toggle, along the whole bottom edge: at the top right
+              it was awkward to reach. Absent when there is nothing more to
+              show. */}
+          {(overflows || expanded) && (
+            <button
+              type="button"
+              className="memo__toggle"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              aria-controls="bv-clinical-notes-body"
+              title={expanded ? t("collapseTitle") : t("expandTitle")}
             >
-              ▾
-            </span>
-            <span>{expanded ? t("collapse") : t("expand")}</span>
-          </button>
+              <span aria-hidden className="header-menu__caret" />
+              {expanded ? t("collapse") : t("expand")}
+            </button>
+          )}
         </>
       ) : (
         <p

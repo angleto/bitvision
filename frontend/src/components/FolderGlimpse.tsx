@@ -146,7 +146,7 @@ function FolderGlyph({ size }: { size: number }) {
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      stroke="#e96b1f"
+      stroke="var(--bv-accent)"
       strokeWidth={1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -171,7 +171,7 @@ function PeekTile({
 }) {
   if (item.type === "study" && item.thumbnail_series_id) {
     return (
-      <div className={className} style={{ ...style, background: "#0a0d14" }}>
+      <div className={className} style={{ ...style, background: "var(--bv-image-bg)" }}>
         <SeriesThumbnail seriesId={item.thumbnail_series_id} modality={item.modality ?? null} />
       </div>
     );
@@ -183,7 +183,7 @@ function PeekTile({
     isThumbnailableDoc(item.mime_type ?? null, item.name)
   ) {
     return (
-      <div className={className} style={{ ...style, background: "#f4f4f5" }}>
+      <div className={className} style={{ ...style, background: "var(--bv-divider)" }}>
         <DocumentPeek
           patientId={patientId}
           docId={item.target_id}
@@ -218,7 +218,7 @@ function PeekTile({
           style={{
             fontSize: "0.66rem",
             fontWeight: 500,
-            color: "#444",
+            color: "var(--bv-fg-soft)",
             lineHeight: 1.2,
             overflow: "hidden",
             textOverflow: "ellipsis",
@@ -232,7 +232,9 @@ function PeekTile({
         {item.folder_descendant_count !== null &&
           item.folder_descendant_count !== undefined &&
           item.folder_descendant_count > 0 && (
-            <div style={{ fontSize: "0.6rem", color: "#888" }}>{item.folder_descendant_count}</div>
+            <div style={{ fontSize: "0.6rem", color: "var(--bv-muted)" }}>
+              {item.folder_descendant_count}
+            </div>
           )}
       </div>
     );
@@ -268,21 +270,21 @@ function isThumbnailableDoc(mime: string | null, filename: string): boolean {
 function tileBackground(kind: FolderPreviewEntry["type"]): string {
   switch (kind) {
     case "study":
-      return "#0a0d14";
+      return "var(--bv-image-bg)";
     case "series":
-      return "#0a0d14";
+      return "var(--bv-image-bg)";
     case "report":
-      return "#ecfdf5";
+      return "var(--bv-success-soft)";
     case "document":
-      return "#f5f5f4";
+      return "var(--bv-divider)";
     case "consultation":
-      return "#f3f0ff";
+      return "var(--bv-accent-soft)";
     case "annotation":
-      return "#fef3c7";
+      return "var(--bv-warning-soft)";
     case "folder":
-      return "#fff7e6";
+      return "var(--bv-accent-soft)";
     default:
-      return "#fff";
+      return "var(--bv-card-bg)";
   }
 }
 
@@ -351,17 +353,17 @@ function peekIconColor(kind: FolderPreviewEntry["type"]): string {
   switch (kind) {
     case "study":
     case "series":
-      return "#e2e8f0";
+      return "var(--bv-on-image)";
     case "report":
-      return "#059669";
+      return "var(--bv-success)";
     case "consultation":
-      return "#6d28d9";
+      return "var(--bv-accent)";
     case "annotation":
-      return "#854d0e";
+      return "var(--bv-warning)";
     case "folder":
-      return "#e96b1f";
+      return "var(--bv-accent)";
     default:
-      return "#475569";
+      return "var(--bv-muted)";
   }
 }
 
@@ -513,7 +515,7 @@ function SeriesThumbnail({
             top: 2,
             left: 2,
             background: "rgba(0,0,0,0.65)",
-            color: "#e6ecf3",
+            color: "var(--bv-on-image)",
             fontSize: "0.55rem",
             padding: "0 4px",
             borderRadius: 3,

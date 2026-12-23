@@ -25,11 +25,12 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import EditEventDialog from "@/components/EditEventDialog";
 import EvidenceContent from "@/components/EvidenceContent";
 import EvidenceEditor from "@/components/EvidenceEditor";
 import { useModal } from "@/components/ModalHost";
 import ReportContentDetail from "@/components/ReportContentDetail";
-import { ApiError } from "@/lib/api";
+import { ApiError, patientsApi } from "@/lib/api";
 import {
   type ClinicalEvent,
   type ProvenanceEvent,
@@ -40,6 +41,7 @@ import {
 } from "@/lib/api_records";
 import { authoritativeInstant, formatInZone } from "@/lib/event_dates";
 import { type EvidenceLinkViolation, parseEvidenceLinkError } from "@/lib/evidenceLinks";
+import { NO_POWERS, recordPowers } from "@/lib/recordPowers";
 
 interface Props {
   eventId: string;
@@ -54,11 +56,23 @@ export default function ClinicalEventContent({ eventId, initialEvent }: Props) {
   const router = useRouter();
   const modal = useModal();
   const t = useTranslations("clinicalEventDetail");
+  const tKind = useTranslations("fascicolo.v3.events.kindSingular");
   const locale = useLocale();
   const [event, setEvent] = useState<ClinicalEvent | null>(initialEvent ?? null);
   const [contents, setContents] = useState<ReportContent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [changing, setChanging] = useState(false);
+  // Whoever may only look gets no button that the server would refuse.
+  const [{ canWrite, canDelete }, setPowers] = useState(NO_POWERS);
+  const patientId = event?.patient_id;
+  useEffect(() => {
+    if (!patientId) return;
+    patientsApi
+      .detail(patientId)
+      .then((p) => setPowers(recordPowers(p)))
+      .catch(() => setPowers(NO_POWERS));
+  }, [patientId]);
   const [lastProv, setLastProv] = useState<ProvenanceEvent | null>(null);
 
   // Description edit state. ``editing`` flips the description block
@@ -70,16 +84,6 @@ export default function ClinicalEventContent({ eventId, initialEvent }: Props) {
   const [saveBusy, setSaveBusy] = useState(false);
   const [linkErrors, setLinkErrors] = useState<EvidenceLinkViolation[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
-
-  const KIND_KEY: Record<string, string> = {
-    imaging_study: "kindImaging",
-    surgical_procedure: "kindSurgical",
-    outpatient_visit: "kindOutpatient",
-    inpatient_admission: "kindInpatient",
-    lab_batch: "kindLab",
-    consultation_event: "kindConsult",
-    other: "kindOther",
-  };
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -347,33 +351,42 @@ export default function ClinicalEventContent({ eventId, initialEvent }: Props) {
           }}
         >
           <h1 style={{ margin: 0 }}>{event.title}</h1>
-          {event.kind !== "imaging_study" && (
-            <button
-              type="button"
-              onClick={() => void handleDelete()}
-              disabled={deleting}
-              style={{
-                background: "transparent",
-                border: "1px solid #c00",
-                color: "#c00",
-                borderRadius: 4,
-                padding: "0.35rem 0.75rem",
-                cursor: deleting ? "wait" : "pointer",
-                fontSize: "0.85rem",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {deleting ? t("deleteBusy") : t("deleteConfirmBtn")}
-            </button>
+          {canWrite && (
+            <div className="actions" style={{ margin: 0, gap: "var(--bv-s-2)" }}>
+              <button type="button" className="ghost" onClick={() => setChanging(true)}>
+                {t("change")}
+              </button>
+              {canDelete && event.kind !== "imaging_study" && (
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => void handleDelete()}
+                  disabled={deleting}
+                >
+                  {deleting ? t("deleteBusy") : t("deleteConfirmBtn")}
+                </button>
+              )}
+            </div>
           )}
         </div>
+        {changing && (
+          <EditEventDialog
+            event={event}
+            onClose={() => setChanging(false)}
+            onSaved={(updated) => {
+              setChanging(false);
+              setEvent(updated);
+            }}
+            onPartialSave={setEvent}
+          />
+        )}
         <p style={{ color: "var(--muted-fg, #666)", margin: "0.25rem 0" }}>
-          {KIND_KEY[event.kind] ? t(KIND_KEY[event.kind]) : event.kind}
+          {tKind(event.kind)}
           {/* The anchor instant when the row has one, in the event's own
            * zone; the bare DATE only for rows that genuinely have no time.
            * Printing the raw ``event_date`` showed an ISO string and hid
            * the hour the appointment actually carries. */}
-          {whenLabel ? ` — ${whenLabel}` : ""}
+          {whenLabel ? ` · ${whenLabel}` : ""}
           {event.body_part ? t("districtSuffix", { bodyPart: event.body_part }) : ""}
         </p>
 
@@ -390,6 +403,7 @@ export default function ClinicalEventContent({ eventId, initialEvent }: Props) {
           linkErrors={linkErrors}
           saveError={saveError}
           hasNarrative={hasNarrative}
+          canWrite={canWrite}
           t={t}
         />
 
@@ -494,6 +508,7 @@ interface DescriptionBlockProps {
   linkErrors: EvidenceLinkViolation[];
   saveError: string | null;
   hasNarrative: boolean;
+  canWrite: boolean;
   t: (key: string, params?: Record<string, string | number>) => string;
 }
 
@@ -510,6 +525,7 @@ function DescriptionBlock({
   linkErrors,
   saveError,
   hasNarrative,
+  canWrite,
   t,
 }: DescriptionBlockProps) {
   if (editing) {
@@ -562,25 +578,14 @@ function DescriptionBlock({
             fontSize: "0.92rem",
           }}
         >
-          {t("descriptionEmpty")}
+          {t(canWrite ? "descriptionEmpty" : "descriptionNone")}
         </p>
       )}
-      <button
-        type="button"
-        onClick={onStartEdit}
-        style={{
-          background: "transparent",
-          border: "1px solid var(--bv-card-border, #d0d5dd)",
-          color: "var(--bv-fg, #0f172a)",
-          borderRadius: 4,
-          padding: "0.25rem 0.6rem",
-          cursor: "pointer",
-          fontSize: "0.8rem",
-          marginTop: "0.25rem",
-        }}
-      >
-        {hasNarrative ? t("editDescription") : t("addDescription")}
-      </button>
+      {canWrite && (
+        <button type="button" className="ghost" onClick={onStartEdit}>
+          {hasNarrative ? t("editDescription") : t("addDescription")}
+        </button>
+      )}
     </div>
   );
 }
@@ -592,17 +597,8 @@ function LastEditedChip({
   prov: ProvenanceEvent;
   t: (key: string, params?: Record<string, string | number>) => string;
 }) {
-  // Format the timestamp using the browser locale; falls back to the
-  // raw ISO string if the input is malformed for any reason.
-  let when = prov.recorded_at;
-  try {
-    const d = new Date(prov.recorded_at);
-    if (!Number.isNaN(d.getTime())) {
-      when = d.toLocaleString();
-    }
-  } catch {
-    // keep raw
-  }
+  const locale = useLocale();
+  const when = formatInZone(prov.recorded_at, locale);
   const key =
     prov.agent_kind === "agent"
       ? "lastEditedAgent"

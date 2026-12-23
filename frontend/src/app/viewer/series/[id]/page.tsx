@@ -84,8 +84,13 @@ import { WL_BTN_STYLE } from "./viewerStyles";
 // labels, ROI stats, ...).
 const CornerstoneMPRLayout = dynamic(() => import("@/components/CornerstoneMPRLayout"), {
   ssr: false,
-  loading: () => <div style={{ padding: "2rem", color: "#bbb" }}>loading…</div>,
+  loading: () => <LayoutLoading />,
 });
+
+function LayoutLoading() {
+  const tv = useTranslations("viewer");
+  return <div style={{ padding: "2rem", color: "#bbb" }}>{tv("page.loadingShort")}</div>;
+}
 
 /** SUV variant the user can pick from the PET sidebar (Addendum C §5.3). */
 type SuvVariant = "bw" | "lbm-janma" | "lbm-james" | "bsa-mosteller" | "bsa-dubois" | "raw";
@@ -267,6 +272,8 @@ export default function SeriesViewerPage() {
   }, [params.id]);
   const { user } = useAuth();
   const tv = useTranslations("viewer");
+  const t2d = useTranslations("viewer2d");
+  const tm = useTranslations("markerList");
   const [series, setSeries] = useState<Series | null>(null);
   const [volume, setVolume] = useState<VolumeData | null>(null);
   const [volumeLoading, setVolumeLoading] = useState(false);
@@ -1544,87 +1551,87 @@ export default function SeriesViewerPage() {
       key: "z",
       ctrl: true,
       shift: false,
-      description: "Undo annotation",
+      description: tv("page.hkUndo"),
       handler: () => undoAnnotation(),
     },
     {
       key: "z",
       ctrl: true,
       shift: true,
-      description: "Redo annotation",
+      description: tv("page.hkRedo"),
       handler: () => redoAnnotation(),
     },
     {
       key: "ArrowUp",
-      description: "Previous slice",
+      description: tv("page.hkPrevSlice"),
       handler: () => stepSlice(-1),
       disabled: !volume,
     },
     {
       key: "ArrowDown",
-      description: "Next slice",
+      description: tv("page.hkNextSlice"),
       handler: () => stepSlice(1),
       disabled: !volume,
     },
     {
       key: "PageUp",
-      description: "Jump back 10 slices",
+      description: tv("page.hkBack10"),
       handler: () => stepSlice(-10),
       disabled: !volume,
     },
     {
       key: "PageDown",
-      description: "Jump forward 10 slices",
+      description: tv("page.hkForward10"),
       handler: () => stepSlice(10),
       disabled: !volume,
     },
     {
       key: "+",
-      description: "Zoom in",
+      description: tv("page.hkZoomIn"),
       handler: () => dispatchViewportZoom(1.1),
     },
     {
       key: "=",
-      description: "Zoom in (same row as +)",
+      description: tv("page.hkZoomInAlt"),
       handler: () => dispatchViewportZoom(1.1),
     },
     {
       key: "-",
-      description: "Zoom out",
+      description: tv("page.hkZoomOut"),
       handler: () => dispatchViewportZoom(0.9),
     },
     {
       key: "0",
-      description: "Reset zoom & pan",
+      description: tv("page.hkResetView"),
       handler: () => dispatchViewportResetView(),
     },
     {
       key: "ArrowLeft",
-      description: "Narrow window width",
+      description: tv("page.hkNarrow"),
       handler: () => adjustWindow(0, -25),
       disabled: !volume,
     },
     {
       key: "ArrowRight",
-      description: "Widen window width",
+      description: tv("page.hkWiden"),
       handler: () => adjustWindow(0, 25),
       disabled: !volume,
     },
     {
       key: "[",
-      description: "Lower window center",
+      description: tv("page.hkLower"),
       handler: () => adjustWindow(-25, 0),
       disabled: !volume,
     },
     {
       key: "]",
-      description: "Raise window center",
+      description: tv("page.hkRaise"),
       handler: () => adjustWindow(25, 0),
       disabled: !volume,
     },
     {
       key: "w",
-      description: "Reset window / level",
+      description: tv("page.hkResetWl"),
       handler: () => {
         mprRef.current?.resetWL();
         nudgeRerender();
@@ -1632,7 +1639,7 @@ export default function SeriesViewerPage() {
     },
     {
       key: "i",
-      description: "Invert colors",
+      description: tv("page.hkInvert"),
       handler: () => {
         if (!mprRef.current) return;
         mprRef.current.setInvert(!mprRef.current.invert);
@@ -1641,49 +1648,49 @@ export default function SeriesViewerPage() {
     },
     {
       key: "r",
-      description: "Rotate 90°",
+      description: tv("page.hkRotate"),
       handler: () => mprRef.current?.rotateAll(),
     },
     {
       key: "f",
-      description: "Flip horizontally",
+      description: tv("page.hkFlipH"),
       handler: () => mprRef.current?.flipHAll(),
     },
     {
       key: "f",
       shift: true,
-      description: "Flip vertically",
+      description: tv("page.hkFlipV"),
       handler: () => mprRef.current?.flipVAll(),
     },
     {
       key: "1",
-      description: "Toggle axial viewport",
+      description: tv("page.hkAxial"),
       handler: () => togglePane(showAxial, setShowAxial),
     },
     {
       key: "2",
-      description: "Toggle sagittal viewport",
+      description: tv("page.hkSagittal"),
       handler: () => togglePane(showSagittal, setShowSagittal),
     },
     {
       key: "3",
-      description: "Toggle coronal viewport",
+      description: tv("page.hkCoronal"),
       handler: () => togglePane(showCoronal, setShowCoronal),
     },
     {
       key: "4",
-      description: "Toggle 3D viewport",
+      description: tv("page.hk3d"),
       handler: () => togglePane(show3D, setShow3D),
     },
     {
       key: " ",
-      description: "Play / pause cine",
+      description: tv("page.hkCine"),
       handler: () => setCineActive((v) => !v),
       disabled: !volume,
     },
     {
       key: "Escape",
-      description: "Close help / blur focus",
+      description: tv("page.hkEscape"),
       handler: () => {
         if (helpOpen) {
           setHelpOpen(false);
@@ -1694,23 +1701,23 @@ export default function SeriesViewerPage() {
     },
     {
       key: "?",
-      description: "Show this help overlay",
+      description: tv("page.hkHelp"),
       handler: () => setHelpOpen((v) => !v),
     },
     {
       key: "/",
-      description: "Show this help overlay",
+      description: tv("page.hkHelp"),
       handler: () => setHelpOpen((v) => !v),
     },
     {
       key: "l",
-      description: "Toggle Lens probe",
+      description: tv("page.hkLens"),
       handler: () => setActiveTool((cur) => (cur === "measure-lens" ? null : "measure-lens")),
       disabled: !volume,
     },
     {
       key: "s",
-      description: "Toggle click-to-segment (MedSAM)",
+      description: tv("page.hkSegment"),
       handler: () => setActiveTool((cur) => (cur === "segment" ? null : "segment")),
       disabled: !volume,
     },
@@ -1720,31 +1727,31 @@ export default function SeriesViewerPage() {
 
   const helpSections: HotkeyHelpSection[] = [
     {
-      title: "Navigation",
+      title: tv("page.helpNavigation"),
       bindings: hotkeyBindings.filter((b) =>
         ["ArrowUp", "ArrowDown", "PageUp", "PageDown", " "].includes(b.key),
       ),
     },
     {
-      title: "Zoom & pan",
+      title: tv("page.helpZoom"),
       bindings: hotkeyBindings.filter((b) => ["+", "=", "-", "0"].includes(b.key)),
     },
     {
-      title: "Window / Level",
+      title: tv("page.helpWindow"),
       bindings: hotkeyBindings.filter((b) =>
         ["ArrowLeft", "ArrowRight", "[", "]", "w", "i"].includes(b.key),
       ),
     },
     {
-      title: "Orientation",
+      title: tv("page.helpOrientation"),
       bindings: hotkeyBindings.filter((b) => ["r", "f"].includes(b.key)),
     },
     {
-      title: "Layout",
+      title: tv("page.helpLayout"),
       bindings: hotkeyBindings.filter((b) => ["1", "2", "3", "4"].includes(b.key)),
     },
     {
-      title: "General",
+      title: tv("page.helpGeneral"),
       bindings: hotkeyBindings.filter((b) => ["Escape", "?", "/"].includes(b.key)),
     },
   ];
@@ -1904,7 +1911,7 @@ export default function SeriesViewerPage() {
           </button>
         ))}
       </div>
-      <h2>Color map</h2>
+      <h2>{tv("page.colorMap")}</h2>
       <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap", alignItems: "center" }}>
         {(vrShowAllPresets ? ALL_PRESETS : presetsForModality(series?.modality)).map((p) => (
           <button
@@ -1927,14 +1934,14 @@ export default function SeriesViewerPage() {
           onClick={() => setVrShowAllPresets(!vrShowAllPresets)}
           title={
             vrShowAllPresets
-              ? "Restore the modality-tailored shortlist"
-              : `Show all ${ALL_PRESETS.length} presets (CT + MR + PET + generic)`
+              ? tv("page.presetsShortlistHelp")
+              : tv("page.presetsAllHelp", { count: ALL_PRESETS.length })
           }
         >
-          {vrShowAllPresets ? "− less" : "+ all"}
+          {vrShowAllPresets ? tv("page.presetsLess") : tv("page.presetsAll")}
         </button>
       </div>
-      <h2>Blend mode</h2>
+      <h2>{tv("page.blendMode")}</h2>
       <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
         {(["composite", "mip", "minip", "average"] as BlendMode[]).map((m) => (
           <button
@@ -1946,11 +1953,11 @@ export default function SeriesViewerPage() {
               volumeViewerRef.current?.setBlendMode(m);
             }}
           >
-            {m === "mip" ? "MIP" : m === "minip" ? "MinIP" : m}
+            {m === "mip" ? "MIP" : m === "minip" ? "MinIP" : tv(`page.blend.${m}`)}
           </button>
         ))}
       </div>
-      <h2>Opacity</h2>
+      <h2>{tv("page.opacity")}</h2>
       <input
         type="range"
         min={-50}
@@ -1999,7 +2006,7 @@ export default function SeriesViewerPage() {
       )}
       <Vr3DColorEditor value={vrCustomColors} onChange={setVrCustomColors} />
       {volume && <Vr3DCropBox value={vrCropBox} onChange={setVrCropBox} />}
-      <h2>Ray quality</h2>
+      <h2>{tv("page.rayQuality")}</h2>
       <input
         type="range"
         min={0.2}
@@ -2012,7 +2019,7 @@ export default function SeriesViewerPage() {
           volumeViewerRef.current?.setSampleDistance(v);
         }}
       />
-      <h2>Lighting</h2>
+      <h2>{tv("page.lighting")}</h2>
       <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
         <button
           type="button"
@@ -2022,7 +2029,7 @@ export default function SeriesViewerPage() {
             volumeViewerRef.current?.setShade(!vrShade);
           }}
         >
-          {vrShade ? "Shading ON" : "Shading OFF"}
+          {vrShade ? tv("page.shadingOn") : tv("page.shadingOff")}
         </button>
         <button
           type="button"
@@ -2038,19 +2045,19 @@ export default function SeriesViewerPage() {
               volumeViewerRef.current?.setShade(true);
             }
           }}
-          title="Gradient-opacity + stronger specular — approximation of cinematic rendering"
+          title={tv("page.cinematicHelp")}
         >
-          {vrCinematic ? "Cinematic ON" : "Cinematic OFF"}
+          {vrCinematic ? tv("page.cinematicOn") : tv("page.cinematicOff")}
         </button>
         <button
           type="button"
           className="viewer-btn"
           onClick={() => volumeViewerRef.current?.resetCamera()}
         >
-          Reset camera
+          {tv("page.resetCamera")}
         </button>
       </div>
-      <h2>Camera presets</h2>
+      <h2>{tv("page.cameraPresets")}</h2>
       <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap" }}>
         {["anterior", "posterior", "left", "right", "superior", "inferior"].map((p) => (
           <button
@@ -2060,11 +2067,11 @@ export default function SeriesViewerPage() {
             style={{ fontSize: "0.65rem", padding: "0.15rem 0.4rem" }}
             onClick={() => volumeViewerRef.current?.setCameraPreset(p)}
           >
-            {p}
+            {tv(`page.camera.${p}`)}
           </button>
         ))}
       </div>
-      <h2>Background</h2>
+      <h2>{tv("page.background")}</h2>
       <input
         type="color"
         value="#0a0d14"
@@ -2143,10 +2150,12 @@ export default function SeriesViewerPage() {
       )}
       {volume && (
         <>
-          <h2>Export STL</h2>
+          <h2>{tv("page.exportStl")}</h2>
           <div className="card" style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
             <label className="meta" style={{ fontSize: "0.7rem" }}>
-              Iso value: {stlIso ?? Math.round((volume.range[0] + volume.range[1]) / 2)}
+              {tv("page.isoValue", {
+                value: String(stlIso ?? Math.round((volume.range[0] + volume.range[1]) / 2)),
+              })}
               <input
                 type="range"
                 min={Math.floor(volume.range[0])}
@@ -2162,7 +2171,7 @@ export default function SeriesViewerPage() {
               onClick={async () => {
                 if (!volume) return;
                 setStlBusy(true);
-                setStlStatus("extracting isosurface…");
+                setStlStatus(tv("page.stlExtracting"));
                 try {
                   const iso = stlIso ?? (volume.range[0] + volume.range[1]) / 2;
                   const res = await extractAndDownloadStl(
@@ -2175,18 +2184,22 @@ export default function SeriesViewerPage() {
                     `series-${params.id}-iso${Math.round(iso)}.stl`,
                   );
                   setStlStatus(
-                    `exported ${res.triangleCount.toLocaleString()} triangles · ` +
-                      `${(res.bytes / 1024).toFixed(0)} KiB`,
+                    tv("page.stlExported", {
+                      n: res.triangleCount,
+                      kib: (res.bytes / 1024).toFixed(0),
+                    }),
                   );
                 } catch (e) {
-                  setStlStatus(`failed: ${e instanceof Error ? e.message : String(e)}`);
+                  setStlStatus(
+                    tv("page.stlFailed", { detail: e instanceof Error ? e.message : String(e) }),
+                  );
                 } finally {
                   setStlBusy(false);
                 }
               }}
               style={{ opacity: stlBusy ? 0.6 : 1 }}
             >
-              {stlBusy ? "Working…" : "Export isosurface as STL"}
+              {stlBusy ? tv("page.working") : tv("page.stlExport")}
             </button>
             {stlStatus && (
               <div className="meta" style={{ fontSize: "0.65rem" }}>
@@ -2407,11 +2420,11 @@ export default function SeriesViewerPage() {
                   return (
                     <>
                       <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                        <span>Full-res HD</span>
+                        <span>{tv("page.fullRes")}</span>
                         <span style={{ color: stalled ? "#f0a868" : "#94a3b8" }}>
                           {pct != null ? `${pct}% · ` : ""}
                           {mb} MB
-                          {stalled ? " · rete lenta…" : ""}
+                          {stalled ? ` · ${tv("page.slowNetwork")}` : ""}
                         </span>
                       </div>
                       <div
@@ -2487,8 +2500,13 @@ export default function SeriesViewerPage() {
                     <>
                       <div style={{ fontSize: "0.95rem" }}>
                         {loadProgress
-                          ? `Downloading volume… ${pct != null ? `${pct}% · ` : ""}${(loadProgress.loaded / 1_048_576).toFixed(1)} MB${stalled ? " · rete lenta…" : ""}`
-                          : `Building volume from ${instCount} slices… ${elapsedSec}s`}
+                          ? tv("page.downloadingVolume", {
+                              progress: `${pct != null ? `${pct}% · ` : ""}${(loadProgress.loaded / 1_048_576).toFixed(1)} MB${stalled ? ` · ${tv("page.slowNetwork")}` : ""}`,
+                            })
+                          : tv("page.buildingVolume", {
+                              count: String(instCount),
+                              seconds: String(elapsedSec),
+                            })}
                       </div>
                       <div
                         style={{
@@ -2527,7 +2545,10 @@ export default function SeriesViewerPage() {
                         {loadProgress
                           ? `${(loadProgress.loaded / 1_048_576).toFixed(1)} MB · ${loadProgress.elapsed.toFixed(0)}s`
                           : estMiB > 0
-                            ? `estimated ~${estMiB.toFixed(0)} MB · ${elapsedSec}s`
+                            ? tv("page.estimatedSize", {
+                                mb: estMiB.toFixed(0),
+                                seconds: String(elapsedSec),
+                              })
                             : `${elapsedSec}s`}
                       </div>
                     </>
@@ -2573,7 +2594,7 @@ export default function SeriesViewerPage() {
                     {tv("volumeErrorTitle")}
                   </h2>
                   <p style={{ color: "#c5cdd9", fontSize: "0.92rem", marginBottom: "1rem" }}>
-                    {err}
+                    {err === "load failed" ? tv("page.loadFailed") : err}
                   </p>
                   {series?.study_id && (
                     <Link
@@ -2780,7 +2801,7 @@ export default function SeriesViewerPage() {
                   color: "#666",
                 }}
               >
-                loading…
+                {tv("page.loadingShort")}
               </div>
             )}
             <div
@@ -2803,13 +2824,13 @@ export default function SeriesViewerPage() {
                 className="viewer-chip-btn"
                 onClick={toggleAiOverlay}
                 aria-pressed={showAiOverlay}
-                aria-label={showAiOverlay ? "Nascondi annotazioni AI" : "Mostra annotazioni AI"}
+                aria-label={showAiOverlay ? tv("page.hideAi") : tv("page.showAi")}
                 title={
                   overlayMarkers.length === 0
-                    ? "Nessuna annotazione AI da mostrare"
+                    ? tv("page.noAi")
                     : showAiOverlay
-                      ? `Nascondi ${overlayMarkers.length} annotazioni AI`
-                      : `Mostra ${overlayMarkers.length} annotazioni AI`
+                      ? tv("page.hideAiN", { n: overlayMarkers.length })
+                      : tv("page.showAiN", { n: overlayMarkers.length })
                 }
                 style={{
                   opacity: overlayMarkers.length === 0 ? 0.55 : 1,
@@ -2827,8 +2848,8 @@ export default function SeriesViewerPage() {
                   onClick={() => {
                     void toggleFs();
                   }}
-                  aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-                  title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+                  aria-label={isFullscreen ? tv("page.exitFs") : tv("page.enterFs")}
+                  title={isFullscreen ? tv("page.exitFs") : tv("page.fullscreen")}
                 >
                   {isFullscreen ? "⤢" : "⛶"}
                 </button>
@@ -2837,8 +2858,8 @@ export default function SeriesViewerPage() {
                 type="button"
                 className="viewer-chip-btn"
                 onClick={() => setSidebarOpen(!sidebarOpen)}
-                aria-label={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
-                title={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
+                aria-label={sidebarOpen ? tv("page.hideSidebar") : tv("page.showSidebar")}
+                title={sidebarOpen ? tv("page.hideSidebar") : tv("page.showSidebar")}
               >
                 {sidebarOpen ? "»" : "«"}
               </button>
@@ -2858,7 +2879,7 @@ export default function SeriesViewerPage() {
                           {
                             label: tv("chipPet"),
                             match: "pet-info",
-                            title: "SUV factor + provenance PET",
+                            title: tv("page.petChipTitle"),
                           },
                         ]
                       : []),
@@ -2900,11 +2921,11 @@ export default function SeriesViewerPage() {
                       </Link>
                     </div>
                     <h2>
-                      {series.modality ?? "series"}
+                      {series.modality ?? tv("page.series")}
                       {series.body_part_examined ? ` · ${series.body_part_examined}` : ""}
                     </h2>
                     <div className="card">
-                      <div>{series.series_description ?? "(no description)"}</div>
+                      <div>{series.series_description ?? tv("page.noDescription")}</div>
                       <div className="meta" style={{ marginTop: "0.5rem" }}>
                         <span className="badges" style={{ marginLeft: 0 }}>
                           <span
@@ -2914,12 +2935,12 @@ export default function SeriesViewerPage() {
                               color: "#fff",
                             }}
                           >
-                            primary
+                            {tv("page.primaryBadge")}
                           </span>
                           {series.modality && <span className="badge">{series.modality}</span>}
                         </span>{" "}
-                        #{series.series_number ?? "?"} · {series.received_instance_count} instance
-                        {series.received_instance_count === 1 ? "" : "s"}
+                        #{series.series_number ?? "?"} ·{" "}
+                        {tv("page.instances", { n: series.received_instance_count })}
                       </div>
                     </div>
                     {csFusionSeriesMeta && (
@@ -2930,7 +2951,9 @@ export default function SeriesViewerPage() {
                           borderStyle: "dashed",
                         }}
                       >
-                        <div>{csFusionSeriesMeta.series_description ?? "(no description)"}</div>
+                        <div>
+                          {csFusionSeriesMeta.series_description ?? tv("page.noDescription")}
+                        </div>
                         <div className="meta" style={{ marginTop: "0.5rem" }}>
                           <span className="badges" style={{ marginLeft: 0 }}>
                             <span
@@ -2941,15 +2964,14 @@ export default function SeriesViewerPage() {
                                 border: "1px solid var(--bv-accent, #e96b1f)",
                               }}
                             >
-                              fusion overlay
+                              {tv("page.fusionBadge")}
                             </span>
                             {csFusionSeriesMeta.modality && (
                               <span className="badge">{csFusionSeriesMeta.modality}</span>
                             )}
                           </span>{" "}
                           #{csFusionSeriesMeta.series_number ?? "?"} ·{" "}
-                          {csFusionSeriesMeta.received_instance_count} instance
-                          {csFusionSeriesMeta.received_instance_count === 1 ? "" : "s"}
+                          {tv("page.instances", { n: csFusionSeriesMeta.received_instance_count })}
                         </div>
                       </div>
                     )}
@@ -2969,11 +2991,9 @@ export default function SeriesViewerPage() {
                         borderLeft: "3px solid #f59e0b",
                       }}
                     >
-                      <strong style={{ fontSize: "0.82rem" }}>Dynamic 4D study</strong>
+                      <strong style={{ fontSize: "0.82rem" }}>{tv("page.dynamicTitle")}</strong>
                       <p className="meta" style={{ margin: "0.2rem 0 0", fontSize: "0.7rem" }}>
-                        Series carries {petDisplayMeta.n_time_frames} temporal frames. The viewer is
-                        showing the first frame only; dynamic time-activity navigation is not yet
-                        wired in this build.
+                        {tv("page.dynamicBody", { n: String(petDisplayMeta.n_time_frames) })}
                       </p>
                     </div>
                   )}
@@ -2995,13 +3015,9 @@ export default function SeriesViewerPage() {
                           borderLeft: "3px solid #dc2626",
                         }}
                       >
-                        <strong style={{ fontSize: "0.82rem" }}>
-                          Coregistration not guaranteed
-                        </strong>
+                        <strong style={{ fontSize: "0.82rem" }}>{tv("page.coregTitle")}</strong>
                         <p className="meta" style={{ margin: "0.2rem 0 0", fontSize: "0.7rem" }}>
-                          Primary and fusion series have different FrameOfReferenceUIDs. The overlay
-                          is rendered assuming a shared coordinate system, which may misalign
-                          anatomy by several voxels. Verify before reading lesion locations.
+                          {tv("page.coregBody")}
                         </p>
                       </div>
                     )}
@@ -3021,15 +3037,11 @@ export default function SeriesViewerPage() {
                       sectionId="pet-info"
                       title="PET"
                       defaultOpen={true}
-                      hint={
-                        petDisplayMeta
-                          ? "Tracer / SUV variant / colormap / display range / threshold / EARL"
-                          : "Loading PET metadata…"
-                      }
+                      hint={petDisplayMeta ? tv("page.petHint") : tv("page.loadingPet")}
                     >
                       {!petDisplayMeta && (
                         <p className="meta" style={{ fontSize: "0.78rem", marginTop: "0.4rem" }}>
-                          Loading PET metadata…
+                          {tv("page.loadingPet")}
                         </p>
                       )}
                       {petDisplayMeta && (
@@ -3043,13 +3055,15 @@ export default function SeriesViewerPage() {
                               fontSize: "0.78rem",
                             }}
                           >
-                            <strong style={{ fontSize: "0.82rem" }}>SUV variant</strong>
+                            <strong style={{ fontSize: "0.82rem" }}>{tv("page.suvVariant")}</strong>
                             <p
                               className="meta"
                               style={{ margin: "0.2rem 0 0.4rem", fontSize: "0.7rem" }}
                             >
-                              Choose how the viewer normalises pixel activity for HUD and ROI stats.
-                              {petDisplayMeta.tracer ? ` Tracer: ${petDisplayMeta.tracer}.` : ""}
+                              {tv("page.suvVariantHelp")}
+                              {petDisplayMeta.tracer
+                                ? ` ${tv("page.tracer", { tracer: petDisplayMeta.tracer })}`
+                                : ""}
                             </p>
                             <select
                               value={suvVariant}
@@ -3057,37 +3071,48 @@ export default function SeriesViewerPage() {
                               style={{ width: "100%", fontSize: "0.78rem" }}
                             >
                               <option value="bw" disabled={petDisplayMeta.suv_factor_bw == null}>
-                                SUV-BW {petDisplayMeta.suv_factor_bw == null ? "(n/a)" : ""}
+                                SUV-BW{" "}
+                                {petDisplayMeta.suv_factor_bw == null
+                                  ? tv("page.notAvailable")
+                                  : ""}
                               </option>
                               <option
                                 value="lbm-janma"
                                 disabled={petDisplayMeta.suv_factor_lbm_janmahasatian == null}
                               >
                                 SUL · Janmahasatian (PERCIST){" "}
-                                {petDisplayMeta.suv_factor_lbm_janmahasatian == null ? "(n/a)" : ""}
+                                {petDisplayMeta.suv_factor_lbm_janmahasatian == null
+                                  ? tv("page.notAvailable")
+                                  : ""}
                               </option>
                               <option
                                 value="lbm-james"
                                 disabled={petDisplayMeta.suv_factor_lbm_james == null}
                               >
                                 SUL · James{" "}
-                                {petDisplayMeta.suv_factor_lbm_james == null ? "(n/a)" : ""}
+                                {petDisplayMeta.suv_factor_lbm_james == null
+                                  ? tv("page.notAvailable")
+                                  : ""}
                               </option>
                               <option
                                 value="bsa-mosteller"
                                 disabled={petDisplayMeta.suv_factor_bsa_mosteller == null}
                               >
                                 SUV-BSA · Mosteller{" "}
-                                {petDisplayMeta.suv_factor_bsa_mosteller == null ? "(n/a)" : ""}
+                                {petDisplayMeta.suv_factor_bsa_mosteller == null
+                                  ? tv("page.notAvailable")
+                                  : ""}
                               </option>
                               <option
                                 value="bsa-dubois"
                                 disabled={petDisplayMeta.suv_factor_bsa_dubois == null}
                               >
                                 SUV-BSA · Du Bois{" "}
-                                {petDisplayMeta.suv_factor_bsa_dubois == null ? "(n/a)" : ""}
+                                {petDisplayMeta.suv_factor_bsa_dubois == null
+                                  ? tv("page.notAvailable")
+                                  : ""}
                               </option>
-                              <option value="raw">Raw pixel value (Bq/mL)</option>
+                              <option value="raw">{tv("page.rawValue")}</option>
                             </select>
                             {petDisplayMeta.suv_warnings &&
                               petDisplayMeta.suv_warnings.length > 0 && (
@@ -3130,9 +3155,7 @@ export default function SeriesViewerPage() {
                                       color: "#fbbf24",
                                     }}
                                   >
-                                    Showing raw pixel values (Bq/mL). SUV scaling is disabled, so
-                                    SUV-based display range and threshold controls are unavailable.
-                                    Pick a SUV variant (BW / SUL / BSA) to re-enable them.
+                                    {tv("page.rawNotice")}
                                   </div>
                                 );
                               }
@@ -3147,9 +3170,7 @@ export default function SeriesViewerPage() {
                                       color: "#fca5a5",
                                     }}
                                   >
-                                    No factor for {suvVariant.toUpperCase()} — variant unavailable
-                                    for this series. Required DICOM tags (height for LBM/BSA, sex
-                                    for LBM) are missing in the header.
+                                    {tv("page.noFactor", { variant: suvVariant.toUpperCase() })}
                                   </div>
                                 );
                               }
@@ -3158,9 +3179,7 @@ export default function SeriesViewerPage() {
                                   className="meta"
                                   style={{ marginTop: "0.4rem", fontSize: "0.7rem" }}
                                 >
-                                  Scaling factor: {f.toExponential(3)} (Bq/mL → SUV). Variant
-                                  changes also re-window the PT volume when a SUV display range or
-                                  threshold is active.
+                                  {tv("page.scalingFactor", { factor: f.toExponential(3) })}
                                 </div>
                               );
                             })()}
@@ -3183,7 +3202,7 @@ export default function SeriesViewerPage() {
                                   fontWeight: 600,
                                 }}
                               >
-                                PET colormap
+                                {tv("page.petColormap")}
                               </div>
                               <div
                                 style={{
@@ -3196,7 +3215,7 @@ export default function SeriesViewerPage() {
                                 {[
                                   ["hot-iron", "Hot iron"],
                                   ["rainbow", "Rainbow"],
-                                  ["inverse-gray", "Inverse gray"],
+                                  ["inverse-gray", tv("page.inverseGray")],
                                   ["hot-metal", "Hot metal"],
                                 ].map(([id, label]) => (
                                   <button
@@ -3237,7 +3256,7 @@ export default function SeriesViewerPage() {
                                   fontWeight: 600,
                                 }}
                               >
-                                SUV display range
+                                {tv("page.suvRange")}
                               </div>
                               <div
                                 style={{
@@ -3299,7 +3318,7 @@ export default function SeriesViewerPage() {
                                     }
                                   }}
                                 >
-                                  Auto
+                                  {tv("page.auto")}
                                 </button>
                               </div>
                             </div>
@@ -3323,16 +3342,13 @@ export default function SeriesViewerPage() {
                                   fontWeight: 600,
                                 }}
                               >
-                                SUV threshold (hide outside range)
+                                {tv("page.suvThreshold")}
                               </div>
                               <p
                                 className="meta"
                                 style={{ margin: "0.2rem 0", fontSize: "0.7rem" }}
                               >
-                                Suppresses voxels with SUV outside [lo, hi]. Use it to mute
-                                physiological uptake (kidneys / bladder ≳ 10, brain ≳ 8, liver
-                                background ≈ 2-3) and isolate metabolically relevant findings.
-                                Display-only — ROI stats and hot-spot detection are unaffected.
+                                {tv("page.suvThresholdHelp")}
                               </p>
                               {suvVariant === "raw" ||
                               pickActiveSuvFactor(petDisplayMeta, suvVariant) == null ? (
@@ -3346,8 +3362,7 @@ export default function SeriesViewerPage() {
                                     background: "rgba(251, 191, 36, 0.08)",
                                   }}
                                 >
-                                  SUV threshold needs a quantitative variant (BW / SUL / BSA).
-                                  Switch the variant above to enable this control.
+                                  {tv("page.suvNeedsVariant")}
                                 </div>
                               ) : (
                                 <>
@@ -3361,10 +3376,10 @@ export default function SeriesViewerPage() {
                                   >
                                     {(
                                       [
-                                        { label: "Off", lo: null, hi: null },
-                                        { label: "≥ 1.5 (clean MIP)", lo: 1.5, hi: null },
+                                        { label: tv("page.off"), lo: null, hi: null },
+                                        { label: tv("page.cleanMip"), lo: 1.5, hi: null },
                                         { label: "≥ 2.5 (PERCIST)", lo: 2.5, hi: null },
-                                        { label: "≥ 4 (high uptake)", lo: 4.0, hi: null },
+                                        { label: tv("page.highUptake"), lo: 4.0, hi: null },
                                         { label: "2.5 – 25", lo: 2.5, hi: 25 },
                                       ] as const
                                     ).map((preset) => {
@@ -3418,7 +3433,7 @@ export default function SeriesViewerPage() {
                                     <label
                                       style={{ display: "flex", alignItems: "center", gap: 3 }}
                                     >
-                                      SUV lo
+                                      {tv("page.suvLo")}
                                       <input
                                         type="number"
                                         min={0}
@@ -3431,7 +3446,7 @@ export default function SeriesViewerPage() {
                                     <label
                                       style={{ display: "flex", alignItems: "center", gap: 3 }}
                                     >
-                                      SUV hi
+                                      {tv("page.suvHi")}
                                       <input
                                         type="number"
                                         min={0}
@@ -3456,7 +3471,7 @@ export default function SeriesViewerPage() {
                                         setSuvHide({ lo, hi });
                                       }}
                                     >
-                                      Apply
+                                      {tv("page.apply")}
                                     </button>
                                     {suvHide && (
                                       <button
@@ -3465,7 +3480,7 @@ export default function SeriesViewerPage() {
                                         style={{ fontSize: "0.7rem", padding: "0.15rem 0.45rem" }}
                                         onClick={() => setSuvHide(null)}
                                       >
-                                        Clear
+                                        {tv("page.clear")}
                                       </button>
                                     )}
                                   </div>
@@ -3486,16 +3501,13 @@ export default function SeriesViewerPage() {
                                     }}
                                   >
                                     <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                                      PERCIST helper
+                                      {tv("page.percistHelper")}
                                     </div>
                                     <div
                                       className="meta"
                                       style={{ fontSize: "0.68rem", marginBottom: 6 }}
                                     >
-                                      Draw a Sphere ROI (~15 mm radius) in unaffected right-lobe
-                                      liver, then click "Use last sphere". Computes the PERCIST
-                                      measurable-lesion floor (1.5 × mean + 2 × SD). Manual paste
-                                      still works when no PET SUV factor is available.
+                                      {tv("page.percistHelp")}
                                     </div>
                                     {(() => {
                                       // Pick the most-recent sphere ROI that has
@@ -3522,12 +3534,13 @@ export default function SeriesViewerPage() {
                                           disabled={disabled}
                                           title={
                                             disabled
-                                              ? "Draw a Sphere ROI on a PET series to enable"
-                                              : `Pull SUVmean ${sphereWithSuv?.suv?.mean?.toFixed(
-                                                  2,
-                                                )} ± ${sphereWithSuv?.suv?.sd?.toFixed(
-                                                  2,
-                                                )} from the last sphere ROI`
+                                              ? tv("page.percistDisabled")
+                                              : tv("page.percistPull", {
+                                                  mean: String(
+                                                    sphereWithSuv?.suv?.mean?.toFixed(2),
+                                                  ),
+                                                  sd: String(sphereWithSuv?.suv?.sd?.toFixed(2)),
+                                                })
                                           }
                                           style={{
                                             fontSize: "0.7rem",
@@ -3544,7 +3557,7 @@ export default function SeriesViewerPage() {
                                             setPercistLiverSd(sd.toFixed(2));
                                           }}
                                         >
-                                          Use last sphere as liver ref
+                                          {tv("page.percistUse")}
                                         </button>
                                       );
                                     })()}
@@ -3559,7 +3572,7 @@ export default function SeriesViewerPage() {
                                       <label
                                         style={{ display: "flex", alignItems: "center", gap: 3 }}
                                       >
-                                        Liver SUVmean
+                                        {tv("page.liverMean")}
                                         <input
                                           type="number"
                                           min={0}
@@ -3572,7 +3585,7 @@ export default function SeriesViewerPage() {
                                       <label
                                         style={{ display: "flex", alignItems: "center", gap: 3 }}
                                       >
-                                        Liver SD
+                                        {tv("page.liverSd")}
                                         <input
                                           type="number"
                                           min={0}
@@ -3600,7 +3613,7 @@ export default function SeriesViewerPage() {
                                           setSuvHideDraftHi("");
                                         }}
                                       >
-                                        Apply 1.5×mean + 2×SD
+                                        {tv("page.percistApply")}
                                       </button>
                                     </div>
                                     {(() => {
@@ -3613,7 +3626,9 @@ export default function SeriesViewerPage() {
                                           className="meta"
                                           style={{ marginTop: 4, fontSize: "0.68rem" }}
                                         >
-                                          Threshold: SUV ≥ {(1.5 * m + 2 * sd).toFixed(2)}
+                                          {tv("page.threshold", {
+                                            value: (1.5 * m + 2 * sd).toFixed(2),
+                                          })}
                                         </div>
                                       );
                                     })()}
@@ -3627,9 +3642,12 @@ export default function SeriesViewerPage() {
                                         color: "#a3e635",
                                       }}
                                     >
-                                      Active: hide SUV {"<"} {suvHide.lo.toFixed(2)}
+                                      {tv("page.activeBelow", {
+                                        below: "<",
+                                        lo: suvHide.lo.toFixed(2),
+                                      })}
                                       {suvHide.hi != null
-                                        ? ` and SUV > ${suvHide.hi.toFixed(2)}`
+                                        ? tv("page.activeAbove", { hi: suvHide.hi.toFixed(2) })
                                         : ""}
                                       .
                                     </div>
@@ -3646,16 +3664,13 @@ export default function SeriesViewerPage() {
                                   fontWeight: 600,
                                 }}
                               >
-                                EARL harmonisation
+                                {tv("page.earl")}
                               </div>
                               <p
                                 className="meta"
                                 style={{ margin: "0.2rem 0", fontSize: "0.7rem" }}
                               >
-                                Server-side Gaussian filter to match a target effective PSF FWHM
-                                (EANM/EARL accreditation). Improves cross-scanner SUV
-                                reproducibility on lesions {">"} 2 cm. 0 = off · 7 mm = EARL1 · 5 mm
-                                = EARL2.
+                                {tv("page.earlHelp", { above: ">" })}
                               </p>
                               <div
                                 style={{
@@ -3680,7 +3695,7 @@ export default function SeriesViewerPage() {
                                     }}
                                     onClick={() => setEarlFwhmMm(v)}
                                   >
-                                    {v === 0 ? "off" : `${v} mm`}
+                                    {v === 0 ? tv("page.offLower") : `${v} mm`}
                                   </button>
                                 ))}
                               </div>
@@ -3694,8 +3709,8 @@ export default function SeriesViewerPage() {
                                 style={{ width: "100%" }}
                               />
                               <div className="meta" style={{ fontSize: "0.7rem" }}>
-                                Current: {earlFwhmMm.toFixed(1)} mm
-                                {earlFwhmMm > 0 ? " (re-fetches volume)" : ""}
+                                {tv("page.current", { value: earlFwhmMm.toFixed(1) })}
+                                {earlFwhmMm > 0 ? tv("page.refetch") : ""}
                               </div>
                             </div>
                           </div>
@@ -3722,12 +3737,14 @@ export default function SeriesViewerPage() {
                                   fontSize: "0.78rem",
                                 }}
                               >
-                                <strong style={{ fontSize: "0.82rem" }}>Hot spots</strong>
+                                <strong style={{ fontSize: "0.82rem" }}>
+                                  {tv("page.hotSpots")}
+                                </strong>
                                 <p
                                   className="meta"
                                   style={{ margin: "0.2rem 0 0.4rem", fontSize: "0.7rem" }}
                                 >
-                                  Connected-component lesion finder · PERCIST 1.0
+                                  {tv("page.hotSpotsHelp")}
                                 </p>
                                 <HotSpotsPanel
                                   seriesId={hotSpotSeriesId}
@@ -3755,9 +3772,9 @@ export default function SeriesViewerPage() {
 
                   <SidebarSection
                     sectionId="layout"
-                    title="Layout"
+                    title={tv("chipLayout")}
                     defaultOpen={false}
-                    hint="Hanging protocol · quick presets · individual planes"
+                    hint={tv("page.layoutHint")}
                   >
                     <HangingProtocolPicker
                       value={protocolId}
@@ -3774,7 +3791,7 @@ export default function SeriesViewerPage() {
                       className="meta"
                       style={{ marginTop: "0.6rem", marginBottom: "0.25rem", fontSize: "0.7rem" }}
                     >
-                      Quick presets
+                      {tv("page.quickPresets")}
                     </p>
                     <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
                       <button
@@ -3788,7 +3805,7 @@ export default function SeriesViewerPage() {
                           setShowMip(true);
                           setShowOblique(false);
                         }}
-                        title="1×1 PET MIP — overview cine"
+                        title={tv("page.preset1Help")}
                       >
                         1×1 MIP
                       </button>
@@ -3803,9 +3820,9 @@ export default function SeriesViewerPage() {
                           setShowMip(true);
                           setShowOblique(false);
                         }}
-                        title="2×2 fusion — axial + sag + cor + MIP"
+                        title={tv("page.preset2Help")}
                       >
-                        2×2 fusion
+                        {tv("page.preset2")}
                       </button>
                       <button
                         type="button"
@@ -3818,7 +3835,7 @@ export default function SeriesViewerPage() {
                           setShowMip(false);
                           setShowOblique(false);
                         }}
-                        title="3×3 MPR — full axial/sagittal/coronal review"
+                        title={tv("page.preset3Help")}
                       >
                         3×3 MPR
                       </button>
@@ -3835,9 +3852,9 @@ export default function SeriesViewerPage() {
                           setCsFusionSeriesId(null);
                           setCsFusionFailed(false);
                         }}
-                        title="Primary only — fusion overlay disabled"
+                        title={tv("page.primaryOnlyHelp")}
                       >
-                        Primary only
+                        {tv("page.primaryOnly")}
                       </button>
                     </div>
 
@@ -3845,7 +3862,7 @@ export default function SeriesViewerPage() {
                       className="meta"
                       style={{ marginTop: "0.7rem", marginBottom: "0.25rem", fontSize: "0.7rem" }}
                     >
-                      Individual planes
+                      {tv("page.individualPlanes")}
                     </p>
                     <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
                       <button
@@ -3855,11 +3872,11 @@ export default function SeriesViewerPage() {
                         disabled={!showAxial && atPaneCap}
                         title={
                           !showAxial && atPaneCap
-                            ? `Max ${MAX_PANES} viewports — deselect one first`
+                            ? tv("page.maxViewports", { max: MAX_PANES })
                             : undefined
                         }
                       >
-                        Axial
+                        {tv("page.axial")}
                       </button>
                       <button
                         type="button"
@@ -3868,11 +3885,11 @@ export default function SeriesViewerPage() {
                         disabled={!showSagittal && atPaneCap}
                         title={
                           !showSagittal && atPaneCap
-                            ? `Max ${MAX_PANES} viewports — deselect one first`
+                            ? tv("page.maxViewports", { max: MAX_PANES })
                             : undefined
                         }
                       >
-                        Sagittal
+                        {tv("page.sagittal")}
                       </button>
                       <button
                         type="button"
@@ -3881,11 +3898,11 @@ export default function SeriesViewerPage() {
                         disabled={!showCoronal && atPaneCap}
                         title={
                           !showCoronal && atPaneCap
-                            ? `Max ${MAX_PANES} viewports — deselect one first`
+                            ? tv("page.maxViewports", { max: MAX_PANES })
                             : undefined
                         }
                       >
-                        Coronal
+                        {tv("page.coronal")}
                       </button>
                       <button
                         type="button"
@@ -3894,7 +3911,7 @@ export default function SeriesViewerPage() {
                         disabled={!show3D && atPaneCap}
                         title={
                           !show3D && atPaneCap
-                            ? `Max ${MAX_PANES} viewports — deselect one first`
+                            ? tv("page.maxViewports", { max: MAX_PANES })
                             : undefined
                         }
                       >
@@ -3907,8 +3924,8 @@ export default function SeriesViewerPage() {
                         disabled={!showMip && atPaneCap}
                         title={
                           !showMip && atPaneCap
-                            ? `Max ${MAX_PANES} viewports — deselect one first`
-                            : "Rotating MIP — server-rendered cine sprite, distinct from the 3D-volume MIP blend mode"
+                            ? tv("page.maxViewports", { max: MAX_PANES })
+                            : tv("page.rmipHelp")
                         }
                       >
                         R/MIP
@@ -3920,20 +3937,27 @@ export default function SeriesViewerPage() {
                         disabled={!showOblique && atPaneCap}
                         title={
                           !showOblique && atPaneCap
-                            ? `Max ${MAX_PANES} viewports — deselect one first`
+                            ? tv("page.maxViewports", { max: MAX_PANES })
                             : undefined
                         }
                       >
-                        Oblique
+                        {tv("page.oblique")}
                       </button>
                     </div>
                   </SidebarSection>
 
                   {volume && (
                     <>
-                      <SidebarSection sectionId="mpr" title="Slice navigation" defaultOpen={true}>
+                      <SidebarSection
+                        sectionId="mpr"
+                        title={tv("page.sliceNav")}
+                        defaultOpen={true}
+                      >
                         <label className="meta" style={{ display: "block", fontSize: "0.7rem" }}>
-                          Axial (Z): {mprCrosshair[2] + 1}/{volume.dimensions[2]}
+                          {tv("page.axialZ", {
+                            n: String(mprCrosshair[2] + 1),
+                            total: String(volume.dimensions[2]),
+                          })}
                           <input
                             type="range"
                             min={0}
@@ -3952,7 +3976,10 @@ export default function SeriesViewerPage() {
                           />
                         </label>
                         <label className="meta" style={{ display: "block", fontSize: "0.7rem" }}>
-                          Sagittal (X): {mprCrosshair[0] + 1}/{volume.dimensions[0]}
+                          {tv("page.sagittalX", {
+                            n: String(mprCrosshair[0] + 1),
+                            total: String(volume.dimensions[0]),
+                          })}
                           <input
                             type="range"
                             min={0}
@@ -3971,7 +3998,10 @@ export default function SeriesViewerPage() {
                           />
                         </label>
                         <label className="meta" style={{ display: "block", fontSize: "0.7rem" }}>
-                          Coronal (Y): {mprCrosshair[1] + 1}/{volume.dimensions[1]}
+                          {tv("page.coronalY", {
+                            n: String(mprCrosshair[1] + 1),
+                            total: String(volume.dimensions[1]),
+                          })}
                           <input
                             type="range"
                             min={0}
@@ -3994,14 +4024,12 @@ export default function SeriesViewerPage() {
                       {displayMeta?.sub_stacks && displayMeta.sub_stacks.length > 1 && (
                         <SidebarSection
                           sectionId="substacks"
-                          title="Contrast / sub-stack"
+                          title={tv("page.subStack")}
                           defaultOpen={true}
-                          hint={`${displayMeta.sub_stacks.length} co-located volumes`}
+                          hint={tv("page.coLocated", { n: displayMeta.sub_stacks.length })}
                         >
                           <p className="meta" style={{ marginTop: "-0.2rem", fontSize: "0.7rem" }}>
-                            This series packs several co-located volumes (mDIXON / multi-echo /
-                            diffusion) under one acquisition. Pick which one to view — each
-                            reconstructs independently.
+                            {tv("page.subStackHelp")}
                           </p>
                           <div
                             style={{
@@ -4022,7 +4050,10 @@ export default function SeriesViewerPage() {
                                 }
                                 style={{ fontSize: "0.7rem", padding: "0.15rem 0.5rem" }}
                                 onClick={() => selectStack(s.stack_index)}
-                                title={`${s.label} · ${s.instance_count} slices`}
+                                title={tv("page.subStackTitle", {
+                                  label: s.label,
+                                  count: String(s.instance_count),
+                                })}
                                 disabled={volumeLoading && selectedStackIndex === s.stack_index}
                               >
                                 {s.label}
@@ -4034,13 +4065,13 @@ export default function SeriesViewerPage() {
 
                       <SidebarSection
                         sectionId="wl"
-                        title="Window / Level"
+                        title={tv("page.windowLevel")}
                         defaultOpen={true}
-                        hint={`Presets · sliders${csFusionSeriesMeta && csFusionVolume ? " · fusion overlay window" : ""}`}
+                        hint={`${tv("page.wlHint")}${csFusionSeriesMeta && csFusionVolume ? tv("page.wlHintFusion") : ""}`}
                       >
-                        <h3 className="viewer-rail-section__sub">W/L presets · primary</h3>
+                        <h3 className="viewer-rail-section__sub">{tv("page.presetsPrimary")}</h3>
                         <p className="meta" style={{ marginTop: "-0.3rem", fontSize: "0.7rem" }}>
-                          Modality: {series?.modality ?? "—"}
+                          {tv("page.modality", { modality: series?.modality ?? "—" })}
                         </p>
                         <WLPresetBar
                           series={series}
@@ -4061,14 +4092,15 @@ export default function SeriesViewerPage() {
                               className="viewer-rail-section__sub"
                               style={{ marginTop: "0.75rem" }}
                             >
-                              W/L presets · fusion overlay
+                              {tv("page.presetsFusion")}
                             </h3>
                             <p
                               className="meta"
                               style={{ marginTop: "-0.3rem", fontSize: "0.7rem" }}
                             >
-                              Modality: {csFusionSeriesMeta.modality ?? "—"} · sets the SUV /
-                              overlay window independently of the primary
+                              {tv("page.fusionWindowHelp", {
+                                modality: csFusionSeriesMeta.modality ?? "—",
+                              })}
                             </p>
                             <WLPresetBar
                               series={csFusionSeriesMeta}
@@ -4093,14 +4125,14 @@ export default function SeriesViewerPage() {
                         )}
 
                         <h3 className="viewer-rail-section__sub" style={{ marginTop: "0.75rem" }}>
-                          Window / Level (sliders)
+                          {tv("page.wlSliders")}
                         </h3>
                         <div className="meta" style={{ fontSize: "0.7rem" }}>
                           WC: {Math.round(mprRef.current?.wc ?? 0)} · WW:{" "}
                           {Math.round(mprRef.current?.ww ?? 0)}
                         </div>
                         <label className="meta" style={{ display: "block", fontSize: "0.65rem" }}>
-                          Center
+                          {tv("page.center")}
                           <input
                             type="range"
                             min={Math.floor(volume.range[0])}
@@ -4113,7 +4145,7 @@ export default function SeriesViewerPage() {
                           />
                         </label>
                         <label className="meta" style={{ display: "block", fontSize: "0.65rem" }}>
-                          Width
+                          {tv("page.width")}
                           <input
                             type="range"
                             min={1}
@@ -4141,7 +4173,7 @@ export default function SeriesViewerPage() {
                               setMprCrosshair([...mprCrosshair]);
                             }}
                           >
-                            Reset W/L
+                            {t2d("resetWl")}
                           </button>
                           <button
                             type="button"
@@ -4168,7 +4200,7 @@ export default function SeriesViewerPage() {
                               }
                             }}
                           >
-                            Auto W/L
+                            {tv("page.autoWl")}
                           </button>
                           <button
                             type="button"
@@ -4182,17 +4214,13 @@ export default function SeriesViewerPage() {
                               setMprCrosshair([...mprCrosshair]);
                             }}
                           >
-                            Invert
+                            {tv("page.invert")}
                           </button>
                           {csFusionSeriesId && (
                             <button
                               type="button"
                               className={petOn ? "viewer-btn viewer-btn--active" : "viewer-btn"}
-                              title={
-                                petOn
-                                  ? "Hide PET overlay — see CT alone to compare against the metabolic finding"
-                                  : "Show PET fusion overlay over the CT (default review)"
-                              }
+                              title={petOn ? tv("page.hidePet") : tv("page.showPet")}
                               onClick={() => {
                                 const next = !petOn;
                                 setPetOn(next);
@@ -4200,7 +4228,7 @@ export default function SeriesViewerPage() {
                                 setMprCrosshair([...mprCrosshair]);
                               }}
                             >
-                              PET {petOn ? "on" : "off"}
+                              {petOn ? tv("page.petOn") : tv("page.petOff")}
                             </button>
                           )}
                         </div>
@@ -4208,9 +4236,9 @@ export default function SeriesViewerPage() {
 
                       <SidebarSection
                         sectionId="tools"
-                        title="Tools"
+                        title={tv("chipTools")}
                         defaultOpen={true}
-                        hint="Mouse bindings · measurement tools"
+                        hint={tv("page.toolsHint")}
                       >
                         <div data-testid="viewer-toolbar">
                           <ViewerToolPalette
@@ -4241,9 +4269,9 @@ export default function SeriesViewerPage() {
                       {activeTool === "measure-lens" && (
                         <SidebarSection
                           sectionId="lens"
-                          title="Lens probe"
+                          title={tv("page.lensTitle")}
                           defaultOpen={true}
-                          hint="Live circular ROI · Shift+Wheel = radius"
+                          hint={tv("page.lensHint")}
                         >
                           <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
                             <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
@@ -4252,7 +4280,7 @@ export default function SeriesViewerPage() {
                                 className="meta"
                                 style={{ fontSize: "0.7rem" }}
                               >
-                                Radius (mm)
+                                {tv("page.radius")}
                               </label>
                               <input
                                 id="lens-radius"
@@ -4288,26 +4316,25 @@ export default function SeriesViewerPage() {
                               type="button"
                               className="viewer-btn"
                               onClick={() => mprRef.current?.pinCurrentLens?.()}
-                              title="Persist the current readout as a measurement"
+                              title={tv("page.pinHelp")}
                             >
-                              Pin current reading
+                              {tv("page.pin")}
                             </button>
                             <p className="meta" style={{ fontSize: "0.65rem", margin: 0 }}>
-                              Move cursor over the canvas to sample; Shift+Wheel grows / shrinks the
-                              disc; left-click pins it as a marker.
+                              {tv("page.lensHelp")}
                             </p>
                           </div>
                         </SidebarSection>
                       )}
 
-                      <SidebarSection sectionId="cine" title="Cine" defaultOpen={false}>
+                      <SidebarSection sectionId="cine" title={tv("chipCine")} defaultOpen={false}>
                         <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
                           <button
                             type="button"
                             className={cineActive ? "viewer-btn viewer-btn--active" : "viewer-btn"}
                             onClick={() => setCineActive(!cineActive)}
                           >
-                            {cineActive ? "Stop" : "Play"}
+                            {cineActive ? tv("page.stop") : tv("mipPlay")}
                           </button>
                           <input
                             type="range"
@@ -4328,31 +4355,35 @@ export default function SeriesViewerPage() {
                   {show3D && (
                     <SidebarSection
                       sectionId="3d"
-                      title="3D rendering"
+                      title={tv("page.rendering3d")}
                       defaultOpen={false}
-                      hint="Color map · blend mode · opacity · transfer functions · lighting · camera"
+                      hint={tv("page.rendering3dHint")}
                     >
                       {render3DControls()}
                     </SidebarSection>
                   )}
 
-                  <SidebarSection sectionId="shortcuts" title="Shortcuts" defaultOpen={false}>
+                  <SidebarSection
+                    sectionId="shortcuts"
+                    title={tv("page.shortcuts")}
+                    defaultOpen={false}
+                  >
                     <button
                       type="button"
                       className="viewer-btn"
                       style={{ fontSize: "0.7rem" }}
                       onClick={() => setHelpOpen(true)}
-                      title="Show keyboard shortcuts (press ? or /)"
+                      title={tv("page.showShortcuts")}
                     >
-                      Keyboard shortcuts (?)
+                      {tv("page.shortcutsButton")}
                     </button>
                   </SidebarSection>
 
                   <SidebarSection
                     sectionId="similar-cases"
-                    title="Similar cases"
+                    title={tv("page.similarCases")}
                     defaultOpen={false}
-                    hint="Vector-similarity matches across the corpus"
+                    hint={tv("page.similarHint")}
                   >
                     <SimilarCasesPanelViewer seriesId={params.id} />
                   </SidebarSection>
@@ -4368,9 +4399,9 @@ export default function SeriesViewerPage() {
                   {studyPatientId && series?.study_id && (
                     <SidebarSection
                       sectionId="marker-list"
-                      title="Annotazioni"
+                      title={tm("sectionTitle")}
                       defaultOpen={true}
-                      hint="Measurements · markers · clinical notes"
+                      hint={tv("page.annotationsHint")}
                     >
                       <MarkerListPanel
                         patientId={studyPatientId}
@@ -4456,9 +4487,9 @@ export default function SeriesViewerPage() {
                   {studyPatientId && series?.study_id && (
                     <SidebarSection
                       sectionId="findings"
-                      title="Reperti"
+                      title={tv("chipFindings")}
                       defaultOpen={false}
-                      hint="Structured findings · type / anatomy / size / SUV"
+                      hint={tv("page.findingsHint")}
                     >
                       <FindingPanel
                         patientId={studyPatientId}
@@ -4473,9 +4504,9 @@ export default function SeriesViewerPage() {
                   {studyPatientId && series?.study_id && (
                     <SidebarSection
                       sectionId="report-composer"
-                      title="Refertazione"
+                      title={tv("page.reporting")}
                       defaultOpen={false}
-                      hint="Title · technique · findings · impression · recommendations"
+                      hint={tv("page.reportingHint")}
                     >
                       <ReportComposer
                         patientId={studyPatientId}

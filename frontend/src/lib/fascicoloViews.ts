@@ -14,30 +14,19 @@
 // Keeping one array removes the class of bug rather than the instance.
 
 /**
- * Tabs in render order. The order is the navigation order and is
- * deliberate:
+ * Tabs in render order: first what everybody looks for, then the rest.
  *
- * - ``events`` then ``tasks``: the operational checklist lives next to
- *   the clinical timeline. The merged view (events + tasks together) is
- *   reachable from either tab via the "Vista unificata" toggle (URL key
- *   ``merge=1``).
- * - ``ask`` sits after the primary clinical surfaces (drive / events /
- *   tasks / calendar) so the natural-language entry point stays findable
- *   without being buried under the audit and sharing tabs.
- * - ``provenance`` last: audit trail, lookup surface, almost always
- *   reached last.
+ * Nine equal tabs named after how the system is built ("Drive",
+ * "Provenance") made a patient read all nine to find a report. The first
+ * five answer a person's questions: what is here, what happened, what do I
+ * have to do, who can see it, can you explain it to me. The other four are
+ * other ways to look at the same material and sit behind one button; their
+ * ``?view=`` addresses are unchanged.
  */
-export const FASCICOLO_VIEWS = [
-  "drive",
-  "events",
-  "tasks",
-  "calendar",
-  "ask",
-  "documents",
-  "evidence",
-  "shares",
-  "provenance",
-] as const;
+export const MAIN_VIEWS = ["drive", "events", "tasks", "shares", "ask"] as const;
+export const OTHER_VIEWS = ["calendar", "documents", "evidence", "provenance"] as const;
+
+export const FASCICOLO_VIEWS = [...MAIN_VIEWS, ...OTHER_VIEWS] as const;
 
 export type View = (typeof FASCICOLO_VIEWS)[number];
 

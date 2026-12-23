@@ -164,11 +164,12 @@ function useStudySeries(seriesId: string | null): {
 }
 
 export default function FollowupComparePage() {
+  const t = useTranslations("compare");
   return (
     <Suspense
       fallback={
         <main>
-          <p className="meta">Loading…</p>
+          <p className="meta">{t("loading")}</p>
         </main>
       }
     >
@@ -375,7 +376,7 @@ function FollowupCompareInner() {
   if (!baselineId || !followupId) {
     return (
       <main style={{ padding: "2rem" }}>
-        <Link href="/studies">← studies</Link>
+        <Link href="/studies">{t("backToStudies")}</Link>
         <h1>{t("title")}</h1>
         <p className="meta">{t("pickHint")}</p>
       </main>
@@ -627,7 +628,7 @@ function FollowupCompareInner() {
                   onCrosshairChange={(pos) => grid.onCrosshairChange(idx, pos)}
                 />
               ) : (
-                <div style={{ color: "#6b7280", padding: "1rem" }}>loading…</div>
+                <div style={{ color: "#6b7280", padding: "1rem" }}>{t("paneLoading")}</div>
               )}
             </div>
           ))}

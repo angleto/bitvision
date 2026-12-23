@@ -63,11 +63,34 @@ export function setStoredToken(_token: string | null): void {
   // no-op — cookie is server-controlled.
 }
 
+/** What a refusal is called in the reader's language; null when unknown. */
+export type ApiErrorText = (
+  status: number,
+  code: string | null,
+  detail: string | null,
+) => string | null;
+
+let apiErrorText: ApiErrorText | null = null;
+
+/**
+ * Give refusals the reader's language. ``components/ApiErrorLanguage``
+ * supplies the catalogue once, under the locale provider.
+ *
+ * Some 250 places print ``e.message``, and the server writes for developers
+ * in English. Translating where the message is built covers them all; asking
+ * each place to translate would have been 250 copies of one rule. The
+ * server's own words stay on ``detail``, for code and for support.
+ */
+export function setApiErrorText(text: ApiErrorText | null): void {
+  apiErrorText = text;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: unknown;
   constructor(status: number, detail: unknown) {
-    super(_apiErrorMessage(status, detail));
+    const said = _apiErrorMessage(status, detail);
+    super(apiErrorText?.(status, _problemCode(detail), said) ?? said);
     this.status = status;
     this.detail = detail;
   }
@@ -82,8 +105,11 @@ export class ApiError extends Error {
  * details, Pydantic validation arrays, and non-ApiError errors.
  */
 export function errorCode(e: unknown): string | null {
-  if (!(e instanceof ApiError)) return null;
-  const d = e.detail as
+  return e instanceof ApiError ? _problemCode(e.detail) : null;
+}
+
+function _problemCode(detail: unknown): string | null {
+  const d = detail as
     | { type?: unknown; code?: unknown; detail?: { code?: unknown } }
     | null
     | undefined;

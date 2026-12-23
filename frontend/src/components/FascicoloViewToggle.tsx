@@ -2,31 +2,47 @@
 
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import CareTimeline from "@/components/CareTimeline";
 import DocumentsV3Panel from "@/components/DocumentsV3Panel";
 import EventCalendar from "@/components/EventCalendar";
 import EvidenceWorkspace from "@/components/EvidenceWorkspace";
+import HeaderMenu from "@/components/HeaderMenu";
 import MergedTimelineView from "@/components/MergedTimelineView";
 import PatientAskPanel from "@/components/PatientAskPanel";
 import ProvenanceTimeline from "@/components/ProvenanceTimeline";
-import ShareLinksTable from "@/components/ShareLinksTable";
 import TaskTimeline from "@/components/TaskTimeline";
+import LineIcon, { type LineIconName } from "@/components/icons/LineIcon";
 import type { Patient } from "@/lib/api";
 import {
   DEFAULT_VIEW,
-  FASCICOLO_VIEWS,
+  MAIN_VIEWS,
+  OTHER_VIEWS,
   type View,
   parseView,
   viewKeys,
 } from "@/lib/fascicoloViews";
 
+const ICONS: Record<View, LineIconName> = {
+  drive: "files",
+  events: "history",
+  tasks: "checklist",
+  shares: "people",
+  ask: "ask",
+  calendar: "calendar",
+  documents: "list",
+  evidence: "notes",
+  provenance: "log",
+};
+
 interface Props {
   patient: Patient;
   canWrite?: boolean;
   driveSlot: ReactNode;
+  /** Who can open the record and what was sent out: needs the caller's
+   *  powers and refresh, which the page holds. */
+  peopleSlot: ReactNode;
   initial?: View;
 }
 
@@ -34,6 +50,7 @@ export default function FascicoloViewToggle({
   patient,
   canWrite = false,
   driveSlot,
+  peopleSlot,
   initial = DEFAULT_VIEW,
 }: Props) {
   const [view, setView] = useState<View>(initial);
@@ -73,159 +90,82 @@ export default function FascicoloViewToggle({
     [router, pathname, searchParams],
   );
 
-  // Order and i18n keys both come from ``FASCICOLO_VIEWS``; see that
-  // module for why each tab sits where it does.
-  const VIEWS = FASCICOLO_VIEWS.map((value) => {
-    const keys = viewKeys(value);
-    return { value, label: t(keys.tab), hint: t(keys.hint) };
-  });
-
   // Merged-view toggle: when ``?merge=1`` is present alongside
   // ``?view=events`` or ``?view=tasks``, render the MergedTimelineView
   // instead of the dedicated CareTimeline / TaskTimeline. Both
   // entry-points hand the user the same merged surface, so the toggle
   // stays "in place" (no jarring tab switch when activating).
   const mergedActive = searchParams.get("merge") === "1";
+  const caption = viewKeys(view).caption;
+  // A view from the menu joins the strip while it is open, so the strip
+  // always says where the person is.
+  const tabs: View[] = (MAIN_VIEWS as readonly View[]).includes(view)
+    ? [...MAIN_VIEWS]
+    : [...MAIN_VIEWS, view];
 
   return (
     <div className="fascicolo-view-toggle">
-      <div
-        role="tablist"
-        aria-label={t("treeRootLabel")}
-        style={{
-          display: "flex",
-          gap: "0.25rem",
-          marginBottom: "1rem",
-          borderBottom: "1px solid var(--bv-card-border)",
-          flexWrap: "wrap",
-        }}
-      >
-        {VIEWS.map((v) => {
-          const active = view === v.value;
-          return (
+      <div className="tab-strip">
+        <div role="tablist" aria-label={t("treeRootLabel")} className="tab-strip__tabs">
+          {tabs.map((v) => (
             <button
-              key={v.value}
+              key={v}
               type="button"
               role="tab"
-              aria-selected={active}
-              aria-controls={`fascicolo-tabpanel-${v.value}`}
-              id={`fascicolo-tab-${v.value}`}
-              title={v.hint}
-              onClick={() => setViewPersisted(v.value)}
-              className={active ? undefined : "ghost"}
-              style={{
-                padding: "0.4rem 0.9rem",
-                borderTopLeftRadius: "0.25rem",
-                borderTopRightRadius: "0.25rem",
-                borderBottomLeftRadius: 0,
-                borderBottomRightRadius: 0,
-                fontWeight: active ? 600 : 400,
-                marginBottom: "-1px",
-              }}
+              aria-selected={view === v}
+              aria-controls={`fascicolo-tabpanel-${v}`}
+              id={`fascicolo-tab-${v}`}
+              title={t(viewKeys(v).hint)}
+              onClick={() => setViewPersisted(v)}
+              className="tab-strip__tab"
             >
-              {v.label}
+              <LineIcon name={ICONS[v]} />
+              {t(viewKeys(v).tab)}
             </button>
-          );
-        })}
+          ))}
+        </div>
+        <HeaderMenu label={t("tabMore")} about={t("tabMoreAbout")}>
+          {OTHER_VIEWS.map((v) => (
+            <button
+              key={v}
+              type="button"
+              className="menu-choice"
+              aria-pressed={view === v}
+              onClick={() => setViewPersisted(v)}
+            >
+              <LineIcon name={ICONS[v]} />
+              <span>
+                {t(viewKeys(v).tab)}
+                <small>{t(viewKeys(v).hint)}</small>
+              </span>
+            </button>
+          ))}
+        </HeaderMenu>
       </div>
 
-      {view === "drive" && (
-        <div role="tabpanel" id="fascicolo-tabpanel-drive" aria-labelledby="fascicolo-tab-drive">
-          {driveSlot}
-        </div>
-      )}
-
-      {view === "events" && (
-        <section
-          role="tabpanel"
-          id="fascicolo-tabpanel-events"
-          aria-labelledby="fascicolo-tab-events"
-        >
-          <p style={{ color: "var(--bv-muted)", margin: "0 0 1rem" }}>{t("captionEvents")}</p>
-          {mergedActive ? (
-            <MergedTimelineView patientId={patient.id} canWrite={canWrite} />
-          ) : (
-            <CareTimeline patientId={patient.id} canWrite={canWrite} />
-          )}
-        </section>
-      )}
-
-      {view === "tasks" && (
-        <section
-          role="tabpanel"
-          id="fascicolo-tabpanel-tasks"
-          aria-labelledby="fascicolo-tab-tasks"
-        >
-          <p style={{ color: "var(--bv-muted)", margin: "0 0 1rem" }}>{t("captionTasks")}</p>
-          {mergedActive ? (
-            <MergedTimelineView patientId={patient.id} canWrite={canWrite} />
-          ) : (
-            <TaskTimeline patientId={patient.id} canWrite={canWrite} />
-          )}
-        </section>
-      )}
-
-      {view === "calendar" && (
-        <section
-          role="tabpanel"
-          id="fascicolo-tabpanel-calendar"
-          aria-labelledby="fascicolo-tab-calendar"
-        >
-          <p style={{ color: "var(--bv-muted)", margin: "0 0 1rem" }}>{t("captionCalendar")}</p>
-          <EventCalendar patientId={patient.id} canWrite={canWrite} />
-        </section>
-      )}
-
-      {view === "documents" && (
-        <section
-          role="tabpanel"
-          id="fascicolo-tabpanel-documents"
-          aria-labelledby="fascicolo-tab-documents"
-        >
-          <p style={{ color: "var(--bv-muted)", margin: "0 0 1rem" }}>{t("captionDocuments")}</p>
-          <DocumentsV3Panel patientId={patient.id} canWrite={canWrite} />
-        </section>
-      )}
-
-      {view === "evidence" && (
-        <section
-          role="tabpanel"
-          id="fascicolo-tabpanel-evidence"
-          aria-labelledby="fascicolo-tab-evidence"
-        >
-          <p style={{ color: "var(--bv-muted)", margin: "0 0 1rem" }}>{t("captionEvidence")}</p>
-          <EvidenceWorkspace patient={patient} />
-        </section>
-      )}
-
-      {view === "provenance" && (
-        <section
-          role="tabpanel"
-          id="fascicolo-tabpanel-provenance"
-          aria-labelledby="fascicolo-tab-provenance"
-        >
-          <p style={{ color: "var(--bv-muted)", margin: "0 0 1rem" }}>{t("captionProvenance")}</p>
-          <ProvenanceTimeline targetKind="patient" targetId={patient.id} />
-        </section>
-      )}
-
-      {view === "ask" && (
-        <section role="tabpanel" id="fascicolo-tabpanel-ask" aria-labelledby="fascicolo-tab-ask">
-          <p style={{ color: "var(--bv-muted)", margin: "0 0 1rem" }}>{t("captionAsk")}</p>
-          <PatientAskPanel patientId={patient.id} />
-        </section>
-      )}
-
-      {view === "shares" && (
-        <section
-          role="tabpanel"
-          id="fascicolo-tabpanel-shares"
-          aria-labelledby="fascicolo-tab-shares"
-        >
-          <p style={{ color: "var(--bv-muted)", margin: "0 0 1rem" }}>{t("captionShares")}</p>
-          <ShareLinksTable patientId={patient.id} />
-        </section>
-      )}
+      <section
+        role="tabpanel"
+        id={`fascicolo-tabpanel-${view}`}
+        aria-labelledby={`fascicolo-tab-${view}`}
+      >
+        {caption && <p className="tab-caption">{t(caption)}</p>}
+        {view === "drive" && driveSlot}
+        {(view === "events" || view === "tasks") && mergedActive && (
+          <MergedTimelineView patientId={patient.id} canWrite={canWrite} />
+        )}
+        {view === "events" && !mergedActive && (
+          <CareTimeline patientId={patient.id} canWrite={canWrite} />
+        )}
+        {view === "tasks" && !mergedActive && (
+          <TaskTimeline patientId={patient.id} canWrite={canWrite} />
+        )}
+        {view === "shares" && peopleSlot}
+        {view === "ask" && <PatientAskPanel patientId={patient.id} />}
+        {view === "calendar" && <EventCalendar patientId={patient.id} canWrite={canWrite} />}
+        {view === "documents" && <DocumentsV3Panel patientId={patient.id} canWrite={canWrite} />}
+        {view === "evidence" && <EvidenceWorkspace patient={patient} />}
+        {view === "provenance" && <ProvenanceTimeline targetKind="patient" targetId={patient.id} />}
+      </section>
     </div>
   );
 }

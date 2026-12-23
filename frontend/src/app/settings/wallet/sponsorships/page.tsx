@@ -18,9 +18,10 @@
  * via ``GET /defaults``; quick presets (€2/€5/€10/€25) live next to it.
  */
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 
+import { useModal } from "@/components/ModalHost";
 import {
   ApiError,
   type SponsorshipCreateIn,
@@ -29,20 +30,12 @@ import {
   type SponsorshipScopeKind,
   sponsorshipsApi,
 } from "@/lib/api";
+import { formatInZone } from "@/lib/event_dates";
 
 const CAP_PRESETS_CENTS: number[] = [200, 500, 1000, 2500];
 
 function formatEur(cents: number): string {
   return `€${(cents / 100).toFixed(2)}`;
-}
-
-function formatDateTime(iso: string | null): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
 }
 
 export default function SponsorshipsPage() {
@@ -67,7 +60,7 @@ export default function SponsorshipsPage() {
       setEmitted(em);
       setReceived(rc);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "load failed");
+      setErr(e instanceof ApiError ? e.message : t("failures.load"));
     } finally {
       setLoading(false);
     }
@@ -89,7 +82,7 @@ export default function SponsorshipsPage() {
         setEmitted(em);
         setReceived(rc);
       } catch (e) {
-        if (!cancelled) setErr(e instanceof ApiError ? e.message : "load failed");
+        if (!cancelled) setErr(e instanceof ApiError ? e.message : t("failures.load"));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -97,7 +90,7 @@ export default function SponsorshipsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   return (
     <main>
@@ -207,7 +200,7 @@ function NewSponsorshipForm({ defaults, onCreated }: NewSponsorshipFormProps) {
       setOpen(false);
       await onCreated();
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "create failed");
+      setErr(e instanceof ApiError ? e.message : t("failures.create"));
     } finally {
       setSubmitting(false);
     }
@@ -377,6 +370,8 @@ interface SponsorshipRowProps {
 
 function SponsorshipRow({ row, mode, defaults, onChange }: SponsorshipRowProps) {
   const t = useTranslations("sponsorships");
+  const locale = useLocale();
+  const modal = useModal();
   const [editingCap, setEditingCap] = useState(false);
   const [newCapEur, setNewCapEur] = useState((row.cap_cents / 100).toFixed(2));
   const [busy, setBusy] = useState(false);
@@ -408,21 +403,21 @@ function SponsorshipRow({ row, mode, defaults, onChange }: SponsorshipRowProps) 
       setEditingCap(false);
       await onChange();
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "update failed");
+      setErr(e instanceof ApiError ? e.message : t("failures.update"));
     } finally {
       setBusy(false);
     }
   }
 
   async function revoke() {
-    if (!confirm(t("row.confirmRevoke"))) return;
+    if (!(await modal.confirm({ message: t("row.confirmRevoke"), destructive: true }))) return;
     setBusy(true);
     setErr(null);
     try {
       await sponsorshipsApi.revoke(row.id);
       await onChange();
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "revoke failed");
+      setErr(e instanceof ApiError ? e.message : t("failures.revoke"));
     } finally {
       setBusy(false);
     }
@@ -464,7 +459,7 @@ function SponsorshipRow({ row, mode, defaults, onChange }: SponsorshipRowProps) 
 
       <p className="meta" style={{ margin: "0.4rem 0 0", fontSize: "0.85rem" }}>
         {t("row.remaining", { remaining: formatEur(remaining) })}
-        {row.valid_until && ` · ${t("row.validUntil")}: ${formatDateTime(row.valid_until)}`}
+        {row.valid_until && ` · ${t("row.validUntil")}: ${formatInZone(row.valid_until, locale)}`}
       </p>
 
       {err && <p className="error">{err}</p>}

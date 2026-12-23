@@ -4,12 +4,16 @@
 // Read-only. Top-up is admin-only until the payment integration lands (F9).
 // Auth gate is in ``settings/layout.tsx``; ``user`` is guaranteed set here.
 
+import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ApiError, type WalletBalanceOut, creditsApi } from "@/lib/api";
 
 export default function WalletSettingsPage() {
+  const t = useTranslations("walletSettings");
+  const tC = useTranslations("common");
+  const format = useFormatter();
   const [balance, setBalance] = useState<WalletBalanceOut | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -20,59 +24,58 @@ export default function WalletSettingsPage() {
         const out = await creditsApi.balance();
         if (!cancelled) setBalance(out);
       } catch (e) {
-        if (!cancelled) setErr(e instanceof ApiError ? e.message : "load failed");
+        if (!cancelled) setErr(e instanceof ApiError ? e.message : t("loadFailed"));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   return (
     <main>
-      <h1>Wallet</h1>
+      <h1>{t("title")}</h1>
       <p className="meta" style={{ marginBottom: "1rem" }}>
-        LLM calls draw from this balance unless you have installed a BYOK API key, in which case
-        they run against your own provider account instead. The platform adds a 20% markup on top of
-        Anthropic's wholesale pricing; BYOK calls waive the markup.
+        {t("intro")}
       </p>
 
       {err && <p className="error">{err}</p>}
-      {balance === null && !err && <p className="meta">Loading…</p>}
+      {balance === null && !err && <p className="meta">{tC("loading")}</p>}
 
       {balance && (
         <section className="card">
-          <h3>Current balance</h3>
-          <p style={{ fontSize: "2rem", margin: "0.25rem 0" }}>${balance.balance_usd.toFixed(2)}</p>
+          <h3>{t("balanceHeading")}</h3>
+          <p style={{ fontSize: "2rem", margin: "0.25rem 0" }}>
+            {format.number(balance.balance_usd, { style: "currency", currency: "USD" })}
+          </p>
           <p className="meta" style={{ margin: 0 }}>
-            {balance.balance_cents.toLocaleString()} cents
+            {t("cents", { cents: balance.balance_cents })}
           </p>
         </section>
       )}
 
       <section className="card" style={{ marginTop: "1rem" }}>
-        <h3>Top-up</h3>
+        <h3>{t("topUpHeading")}</h3>
         <p className="meta" style={{ margin: 0 }}>
-          Self-serve top-up will ship with the payment integration (F9). In the meantime, ask the
-          platform admin to credit your wallet — they can do so through the admin API.
+          {t("topUpBody")}
         </p>
       </section>
 
       <section className="card" style={{ marginTop: "1rem" }}>
-        <h3>Sponsorizzazioni</h3>
+        <h3>{t("sponsorshipsHeading")}</h3>
         <p className="meta" style={{ margin: "0 0 0.5rem" }}>
-          Autorizzi un altro utente (ad esempio un medico chiamato per consulto) a consumare crediti
-          dal tuo wallet, fino a un massimale che decidi tu. Revocabile in qualsiasi momento.
+          {t("sponsorshipsBody")}
         </p>
         <Link className="button" href="/settings/wallet/sponsorships">
-          Gestisci sponsorizzazioni
+          {t("sponsorshipsLink")}
         </Link>
       </section>
 
       <p className="meta" style={{ marginTop: "1.5rem" }}>
-        See also <Link href="/settings/ai-models">AI models</Link> to pick the tier (free / standard
-        / premium) the Q&A orchestrator uses, and <Link href="/settings/api-keys">API keys</Link> to
-        install your own provider key and run on your own bill (BYOK waives the markup).
+        {t.rich("seeAlso", {
+          models: (chunks) => <Link href="/settings/ai-models">{chunks}</Link>,
+          keys: (chunks) => <Link href="/settings/api-keys">{chunks}</Link>,
+        })}
       </p>
     </main>
   );
