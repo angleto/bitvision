@@ -170,7 +170,7 @@ export default function ContributionsReviewPage(): React.JSX.Element {
           if (!s) return null;
           return (
             <section style={{ marginTop: 24, borderTop: "2px solid #ddd", paddingTop: 12 }}>
-              <h2 style={{ fontSize: "1rem" }}>
+              <h2 style={{ fontSize: "var(--bv-t-md)" }}>
                 {t("labelBoxes")} — {s.instance_count} {t("colInstances")}
               </h2>
               {s.instances.map((inst) =>

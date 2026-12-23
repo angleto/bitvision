@@ -111,18 +111,20 @@ export default function ConflictResolver({
     >
       <header>
         <h2 style={{ margin: 0 }}>{proposal.title}</h2>
-        <p className="meta" style={{ fontSize: "0.78rem" }}>
+        <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           {tCR("stateLabel")}: <strong>{tCR(`status${proposalStatusKey(proposal.status)}`)}</strong>
           {advanced && (
             <>
               {" · "}
-              <code style={{ fontSize: "0.7rem" }}>
+              <code style={{ fontSize: "var(--bv-t-xs)" }}>
                 {proposal.source_ref_name} → {proposal.target_ref_name}
               </code>
             </>
           )}
         </p>
-        {proposal.description && <p style={{ fontSize: "0.85rem" }}>{proposal.description}</p>}
+        {proposal.description && (
+          <p style={{ fontSize: "var(--bv-t-xs)" }}>{proposal.description}</p>
+        )}
       </header>
 
       {err && <p className="error">{err}</p>}
@@ -133,7 +135,7 @@ export default function ConflictResolver({
 
       {proposal.conflicts.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-          <p className="meta" style={{ fontSize: "0.82rem" }}>
+          <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
             {allResolved
               ? tCR("allResolved")
               : tCR("conflictsRemaining", {
@@ -203,7 +205,9 @@ export default function ConflictResolver({
           {proposal.merge_commit && advanced && (
             <>
               {" · "}
-              <code style={{ fontSize: "0.7rem" }}>{proposal.merge_commit.slice(0, 12)}</code>
+              <code style={{ fontSize: "var(--bv-t-xs)" }}>
+                {proposal.merge_commit.slice(0, 12)}
+              </code>
             </>
           )}
         </p>
@@ -252,11 +256,11 @@ function ConflictRow({
       >
         <div>
           <strong>{tCR(entityKindKey(conflict.entity_kind))}</strong>{" "}
-          <span className="meta" style={{ fontSize: "0.7rem" }}>
+          <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
             {conflict.entity_id.slice(0, 8)}
           </span>
         </div>
-        <span className="meta" style={{ fontSize: "0.72rem" }}>
+        <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           {tCR(conflictKindKey(conflict.conflict_kind))}
         </span>
       </div>
@@ -264,7 +268,7 @@ function ConflictRow({
         <pre
           style={{
             marginTop: "0.4rem",
-            fontSize: "0.65rem",
+            fontSize: "var(--bv-t-xs)",
             color: "#6b7280",
             background: "rgba(0,0,0,0.04)",
             padding: "0.4rem",
@@ -278,7 +282,7 @@ target ${conflict.target_object_hash?.slice(0, 16) ?? "(missing)"}`}
         </pre>
       )}
       {resolved && conflict.resolution ? (
-        <p className="meta" style={{ marginTop: "0.4rem", fontSize: "0.78rem" }}>
+        <p className="meta" style={{ marginTop: "0.4rem", fontSize: "var(--bv-t-xs)" }}>
           {tCR("resolvedPrefix")}: <strong>{tCR(resolutionKey(conflict.resolution))}</strong>
         </p>
       ) : (
@@ -367,7 +371,7 @@ function primaryBtnStyle(enabled: boolean): React.CSSProperties {
     border: "none",
     borderRadius: 4,
     cursor: enabled ? "pointer" : "not-allowed",
-    fontSize: "0.85rem",
+    fontSize: "var(--bv-t-xs)",
     fontWeight: 600,
   };
 }
@@ -379,7 +383,7 @@ function ghostBtnStyle(): React.CSSProperties {
     border: "1px solid var(--bv-card-border)",
     borderRadius: 4,
     cursor: "pointer",
-    fontSize: "0.78rem",
+    fontSize: "var(--bv-t-xs)",
     color: "inherit",
   };
 }

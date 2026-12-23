@@ -127,7 +127,7 @@ export default function PatientDocumentPage() {
             type="button"
             className="ghost"
             onClick={() => setEditing((v) => !v)}
-            style={{ fontSize: "0.85rem" }}
+            style={{ fontSize: "var(--bv-t-xs)" }}
             title={tFasc("documentDetail.editMetadataTooltip")}
           >
             {editing
@@ -283,7 +283,7 @@ function DocumentGallery({
         <h3 style={{ margin: 0 }}>
           {allImage ? t("scans") : t("attachments")} ({doc.files.length})
         </h3>
-        <span className="meta" style={{ fontSize: "0.78rem" }}>
+        <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           {t("clickPageHint")}
         </span>
       </div>
@@ -318,10 +318,10 @@ function DocumentGallery({
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
                 {f.original_filename ?? t("fileFallback", { n: f.sequence + 1 })}
               </span>
-              <span className="meta" style={{ fontSize: "0.78rem" }}>
+              <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                 {f.file_content_type ?? "?"}
               </span>
-              <span className="meta" style={{ fontSize: "0.78rem" }}>
+              <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                 {f.size_bytes != null ? formatBytes(f.size_bytes) : ""}
               </span>
               <FileLink patientId={patientId} docId={doc.id} fileId={f.id}>
@@ -395,7 +395,7 @@ function GalleryThumbnail({
             style={{ width: "100%", height: "100%", objectFit: "cover" }}
           />
         ) : (
-          <span style={{ color: "#475569", fontSize: "0.78rem" }}>{t("loading")}</span>
+          <span style={{ color: "#475569", fontSize: "var(--bv-t-xs)" }}>{t("loading")}</span>
         )}
         <span
           style={{
@@ -404,7 +404,7 @@ function GalleryThumbnail({
             left: 4,
             background: "rgba(0,0,0,0.7)",
             color: "#e6ecf3",
-            fontSize: "0.65rem",
+            fontSize: "var(--bv-t-xs)",
             padding: "1px 5px",
             borderRadius: 3,
             fontFamily: "ui-monospace, monospace",

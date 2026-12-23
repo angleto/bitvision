@@ -300,14 +300,14 @@ function Field({
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: ``children`` is the form control (input/textarea/select) injected by the parent; biome can't see through the slot pattern.
     <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-      <span style={{ fontSize: "0.75rem", color: "var(--bv-fg-soft)" }}>{label}</span>
+      <span style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-fg-soft)" }}>{label}</span>
       {children}
     </label>
   );
 }
 
 const inputStyle = {
-  fontSize: "0.88rem",
+  fontSize: "var(--bv-t-xs)",
   padding: "0.35rem 0.5rem",
   border: "1px solid var(--bv-card-border, #d0d5dd)",
   borderRadius: 6,
@@ -317,7 +317,7 @@ const inputStyle = {
 } as const;
 
 const hintStyle = {
-  fontSize: "0.72rem",
+  fontSize: "var(--bv-t-xs)",
   color: "var(--bv-fg-soft)",
   margin: "-0.2rem 0 0",
 } as const;
@@ -330,6 +330,6 @@ const inlineError = {
   border: "1px solid var(--bv-danger)",
   borderRadius: 6,
   padding: "0.35rem 0.5rem",
-  fontSize: "0.8rem",
+  fontSize: "var(--bv-t-xs)",
   margin: 0,
 } as const;

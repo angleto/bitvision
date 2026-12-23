@@ -50,7 +50,10 @@ export default function PatientHistoryPage() {
         {!advanced && (
           <>
             {" "}
-            <Link href={"?advanced=1"} style={{ color: "var(--bv-muted)", fontSize: "0.78rem" }}>
+            <Link
+              href={"?advanced=1"}
+              style={{ color: "var(--bv-muted)", fontSize: "var(--bv-t-xs)" }}
+            >
               {tH("advancedToggle")}
             </Link>
           </>
@@ -58,7 +61,7 @@ export default function PatientHistoryPage() {
         {advanced && (
           <>
             {" "}
-            <Link href={"?"} style={{ color: "var(--bv-muted)", fontSize: "0.78rem" }}>
+            <Link href={"?"} style={{ color: "var(--bv-muted)", fontSize: "var(--bv-t-xs)" }}>
               {tH("backToClinical")}
             </Link>
           </>
@@ -82,13 +85,13 @@ export default function PatientHistoryPage() {
               gap: "0.4rem",
             }}
           >
-            <h2 style={{ fontSize: "0.95rem", margin: 0 }}>{tH("asideTitle")}</h2>
+            <h2 style={{ fontSize: "var(--bv-t-sm)", margin: 0 }}>{tH("asideTitle")}</h2>
             {(selected || compareTo) && (
               <button
                 type="button"
                 className="ghost"
                 onClick={onClearSelection}
-                style={{ padding: "0.15rem 0.5rem", fontSize: "0.7rem" }}
+                style={{ padding: "0.15rem 0.5rem", fontSize: "var(--bv-t-xs)" }}
               >
                 {tH("clearSelection")}
               </button>
@@ -173,7 +176,7 @@ function SelectedDetail({
         <pre
           style={{
             marginTop: "0.7rem",
-            fontSize: "0.7rem",
+            fontSize: "var(--bv-t-xs)",
             background: "rgba(0,0,0,0.04)",
             padding: "0.5rem",
             borderRadius: 4,
@@ -190,7 +193,7 @@ branch ${commit.branch_at_creation ?? "(unknown)"}`}
         className="meta"
         style={{
           marginTop: "0.9rem",
-          fontSize: "0.78rem",
+          fontSize: "var(--bv-t-xs)",
           padding: "0.5rem 0.7rem",
           background: "var(--bv-info-soft, #eef4ff)",
           borderLeft: "3px solid var(--bv-info, #1e40af)",
@@ -235,20 +238,20 @@ function DiffPanel({
           marginBottom: "0.7rem",
         }}
       >
-        <h2 style={{ fontSize: "0.95rem", margin: 0 }}>{tH("compareTitle")}</h2>
+        <h2 style={{ fontSize: "var(--bv-t-sm)", margin: 0 }}>{tH("compareTitle")}</h2>
         <button
           type="button"
           className="ghost"
           onClick={onClear}
           style={{
             padding: "0.2rem 0.6rem",
-            fontSize: "0.75rem",
+            fontSize: "var(--bv-t-xs)",
           }}
         >
           {tH("compareClose")}
         </button>
       </div>
-      <p className="meta" style={{ fontSize: "0.78rem" }}>
+      <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
         {tH.rich("compareFromTo", {
           strong: (chunks) => <strong>{chunks}</strong>,
           from: fromTxt,

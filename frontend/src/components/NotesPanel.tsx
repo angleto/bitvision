@@ -149,7 +149,7 @@ export default function NotesPanel({
         <Link
           href={`/patients/${patientId}`}
           className="meta"
-          style={{ fontSize: "0.78rem" }}
+          style={{ fontSize: "var(--bv-t-xs)" }}
           title={t("evidenceLinkTitle")}
         >
           {t("evidenceLink")}
@@ -287,7 +287,7 @@ function NoteRow({ note, locale, canMutate, onPinToggle, onDelete, onUpdate }: N
         <span
           className="meta"
           style={{
-            fontSize: "0.8rem",
+            fontSize: "var(--bv-t-xs)",
             display: "inline-flex",
             alignItems: "center",
             gap: "0.4rem",
@@ -321,7 +321,7 @@ function NoteRow({ note, locale, canMutate, onPinToggle, onDelete, onUpdate }: N
               type="button"
               className="ghost"
               onClick={() => setEditing(true)}
-              style={{ fontSize: "0.75rem", padding: "0.2rem 0.55rem" }}
+              style={{ fontSize: "var(--bv-t-xs)", padding: "0.2rem 0.55rem" }}
             >
               {t("edit")}
             </button>
@@ -329,7 +329,7 @@ function NoteRow({ note, locale, canMutate, onPinToggle, onDelete, onUpdate }: N
               type="button"
               className="ghost"
               onClick={onPinToggle}
-              style={{ fontSize: "0.75rem", padding: "0.2rem 0.55rem" }}
+              style={{ fontSize: "var(--bv-t-xs)", padding: "0.2rem 0.55rem" }}
             >
               {note.pinned ? t("unpin") : t("pin")}
             </button>
@@ -338,7 +338,7 @@ function NoteRow({ note, locale, canMutate, onPinToggle, onDelete, onUpdate }: N
               className="ghost"
               onClick={onDelete}
               style={{
-                fontSize: "0.75rem",
+                fontSize: "var(--bv-t-xs)",
                 padding: "0.2rem 0.55rem",
                 color: "var(--bv-danger)",
               }}
@@ -378,7 +378,7 @@ function NoteRow({ note, locale, canMutate, onPinToggle, onDelete, onUpdate }: N
                 setDraft(note.body);
               }}
               disabled={busy}
-              style={{ fontSize: "0.8rem" }}
+              style={{ fontSize: "var(--bv-t-xs)" }}
             >
               {t("cancel")}
             </button>
@@ -386,7 +386,7 @@ function NoteRow({ note, locale, canMutate, onPinToggle, onDelete, onUpdate }: N
               type="button"
               onClick={save}
               disabled={busy || !draft.trim()}
-              style={{ fontSize: "0.8rem" }}
+              style={{ fontSize: "var(--bv-t-xs)" }}
             >
               {busy ? "…" : t("save")}
             </button>
@@ -443,7 +443,7 @@ function NoteOriginLink({ note }: { note: ClinicalNote }) {
       className="badge"
       style={{
         textDecoration: "none",
-        fontSize: "0.7rem",
+        fontSize: "var(--bv-t-xs)",
         padding: "0.05rem 0.35rem",
       }}
       title={`This note is attached to a ${note.target_kind}. Click to open it.`}

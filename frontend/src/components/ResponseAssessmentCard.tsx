@@ -182,7 +182,7 @@ export default function ResponseAssessmentCard({
               style={{
                 width: "100%",
                 borderCollapse: "collapse",
-                fontSize: "0.78rem",
+                fontSize: "var(--bv-t-xs)",
                 marginTop: "var(--bv-s-2, 0.5rem)",
               }}
             >
@@ -224,7 +224,7 @@ export default function ResponseAssessmentCard({
           )}
 
           {hasNodal && (
-            <p className="meta" style={{ margin: "0.25rem 0 0", fontSize: "0.72rem" }}>
+            <p className="meta" style={{ margin: "0.25rem 0 0", fontSize: "var(--bv-t-xs)" }}>
               {t("nodalFootnote")}
             </p>
           )}

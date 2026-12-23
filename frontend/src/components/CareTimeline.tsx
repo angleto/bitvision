@@ -600,7 +600,7 @@ function PhaseRow({
       >
         {expanded ? (
           phase.events.length === 0 ? (
-            <p className="meta" style={{ fontSize: "0.78rem", margin: "0.25rem 0" }}>
+            <p className="meta" style={{ fontSize: "var(--bv-t-xs)", margin: "0.25rem 0" }}>
               {t("emptyInPhase")}
             </p>
           ) : (
@@ -620,7 +620,7 @@ function PhaseRow({
             />
           )
         ) : (
-          <p className="meta" style={{ fontSize: "0.78rem", margin: "0.25rem 0" }}>
+          <p className="meta" style={{ fontSize: "var(--bv-t-xs)", margin: "0.25rem 0" }}>
             {t("eventsCollapsed", { n: phase.events.length })}
           </p>
         )}
@@ -659,12 +659,14 @@ function UnassignedRow({
             padding: "0.5rem 0.7rem",
             border: "1px dashed var(--bv-card-border, #ccc)",
             borderRadius: 8,
-            fontSize: "0.82rem",
+            fontSize: "var(--bv-t-xs)",
             color: "var(--bv-fg-soft)",
           }}
         >
           {t("unassignedHeading")}
-          <div style={{ fontSize: "0.7rem" }}>{t("eventsCollapsed", { n: events.length })}</div>
+          <div style={{ fontSize: "var(--bv-t-xs)" }}>
+            {t("eventsCollapsed", { n: events.length })}
+          </div>
         </div>
         <div
           style={{
@@ -1084,7 +1086,7 @@ function EmptyState({
       {variant === "no-events" ? (
         <>
           <p style={{ marginTop: 0 }}>{t("emptyNoEvents")}</p>
-          <p style={{ fontSize: "0.85rem" }}>{t("emptyTimeline")}</p>
+          <p style={{ fontSize: "var(--bv-t-xs)" }}>{t("emptyTimeline")}</p>
         </>
       ) : (
         <>
@@ -1102,7 +1104,9 @@ function EmptyState({
             </button>
           )}
           {llmDisabled && (
-            <p style={{ marginTop: "0.5rem", fontSize: "0.78rem" }}>{t("proposeViaMcpHint")}</p>
+            <p style={{ marginTop: "0.5rem", fontSize: "var(--bv-t-xs)" }}>
+              {t("proposeViaMcpHint")}
+            </p>
           )}
         </>
       )}

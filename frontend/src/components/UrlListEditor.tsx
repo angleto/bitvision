@@ -103,7 +103,7 @@ export default function UrlListEditor({
             className="ghost"
             onClick={() => remove(i)}
             aria-label="Remove"
-            style={{ fontSize: "0.9rem", padding: 0, width: 28, height: 28 }}
+            style={{ fontSize: "var(--bv-t-sm)", padding: 0, width: 28, height: 28 }}
           >
             ✕
           </button>
@@ -114,7 +114,7 @@ export default function UrlListEditor({
         className="ghost"
         onClick={add}
         style={{
-          fontSize: "0.78rem",
+          fontSize: "var(--bv-t-xs)",
           padding: "0.2rem 0.6rem",
           alignSelf: "flex-start",
           marginTop: 2,
@@ -127,7 +127,7 @@ export default function UrlListEditor({
 }
 
 const inputStyle: CSSProperties = {
-  fontSize: "0.82rem",
+  fontSize: "var(--bv-t-xs)",
   padding: "0.25rem 0.4rem",
   border: "1px solid var(--bv-card-border, #d0d5dd)",
   borderRadius: 6,

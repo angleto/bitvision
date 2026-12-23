@@ -301,7 +301,7 @@ function MaterialList({
 }) {
   if (items.length === 0) {
     return (
-      <p className="meta" style={{ fontSize: "0.85rem" }}>
+      <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
         {empty}
       </p>
     );
@@ -321,7 +321,7 @@ function MaterialList({
         >
           <span
             style={{
-              fontSize: "0.7rem",
+              fontSize: "var(--bv-t-xs)",
               padding: "0.1rem 0.4rem",
               borderRadius: 4,
               background: "var(--bv-card-bg)",
@@ -339,7 +339,7 @@ function MaterialList({
             {it.title}
           </Link>
           {it.event_date && (
-            <span className="meta" style={{ fontSize: "0.78rem" }}>
+            <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
               {it.event_date}
             </span>
           )}

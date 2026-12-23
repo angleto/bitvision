@@ -161,7 +161,7 @@ export default function GtBoxEditor({
   return (
     <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap" }}>
       <div style={{ maxWidth: 520 }}>
-        <div style={{ display: "flex", gap: 8, marginBottom: 4, fontSize: "0.8rem" }}>
+        <div style={{ display: "flex", gap: 8, marginBottom: 4, fontSize: "var(--bv-t-xs)" }}>
           <label>
             <input
               type="radio"
@@ -245,12 +245,12 @@ export default function GtBoxEditor({
             </svg>
           )}
         </div>
-        <p style={{ fontSize: "0.72rem", color: "#666", margin: "4px 0" }}>
+        <p style={{ fontSize: "var(--bv-t-xs)", color: "#666", margin: "4px 0" }}>
           risk: {detected?.risk_level ?? "?"} · {w}×{h}px · dashed = auto-redaction, solid = GT
         </p>
       </div>
 
-      <div style={{ minWidth: 260, fontSize: "0.8rem" }}>
+      <div style={{ minWidth: 260, fontSize: "var(--bv-t-xs)" }}>
         <label>
           new-box category{" "}
           <select value={category} onChange={(e) => setCategory(e.target.value as PhiCategory)}>

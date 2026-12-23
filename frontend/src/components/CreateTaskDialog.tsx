@@ -350,14 +350,24 @@ export default function CreateTaskDialog({ patientId, onClose, onCreated }: Prop
                   disabled={!dueAt}
                   aria-disabled={!dueAt}
                   title={!dueAt ? t("remindersNeedDue") : undefined}
-                  style={{ fontSize: "0.75rem", padding: "0.15rem 0.5rem", borderRadius: 999 }}
+                  style={{
+                    fontSize: "var(--bv-t-xs)",
+                    padding: "0.15rem 0.5rem",
+                    borderRadius: 999,
+                  }}
                 >
                   {humanReminder(m)}
                 </button>
               ))}
             </div>
             {!dueAt && (
-              <p style={{ margin: "4px 0 0", fontSize: "0.72rem", color: "var(--bv-fg-soft)" }}>
+              <p
+                style={{
+                  margin: "4px 0 0",
+                  fontSize: "var(--bv-t-xs)",
+                  color: "var(--bv-fg-soft)",
+                }}
+              >
                 {t("remindersNeedDue")}
               </p>
             )}
@@ -406,9 +416,9 @@ export default function CreateTaskDialog({ patientId, onClose, onCreated }: Prop
 }
 
 const field = { display: "flex", flexDirection: "column", gap: 4 } as const;
-const fieldLabel = { fontSize: "0.75rem", color: "var(--bv-fg-soft)" } as const;
+const fieldLabel = { fontSize: "var(--bv-t-xs)", color: "var(--bv-fg-soft)" } as const;
 const inputStyle = {
-  fontSize: "0.88rem",
+  fontSize: "var(--bv-t-xs)",
   padding: "0.35rem 0.5rem",
   border: "1px solid var(--bv-card-border, #d0d5dd)",
   borderRadius: 6,

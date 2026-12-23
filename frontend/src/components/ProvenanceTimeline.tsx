@@ -107,7 +107,7 @@ export default function ProvenanceTimeline({ targetKind, targetId, limit = 100 }
                 borderRadius: "999px",
                 background: ACTIVITY_COLOR[ev.activity],
                 color: "white",
-                fontSize: "0.75rem",
+                fontSize: "var(--bv-t-xs)",
                 alignSelf: "start",
                 minWidth: "5rem",
                 textAlign: "center",
@@ -132,7 +132,7 @@ export default function ProvenanceTimeline({ targetKind, targetId, limit = 100 }
                 <span
                   title={t("agentTitle", { kind: ev.agent_kind, detail })}
                   style={{
-                    fontSize: "0.75rem",
+                    fontSize: "var(--bv-t-xs)",
                     padding: "0.125rem 0.5rem",
                     borderRadius: "0.25rem",
                     background:
@@ -157,7 +157,7 @@ export default function ProvenanceTimeline({ targetKind, targetId, limit = 100 }
               </div>
 
               {ev.source_kind && ev.source_id && (
-                <div style={{ fontSize: "0.875rem", marginTop: "0.25rem" }}>
+                <div style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.25rem" }}>
                   {t("fromLabel")}{" "}
                   <Link href={`/provenance/${ev.source_kind}/${ev.source_id}`}>
                     <code>
@@ -169,7 +169,7 @@ export default function ProvenanceTimeline({ targetKind, targetId, limit = 100 }
 
               {ev.diff && Object.keys(ev.diff).length > 0 && (
                 <details style={{ marginTop: "0.25rem" }}>
-                  <summary style={{ cursor: "pointer", fontSize: "0.875rem" }}>
+                  <summary style={{ cursor: "pointer", fontSize: "var(--bv-t-xs)" }}>
                     {t("details")}
                   </summary>
                   <pre
@@ -177,7 +177,7 @@ export default function ProvenanceTimeline({ targetKind, targetId, limit = 100 }
                       background: "var(--muted-bg, #f3f4f6)",
                       padding: "0.5rem",
                       borderRadius: "0.25rem",
-                      fontSize: "0.8em",
+                      fontSize: "var(--bv-t-xs)",
                       overflowX: "auto",
                     }}
                   >
@@ -190,7 +190,7 @@ export default function ProvenanceTimeline({ targetKind, targetId, limit = 100 }
                 <small
                   style={{
                     fontFamily: "var(--font-mono, monospace)",
-                    fontSize: "0.7em",
+                    fontSize: "var(--bv-t-xs)",
                     color: "var(--muted-fg, #999)",
                     display: "block",
                     marginTop: "0.25rem",

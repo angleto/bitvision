@@ -628,7 +628,11 @@ export default function EditEventDialog({ event, onClose, onSaved, onPartialSave
                     className={reminders.has(m) ? undefined : "ghost"}
                     aria-pressed={reminders.has(m)}
                     onClick={() => toggleReminder(m)}
-                    style={{ fontSize: "0.75rem", padding: "0.15rem 0.5rem", borderRadius: 999 }}
+                    style={{
+                      fontSize: "var(--bv-t-xs)",
+                      padding: "0.15rem 0.5rem",
+                      borderRadius: 999,
+                    }}
                   >
                     {humanReminder(m)}
                   </button>
@@ -704,9 +708,9 @@ function humanReminder(min: number): string {
 }
 
 const field = { display: "flex", flexDirection: "column", gap: 4 } as const;
-const fieldLabel = { fontSize: "0.75rem", color: "var(--bv-fg-soft)" } as const;
+const fieldLabel = { fontSize: "var(--bv-t-xs)", color: "var(--bv-fg-soft)" } as const;
 const inputStyle = {
-  fontSize: "0.88rem",
+  fontSize: "var(--bv-t-xs)",
   padding: "0.35rem 0.5rem",
   border: "1px solid var(--bv-card-border, #d0d5dd)",
   borderRadius: 6,
@@ -722,7 +726,7 @@ const timeBox = {
   minWidth: 0,
 } as const;
 const legendStyle = {
-  fontSize: "0.72rem",
+  fontSize: "var(--bv-t-xs)",
   textTransform: "uppercase",
   letterSpacing: "0.04em",
   color: "var(--bv-fg-soft)",
@@ -732,7 +736,7 @@ const captionStyle = {
   // Also used on a <span> inside a <label>, where inline layout would drop
   // the vertical margin.
   display: "block",
-  fontSize: "0.72rem",
+  fontSize: "var(--bv-t-xs)",
   color: "var(--bv-fg-soft)",
   margin: "0 0 0.4rem",
 } as const;
@@ -744,7 +748,7 @@ const inlineError = {
   border: "1px solid var(--bv-danger)",
   borderRadius: 6,
   padding: "0.35rem 0.5rem",
-  fontSize: "0.8rem",
+  fontSize: "var(--bv-t-xs)",
   margin: "0.4rem 0 0",
 } as const;
 const inlineWarning = {
@@ -755,6 +759,6 @@ const inlineWarning = {
   border: "1px solid var(--bv-warning)",
   borderRadius: 6,
   padding: "0.35rem 0.5rem",
-  fontSize: "0.8rem",
+  fontSize: "var(--bv-t-xs)",
   margin: "0.4rem 0 0",
 } as const;

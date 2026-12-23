@@ -244,17 +244,17 @@ export default function PathologySlideViewerPage() {
   return (
     <main style={{ padding: "1.25rem", maxWidth: 1400, margin: "0 auto" }}>
       <header style={{ marginBottom: "0.85rem" }}>
-        <Link href="/pathology" style={{ fontSize: "0.85rem" }}>
+        <Link href="/pathology" style={{ fontSize: "var(--bv-t-xs)" }}>
           ← {t("backToLibrary")}
         </Link>
-        <h1 style={{ margin: "0.35rem 0 0", fontSize: "1.3rem" }}>
+        <h1 style={{ margin: "0.35rem 0 0", fontSize: "var(--bv-t-xl)" }}>
           {slide?.stain || t("viewerTitle")}
         </h1>
         {slide && (
           <div
             className="meta"
             style={{
-              fontSize: "0.82rem",
+              fontSize: "var(--bv-t-xs)",
               marginTop: "0.3rem",
               display: "flex",
               gap: "0.6rem",
@@ -333,7 +333,7 @@ export default function PathologySlideViewerPage() {
         )}
       </div>
       {state === "ready" && (
-        <p className="meta" style={{ fontSize: "0.78rem", marginTop: "0.5rem" }}>
+        <p className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.5rem" }}>
           {t("viewerHint")}
         </p>
       )}

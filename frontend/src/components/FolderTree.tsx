@@ -84,8 +84,8 @@ const asideStyle: React.CSSProperties = {
   overflowY: "auto",
   alignSelf: "flex-start",
   position: "sticky",
-  top: "1rem",
-  maxHeight: "calc(100vh - 7rem)",
+  top: "calc(var(--header-h) + var(--tab-strip-h) + 1rem)",
+  maxHeight: "calc(100vh - var(--header-h) - var(--tab-strip-h) - 2rem)",
 };
 
 interface RowProps {
@@ -156,7 +156,7 @@ function TreeRow({
           cursor: "pointer",
           background: isActive ? "var(--bv-accent-soft)" : "transparent",
           color: isActive ? "var(--bv-accent)" : "inherit",
-          fontSize: "0.88rem",
+          fontSize: "var(--bv-t-xs)",
           fontWeight: isActive ? 600 : 400,
         }}
       >
@@ -203,7 +203,7 @@ function TreeRow({
           <FolderIcon />
           <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{node.name}</span>
           {typeof node.item_count === "number" && node.item_count > 0 && (
-            <span style={{ color: "var(--bv-muted)", fontSize: "0.75rem" }}>
+            <span style={{ color: "var(--bv-muted)", fontSize: "var(--bv-t-xs)" }}>
               ({node.item_count})
             </span>
           )}
@@ -214,7 +214,7 @@ function TreeRow({
           {loading && (
             <div
               className="meta"
-              style={{ paddingLeft: `${1.6 + depth * 0.9}rem`, fontSize: "0.8rem" }}
+              style={{ paddingLeft: `${1.6 + depth * 0.9}rem`, fontSize: "var(--bv-t-xs)" }}
             >
               {tFasc("loading")}
             </div>

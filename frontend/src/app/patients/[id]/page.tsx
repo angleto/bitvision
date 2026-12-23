@@ -5,13 +5,13 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
-import ClinicalNotesSticky from "@/components/ClinicalNotesSticky";
 import EvidenceEditor from "@/components/EvidenceEditor";
 import ExternalIdentifiersPanel from "@/components/ExternalIdentifiersPanel";
 import FascicoloDriveLayout from "@/components/FascicoloDriveLayout";
 import FascicoloViewToggle from "@/components/FascicoloViewToggle";
 import HeaderMenu from "@/components/HeaderMenu";
 import PatientContactsPanel from "@/components/PatientContactsPanel";
+import PatientMemo, { MemoRecall, hasMemo } from "@/components/PatientMemo";
 import PendingConsultsBadge from "@/components/PendingConsultsBadge";
 import RecordPeople from "@/components/RecordPeople";
 import RevisionHistoryDrawer from "@/components/RevisionHistoryDrawer";
@@ -48,9 +48,8 @@ function isDialogName(s: string | null): s is DialogName {
  *      - Anagrafica completa (collapsible)
  *      - Allergie (warning chip if present)
  *      - Contacts panel
- *   2. ClinicalNotesSticky — sticky compact preview of ``patient.notes``
- *      with fade-out + expand/collapse + inline edit. Stays under the
- *      eye while the user navigates the Health Record below.
+ *   2. PatientMemo: compact ``patient.notes`` with expand/collapse and
+ *      inline edit. Scrolls away; the tab strip then offers it back.
  *   3. Health Record (FascicoloViewToggle): always-on first-class
  *      container with tabs ``Drive | Eventi | Documenti | Sintesi &
  *      Evidenze | Provenance``. Default ``drive``; persisted via
@@ -58,7 +57,7 @@ function isDialogName(s: string | null): s is DialogName {
  *
  * On mount, if ``?path=`` or ``?view=`` are present, smooth-scrolls to
  * the Health Record so the user lands directly in the work surface
- * instead of above the sticky notes.
+ * instead of above the memo.
  */
 export default function PatientFascicoloPage() {
   const params = useParams<{ id: string }>();
@@ -128,10 +127,11 @@ export default function PatientFascicoloPage() {
   // (``?path=``) or a non-default tab (``?view=``), snap the viewport
   // to the Health Record so the user is dropped directly into the work
   // surface. Without this, every refresh / browser-back lands above
-  // the sticky notes and the user has to scroll.
+  // the memo and the user has to scroll.
   // Only fires once after first patient load to avoid yanking the
   // viewport on subsequent refetches (edit, contacts changed, etc).
   const didInitialScrollRef = useRef(false);
+  const [memoAway, setMemoAway] = useState(false);
   useEffect(() => {
     if (!patient || didInitialScrollRef.current) return;
     didInitialScrollRef.current = true;
@@ -141,7 +141,10 @@ export default function PatientFascicoloPage() {
     // mount its tab content, otherwise scrollIntoView lands at a
     // shorter document and re-flows when the tab renders.
     const id = window.requestAnimationFrame(() => {
-      healthRecordRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
+      healthRecordRef.current?.firstElementChild?.scrollIntoView({
+        behavior: "auto",
+        block: "start",
+      });
     });
     return () => window.cancelAnimationFrame(id);
   }, [patient, searchParams]);
@@ -193,16 +196,18 @@ export default function PatientFascicoloPage() {
         open={dialog === "share" && powers.canShare}
         onClose={closeDialog}
       />
-      <ClinicalNotesSticky
+      <PatientMemo
         patient={patient}
         canWrite={powers.canWrite}
         onUpdated={refreshPatient}
+        onScrolledAway={setMemoAway}
       />
       <div ref={healthRecordRef}>
         <FascicoloViewToggle
           patient={patient}
           canWrite={powers.canWrite}
           initial={initialView}
+          stripEnd={memoAway && hasMemo(patient) ? <MemoRecall patient={patient} /> : null}
           driveSlot={<FascicoloDriveLayout patientId={patient.id} powers={powers} />}
           peopleSlot={
             <PatientContactsPanel
@@ -544,11 +549,11 @@ function EditProfileForm({
             borderRadius: "var(--bv-r-sm)",
           }}
         >
-          <legend className="meta" style={{ padding: "0 0.4rem", fontSize: "0.82rem" }}>
+          <legend className="meta" style={{ padding: "0 0.4rem", fontSize: "var(--bv-t-xs)" }}>
             {t("contactsLegend")}
           </legend>
           {contacts.length === 0 && (
-            <p className="meta" style={{ marginBottom: "0.5rem", fontSize: "0.85rem" }}>
+            <p className="meta" style={{ marginBottom: "0.5rem", fontSize: "var(--bv-t-xs)" }}>
               {t("contactsEmpty")}
             </p>
           )}
@@ -582,7 +587,7 @@ function EditProfileForm({
                 className="ghost"
                 onClick={() => removeContact(i)}
                 title={t("contactRemoveTitle")}
-                style={{ color: "var(--bv-danger)", fontSize: "0.78rem" }}
+                style={{ color: "var(--bv-danger)", fontSize: "var(--bv-t-xs)" }}
               >
                 ×
               </button>
@@ -592,7 +597,7 @@ function EditProfileForm({
             type="button"
             className="ghost"
             onClick={addContact}
-            style={{ fontSize: "0.82rem", marginTop: "0.4rem" }}
+            style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.4rem" }}
           >
             {t("contactAdd")}
           </button>

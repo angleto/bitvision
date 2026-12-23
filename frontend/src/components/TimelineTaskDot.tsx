@@ -216,7 +216,7 @@ export default function TimelineTaskDot({
           {timeLabel && (
             <span
               style={{
-                fontSize: "0.72rem",
+                fontSize: "var(--bv-t-xs)",
                 color: "var(--bv-fg-soft)",
                 fontVariantNumeric: "tabular-nums",
                 flex: "0 0 auto",
@@ -230,7 +230,7 @@ export default function TimelineTaskDot({
               aria-hidden
               title={tStatus(status)}
               style={{
-                fontSize: "0.85rem",
+                fontSize: "var(--bv-t-xs)",
                 color: sStyle.badgeFg,
                 flex: "0 0 auto",
               }}
@@ -241,7 +241,7 @@ export default function TimelineTaskDot({
           <span
             className="timeline-task-dot__title"
             style={{
-              fontSize: "0.82rem",
+              fontSize: "var(--bv-t-xs)",
               color: "var(--bv-fg)",
               textDecoration: sStyle.titleStrike ? "line-through" : undefined,
             }}
@@ -257,7 +257,7 @@ export default function TimelineTaskDot({
                 borderRadius: 4,
                 background: "var(--bv-accent-soft, #eef2ff)",
                 color: "var(--bv-accent, #4f46e5)",
-                fontSize: "0.6rem",
+                fontSize: "var(--bv-t-xs)",
                 fontWeight: 600,
                 letterSpacing: "0.04em",
                 flex: "0 0 auto",
@@ -316,7 +316,7 @@ export default function TimelineTaskDot({
       <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
         <span
           style={{
-            fontSize: "0.78rem",
+            fontSize: "var(--bv-t-xs)",
             color: "var(--bv-fg-soft)",
             fontVariantNumeric: "tabular-nums",
           }}
@@ -331,7 +331,7 @@ export default function TimelineTaskDot({
               borderRadius: 4,
               background: sStyle.badgeBg,
               color: sStyle.badgeFg,
-              fontSize: "0.65rem",
+              fontSize: "var(--bv-t-xs)",
               fontWeight: 600,
               textTransform: "uppercase",
               letterSpacing: "0.04em",
@@ -351,7 +351,7 @@ export default function TimelineTaskDot({
                 borderRadius: 4,
                 background: "var(--bv-accent-soft, #eef2ff)",
                 color: "var(--bv-accent, #4f46e5)",
-                fontSize: "0.65rem",
+                fontSize: "var(--bv-t-xs)",
                 fontWeight: 600,
                 textTransform: "uppercase",
                 letterSpacing: "0.04em",
@@ -364,7 +364,7 @@ export default function TimelineTaskDot({
         <span
           className="timeline-task-dot__title"
           style={{
-            fontSize: "0.88rem",
+            fontSize: "var(--bv-t-xs)",
             color: "var(--bv-fg)",
             overflow: "hidden",
             textOverflow: "ellipsis",
@@ -376,7 +376,7 @@ export default function TimelineTaskDot({
         {task.description && (
           <span
             style={{
-              fontSize: "0.72rem",
+              fontSize: "var(--bv-t-xs)",
               color: "var(--bv-fg-muted, #888)",
               overflow: "hidden",
               textOverflow: "ellipsis",

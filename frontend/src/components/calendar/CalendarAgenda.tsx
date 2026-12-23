@@ -52,7 +52,7 @@ export default function CalendarAgenda({ occurrences, onSelect, patientLabelFor 
         <li key={g.key}>
           <h3
             style={{
-              fontSize: "0.78rem",
+              fontSize: "var(--bv-t-xs)",
               textTransform: "uppercase",
               letterSpacing: "0.04em",
               color: "var(--bv-fg-soft)",

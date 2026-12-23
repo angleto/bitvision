@@ -40,11 +40,11 @@ export default function ConsultationCitationList({ citations }: Props) {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span className="badge">{c.target_kind}</span>
               {href ? (
-                <Link href={href} style={{ fontSize: "0.85rem" }}>
+                <Link href={href} style={{ fontSize: "var(--bv-t-xs)" }}>
                   {t("openLink", { kind: c.target_kind })}
                 </Link>
               ) : (
-                <span className="meta" style={{ fontSize: "0.8rem" }}>
+                <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                   {c.target_id}
                 </span>
               )}
@@ -56,14 +56,14 @@ export default function ConsultationCitationList({ citations }: Props) {
                   padding: "0.4rem 0.6rem",
                   borderLeft: "3px solid var(--color-border, #d1d5db)",
                   fontStyle: "italic",
-                  fontSize: "0.9rem",
+                  fontSize: "var(--bv-t-sm)",
                 }}
               >
                 {c.excerpt}
               </blockquote>
             )}
             {c.locator && (
-              <div className="meta" style={{ fontSize: "0.75rem", marginTop: "0.3rem" }}>
+              <div className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.3rem" }}>
                 {c.locator}
               </div>
             )}

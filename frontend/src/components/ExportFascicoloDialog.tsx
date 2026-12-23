@@ -259,7 +259,7 @@ export default function ExportFascicoloDialog({
               border: "1px solid var(--bv-border, #ddd)",
               borderRadius: 4,
               padding: "8px 10px",
-              fontSize: "0.85rem",
+              fontSize: "var(--bv-t-xs)",
               marginBottom: "0.5rem",
               background: succeeded
                 ? "var(--bv-success-soft, #ecfdf5)"
@@ -322,12 +322,14 @@ export default function ExportFascicoloDialog({
               margin: "0.5rem 0 0.25rem",
             }}
           >
-            <legend style={{ fontSize: "0.85rem", padding: "0 0.4rem" }}>{t("itemsTitle")}</legend>
+            <legend style={{ fontSize: "var(--bv-t-xs)", padding: "0 0.4rem" }}>
+              {t("itemsTitle")}
+            </legend>
             <div
               style={{
                 display: "flex",
                 gap: "0.5rem",
-                fontSize: "0.78rem",
+                fontSize: "var(--bv-t-xs)",
                 marginBottom: "0.4rem",
                 opacity: 0.85,
               }}
@@ -337,7 +339,7 @@ export default function ExportFascicoloDialog({
                 className="ghost"
                 onClick={() => toggleAllItems(true)}
                 disabled={enqueuing || isRunning}
-                style={{ padding: "0.15rem 0.5rem", fontSize: "0.78rem" }}
+                style={{ padding: "0.15rem 0.5rem", fontSize: "var(--bv-t-xs)" }}
               >
                 {t("itemsSelectAll")}
               </button>
@@ -346,7 +348,7 @@ export default function ExportFascicoloDialog({
                 className="ghost"
                 onClick={() => toggleAllItems(false)}
                 disabled={enqueuing || isRunning}
-                style={{ padding: "0.15rem 0.5rem", fontSize: "0.78rem" }}
+                style={{ padding: "0.15rem 0.5rem", fontSize: "var(--bv-t-xs)" }}
               >
                 {t("itemsSelectNone")}
               </button>
@@ -390,7 +392,7 @@ export default function ExportFascicoloDialog({
                       alignItems: "flex-start",
                       gap: "0.5rem",
                       cursor: "pointer",
-                      fontSize: "0.85rem",
+                      fontSize: "var(--bv-t-xs)",
                       padding: "0.2rem 0.3rem",
                       borderRadius: 4,
                       background: checked ? "transparent" : "var(--bv-card-bg-soft, #f9fafb)",
@@ -414,14 +416,16 @@ export default function ExportFascicoloDialog({
                         {it.name || `(${t(`itemKind.${it.resource_kind}`)})`}
                       </div>
                       {meta.length > 0 && (
-                        <div style={{ fontSize: "0.75rem", opacity: 0.7 }}>{meta.join(" · ")}</div>
+                        <div style={{ fontSize: "var(--bv-t-xs)", opacity: 0.7 }}>
+                          {meta.join(" · ")}
+                        </div>
                       )}
                     </div>
                   </label>
                 );
               })}
             </div>
-            <p style={{ fontSize: "0.75rem", opacity: 0.7, margin: "0.4rem 0 0" }}>
+            <p style={{ fontSize: "var(--bv-t-xs)", opacity: 0.7, margin: "0.4rem 0 0" }}>
               {t("itemsHint")}
             </p>
           </fieldset>
@@ -470,7 +474,7 @@ export default function ExportFascicoloDialog({
             />
             <div>
               <div>{t("section.dicom")}</div>
-              <div className="meta" style={{ fontSize: "0.78rem" }}>
+              <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                 {canDownloadDicom === false ? t("dicomForbiddenHint") : t("dicomLargeWarning")}
               </div>
             </div>

@@ -45,7 +45,7 @@ export default function WalletSettingsPage() {
       {balance && (
         <section className="card">
           <h3>{t("balanceHeading")}</h3>
-          <p style={{ fontSize: "2rem", margin: "0.25rem 0" }}>
+          <p style={{ fontSize: "var(--bv-t-2xl)", margin: "0.25rem 0" }}>
             {format.number(balance.balance_usd, { style: "currency", currency: "USD" })}
           </p>
           <p className="meta" style={{ margin: 0 }}>

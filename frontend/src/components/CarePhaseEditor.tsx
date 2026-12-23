@@ -184,7 +184,7 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
         }}
       >
         <strong>{t("title")}</strong>
-        <span style={{ fontSize: "0.78rem", color: "var(--bv-fg-soft)" }}>{t("intro")}</span>
+        <span style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-fg-soft)" }}>{t("intro")}</span>
         <span style={{ flex: 1 }} />
         {busy && <span className="meta">{t("saving")}</span>}
         {error && <span style={{ color: "var(--bv-danger, #c00)" }}>{error}</span>}
@@ -272,7 +272,7 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
                       type="button"
                       className="ghost"
                       onClick={() => setEditingPhase(phase)}
-                      style={{ fontSize: "0.72rem" }}
+                      style={{ fontSize: "var(--bv-t-xs)" }}
                     >
                       {t("edit")}
                     </button>
@@ -280,7 +280,7 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
                       type="button"
                       className="ghost"
                       onClick={() => setRevisionsFor(phase.id)}
-                      style={{ fontSize: "0.72rem" }}
+                      style={{ fontSize: "var(--bv-t-xs)" }}
                     >
                       {t("revisions")}
                     </button>
@@ -306,7 +306,7 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
                           alignItems: "center",
                           gap: "0.5rem",
                           padding: "0.2rem 0.3rem",
-                          fontSize: "0.82rem",
+                          fontSize: "var(--bv-t-xs)",
                           cursor: "grab",
                         }}
                       >
@@ -326,7 +326,7 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
                           type="button"
                           className="ghost"
                           onClick={() => handleUnassign(phase.id, ev.id)}
-                          style={{ fontSize: "0.7rem" }}
+                          style={{ fontSize: "var(--bv-t-xs)" }}
                           title={t("removeAssignment")}
                         >
                           ×
@@ -336,7 +336,7 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
                     {phase.events.length === 0 && (
                       <li
                         style={{
-                          fontSize: "0.75rem",
+                          fontSize: "var(--bv-t-xs)",
                           color: "var(--bv-fg-muted, #888)",
                           padding: "0.2rem 0.3rem",
                         }}
@@ -359,7 +359,7 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
                 padding: "0.6rem",
               }}
             >
-              <strong style={{ fontSize: "0.85rem" }}>{t("unassignedHeading")}</strong>
+              <strong style={{ fontSize: "var(--bv-t-xs)" }}>{t("unassignedHeading")}</strong>
               <ul style={{ listStyle: "none", padding: 0, margin: "0.4rem 0 0" }}>
                 {timeline.unassigned_events.map((ev) => (
                   <li
@@ -377,7 +377,7 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
                     data-event-id={ev.id}
                     style={{
                       padding: "0.2rem 0.3rem",
-                      fontSize: "0.82rem",
+                      fontSize: "var(--bv-t-xs)",
                       cursor: "grab",
                     }}
                   >
@@ -398,14 +398,14 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
             overflow: "auto",
           }}
         >
-          <h3 style={{ marginTop: 0, fontSize: "1rem" }}>{t("historyTitle")}</h3>
+          <h3 style={{ marginTop: 0, fontSize: "var(--bv-t-md)" }}>{t("historyTitle")}</h3>
           {!revisionsFor && (
-            <p className="meta" style={{ fontSize: "0.82rem" }}>
+            <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
               {t("historyEmpty")}
             </p>
           )}
           {revisionsFor && revisions.length === 0 && (
-            <p className="meta" style={{ fontSize: "0.82rem" }}>
+            <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
               {t("noRevisions")}
             </p>
           )}
@@ -416,7 +416,7 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
                 style={{
                   padding: "0.4rem 0.2rem",
                   borderBottom: "1px solid var(--bv-card-border)",
-                  fontSize: "0.78rem",
+                  fontSize: "var(--bv-t-xs)",
                 }}
               >
                 <div style={{ display: "flex", gap: "0.4rem" }}>
@@ -425,7 +425,7 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
                   {r.author_kind === "agent" && (
                     <span
                       style={{
-                        fontSize: "0.65rem",
+                        fontSize: "var(--bv-t-xs)",
                         background: "var(--bv-accent-soft, #eef2ff)",
                         color: "var(--bv-accent, #4f46e5)",
                         padding: "0 0.3rem",
@@ -446,13 +446,13 @@ export default function CarePhaseEditor({ patientId, timeline, onClose, onChange
                     gap: "0.4rem",
                   }}
                 >
-                  <span className="meta" style={{ fontSize: "0.7rem", flex: 1 }}>
+                  <span className="meta" style={{ fontSize: "var(--bv-t-xs)", flex: 1 }}>
                     {new Date(r.created_at).toLocaleString()}
                   </span>
                   <button
                     type="button"
                     className="ghost"
-                    style={{ fontSize: "0.7rem" }}
+                    style={{ fontSize: "var(--bv-t-xs)" }}
                     onClick={() => handleRestore(revisionsFor as string, r.revision_no)}
                   >
                     {t("restore")}

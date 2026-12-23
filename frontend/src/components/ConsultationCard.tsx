@@ -59,7 +59,7 @@ export default function ConsultationCard({ patientId, consultation }: Props) {
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <h3 style={{ margin: 0 }}>{consultation.title}</h3>
-        <span className="meta" style={{ fontSize: "0.8rem" }}>
+        <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           {new Date(consultation.created_at).toLocaleString()}
         </span>
       </div>

@@ -182,7 +182,7 @@ function CommitRow({
           <span
             title={advanced ? branchAtCreation : tH("branchConsultTitle")}
             style={{
-              fontSize: "0.66rem",
+              fontSize: "var(--bv-t-xs)",
               padding: "0.1rem 0.4rem",
               borderRadius: 999,
               background: "#ede9fe",
@@ -198,7 +198,7 @@ function CommitRow({
         <span
           className="meta"
           style={{
-            fontSize: "0.7rem",
+            fontSize: "var(--bv-t-xs)",
             marginLeft: "auto",
             whiteSpace: "nowrap",
           }}
@@ -206,13 +206,13 @@ function CommitRow({
           {when}
         </span>
       </div>
-      <div style={{ fontSize: "0.88rem" }}>{commit.message || tH("detailNoMessage")}</div>
+      <div style={{ fontSize: "var(--bv-t-xs)" }}>{commit.message || tH("detailNoMessage")}</div>
       {advanced && (
         <div
           className="meta"
           style={{
             fontFamily: "monospace",
-            fontSize: "0.68rem",
+            fontSize: "var(--bv-t-xs)",
             color: "#6b7280",
           }}
         >

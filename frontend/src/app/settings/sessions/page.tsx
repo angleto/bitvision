@@ -142,7 +142,7 @@ export default function SessionsSettingsPage() {
   if (!data) {
     return (
       <main style={{ padding: "1rem" }}>
-        <h1 style={{ fontSize: "1.2rem" }}>{t("title")}</h1>
+        <h1 style={{ fontSize: "var(--bv-t-lg)" }}>{t("title")}</h1>
         <p className="meta">{err ?? t("loading")}</p>
       </main>
     );
@@ -162,16 +162,18 @@ export default function SessionsSettingsPage() {
       }}
     >
       <header style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-        <h1 style={{ fontSize: "1.2rem", margin: 0 }}>{t("title")}</h1>
+        <h1 style={{ fontSize: "var(--bv-t-lg)", margin: 0 }}>{t("title")}</h1>
         <p className="meta" style={{ margin: 0 }}>
           {t("intro")}
         </p>
       </header>
 
-      {err && <p style={{ color: "var(--bv-danger)", fontSize: "0.85rem", margin: 0 }}>{err}</p>}
+      {err && (
+        <p style={{ color: "var(--bv-danger)", fontSize: "var(--bv-t-xs)", margin: 0 }}>{err}</p>
+      )}
 
       <section style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-        <h2 style={{ fontSize: "0.95rem", margin: 0 }}>{t("policyHeading")}</h2>
+        <h2 style={{ fontSize: "var(--bv-t-sm)", margin: 0 }}>{t("policyHeading")}</h2>
         <fieldset
           style={{
             border: "1px solid var(--bv-card-border)",
@@ -182,7 +184,7 @@ export default function SessionsSettingsPage() {
             gap: "0.7rem",
           }}
         >
-          <legend className="meta" style={{ padding: "0 0.4rem", fontSize: "0.8rem" }}>
+          <legend className="meta" style={{ padding: "0 0.4rem", fontSize: "var(--bv-t-xs)" }}>
             {t("policyLegend")}
           </legend>
           {POLICIES.map((p) => (
@@ -196,12 +198,12 @@ export default function SessionsSettingsPage() {
                 onChange={() => choose(p)}
                 style={{ marginTop: "0.25rem" }}
               />
-              <span style={{ fontSize: "0.88rem" }}>
+              <span style={{ fontSize: "var(--bv-t-xs)" }}>
                 {t(`policy.${p}.label` as never)}
                 <span
                   style={{
                     display: "block",
-                    fontSize: "0.78rem",
+                    fontSize: "var(--bv-t-xs)",
                     color: "var(--bv-fg-soft)",
                   }}
                 >
@@ -220,7 +222,7 @@ export default function SessionsSettingsPage() {
             }}
             style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}
           >
-            <label htmlFor="session-policy-password" style={{ fontSize: "0.85rem" }}>
+            <label htmlFor="session-policy-password" style={{ fontSize: "var(--bv-t-xs)" }}>
               {t("passwordPrompt")}
             </label>
             <input
@@ -259,7 +261,7 @@ export default function SessionsSettingsPage() {
               padding: "0.6rem 0.75rem",
               borderRadius: "var(--bv-r-sm)",
               background: "var(--bv-info-soft)",
-              fontSize: "0.82rem",
+              fontSize: "var(--bv-t-xs)",
             }}
           >
             {t("clampedEmailNotVerified")}
@@ -272,7 +274,7 @@ export default function SessionsSettingsPage() {
               padding: "0.6rem 0.75rem",
               borderRadius: "var(--bv-r-sm)",
               background: "var(--bv-info-soft)",
-              fontSize: "0.82rem",
+              fontSize: "var(--bv-t-xs)",
             }}
           >
             {t("setByAdmin")}
@@ -281,7 +283,7 @@ export default function SessionsSettingsPage() {
       </section>
 
       <section style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-        <h2 style={{ fontSize: "0.95rem", margin: 0 }}>{t("devicesHeading")}</h2>
+        <h2 style={{ fontSize: "var(--bv-t-sm)", margin: 0 }}>{t("devicesHeading")}</h2>
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "0.5rem" }}>
           {data.sessions.map((s) => (
             <li
@@ -299,13 +301,13 @@ export default function SessionsSettingsPage() {
               }}
             >
               <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
-                <span style={{ fontSize: "0.88rem" }}>
+                <span style={{ fontSize: "var(--bv-t-xs)" }}>
                   {describeDevice(s.user_agent) ?? t("unknownDevice")}
                   {s.current && (
                     <span
                       style={{
                         marginLeft: "0.5rem",
-                        fontSize: "0.7rem",
+                        fontSize: "var(--bv-t-xs)",
                         padding: "1px 6px",
                         borderRadius: 4,
                         background: "var(--bv-accent)",
@@ -318,7 +320,7 @@ export default function SessionsSettingsPage() {
                     </span>
                   )}
                 </span>
-                <span className="meta" style={{ fontSize: "0.76rem" }}>
+                <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                   {t("lastSeen", { when: formatWhen(s.last_seen_at, locale) })}
                   {" · "}
                   {s.expires_at
@@ -331,7 +333,7 @@ export default function SessionsSettingsPage() {
                 className="ghost"
                 disabled={busy}
                 onClick={() => revoke(s)}
-                style={{ color: "var(--bv-danger)", fontSize: "0.78rem" }}
+                style={{ color: "var(--bv-danger)", fontSize: "var(--bv-t-xs)" }}
               >
                 {s.current ? t("signOutHere") : t("signOutDevice")}
               </button>
@@ -343,7 +345,7 @@ export default function SessionsSettingsPage() {
             <button type="button" onClick={revokeOthers} disabled={busy}>
               {t("signOutOthers", { count: others.length })}
             </button>
-            <p className="meta" style={{ margin: "0.35rem 0 0", fontSize: "0.78rem" }}>
+            <p className="meta" style={{ margin: "0.35rem 0 0", fontSize: "var(--bv-t-xs)" }}>
               {t("signOutOthersHint")}
             </p>
           </div>

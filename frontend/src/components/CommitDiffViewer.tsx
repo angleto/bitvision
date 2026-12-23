@@ -91,7 +91,7 @@ export default function CommitDiffViewer({
     <div style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
       {Object.entries(byKind).map(([kind, rows]) => (
         <section key={kind}>
-          <h3 style={{ fontSize: "0.85rem", margin: "0 0 0.3rem" }}>
+          <h3 style={{ fontSize: "var(--bv-t-xs)", margin: "0 0 0.3rem" }}>
             {labelForKind(kind)} ({rows.length})
           </h3>
           <ul
@@ -112,7 +112,7 @@ export default function CommitDiffViewer({
                   border: "1px solid var(--bv-card-border, #e5e7eb)",
                   borderRadius: 6,
                   background: changeBg(r.change),
-                  fontSize: "0.83rem",
+                  fontSize: "var(--bv-t-xs)",
                 }}
               >
                 <span
@@ -124,12 +124,12 @@ export default function CommitDiffViewer({
                 >
                   {labelForChange(r.change)}
                 </span>
-                <code style={{ fontSize: "0.7rem" }}>{r.entity_id.slice(0, 8)}</code>
+                <code style={{ fontSize: "var(--bv-t-xs)" }}>{r.entity_id.slice(0, 8)}</code>
                 {advanced && (
                   <div
                     style={{
                       fontFamily: "monospace",
-                      fontSize: "0.65rem",
+                      fontSize: "var(--bv-t-xs)",
                       color: "#6b7280",
                       marginTop: "0.2rem",
                     }}

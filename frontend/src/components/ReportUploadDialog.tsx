@@ -156,7 +156,7 @@ export default function ReportUploadDialog({ studyId, open, onClose, onCreated }
             <span className="meta">{tR("attachmentLabel")}</span>
             <input type="file" accept={ACCEPT_ATTR} onChange={handleFileChange} />
             {file && (
-              <div className="meta" style={{ fontSize: "0.8rem", marginTop: "0.2rem" }}>
+              <div className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.2rem" }}>
                 {file.name} ({Math.round(file.size / 1024)} KB)
               </div>
             )}

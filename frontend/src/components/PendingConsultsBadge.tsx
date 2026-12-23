@@ -59,7 +59,7 @@ export default function PendingConsultsBadge({ patientId, canWrite }: Props) {
         background: "#fef3c7",
         color: "#92400e",
         border: "1px solid #fcd34d",
-        fontSize: "0.78rem",
+        fontSize: "var(--bv-t-xs)",
         fontWeight: 600,
         textDecoration: "none",
       }}

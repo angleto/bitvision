@@ -289,7 +289,7 @@ export default function ReportContentDetail({
         </strong>
         <span
           style={{
-            fontSize: "0.75rem",
+            fontSize: "var(--bv-t-xs)",
             padding: "0.125rem 0.5rem",
             borderRadius: "999px",
             background: AUTHORITY_COLOR[rc.authority],
@@ -300,7 +300,7 @@ export default function ReportContentDetail({
         </span>
         <span
           style={{
-            fontSize: "0.75rem",
+            fontSize: "var(--bv-t-xs)",
             padding: "0.125rem 0.5rem",
             borderRadius: "999px",
             background: "var(--muted-bg, #e5e7eb)",
@@ -320,7 +320,7 @@ export default function ReportContentDetail({
               .filter(Boolean)
               .join("\n")}
             style={{
-              fontSize: "0.75rem",
+              fontSize: "var(--bv-t-xs)",
               padding: "0.125rem 0.5rem",
               borderRadius: "999px",
               border: "1px dashed #d97706",
@@ -364,14 +364,14 @@ export default function ReportContentDetail({
 
       {patientId && rc.linked_documents && rc.linked_documents.length > 0 && (
         <div style={{ marginTop: "0.6rem" }}>
-          <em style={{ fontSize: "0.85rem", color: "var(--muted-fg, #666)" }}>
+          <em style={{ fontSize: "var(--bv-t-xs)", color: "var(--muted-fg, #666)" }}>
             {t("sourceDocuments")}
           </em>
           <ul
             style={{
               margin: "0.25rem 0 0",
               paddingLeft: "1.25em",
-              fontSize: "0.88rem",
+              fontSize: "var(--bv-t-xs)",
               lineHeight: 1.5,
             }}
           >
@@ -399,7 +399,10 @@ export default function ReportContentDetail({
                     {d.title || t("documentFallback", { id: d.id.slice(0, 8) })}
                   </Link>
                   {d.role && (
-                    <span className="meta" style={{ marginLeft: "0.4rem", fontSize: "0.78rem" }}>
+                    <span
+                      className="meta"
+                      style={{ marginLeft: "0.4rem", fontSize: "var(--bv-t-xs)" }}
+                    >
                       ({roleLabel(d.role)})
                     </span>
                   )}
@@ -413,7 +416,7 @@ export default function ReportContentDetail({
       <footer
         style={{
           marginTop: "1rem",
-          fontSize: "0.85rem",
+          fontSize: "var(--bv-t-xs)",
           color: "var(--muted-fg, #666)",
         }}
       >
@@ -615,7 +618,7 @@ function ReadBody({
             padding: "0.5rem 0.7rem",
             borderRadius: "0.25rem",
             margin: "0.5rem 0",
-            fontSize: "0.95em",
+            fontSize: "inherit",
             lineHeight: 1.55,
           }}
         >
@@ -631,7 +634,7 @@ function ReadBody({
               background: "var(--muted-bg, #f3f4f6)",
               padding: "0.5rem 0.7rem",
               borderRadius: "0.25rem",
-              fontSize: "0.9em",
+              fontSize: "inherit",
               lineHeight: 1.55,
               marginTop: "0.25rem",
             }}
@@ -649,7 +652,7 @@ function ReadBody({
               background: "var(--muted-bg, #f3f4f6)",
               padding: "0.5rem 0.7rem",
               borderRadius: "0.25rem",
-              fontSize: "0.9em",
+              fontSize: "inherit",
               lineHeight: 1.55,
               marginTop: "0.25rem",
             }}
@@ -714,7 +717,7 @@ function EditPanel({
             padding: "0.5rem 0.75rem",
             borderRadius: 4,
             marginBottom: "0.5rem",
-            fontSize: "0.88rem",
+            fontSize: "var(--bv-t-xs)",
           }}
         >
           {editError}
@@ -730,7 +733,7 @@ function EditPanel({
             color: "var(--bv-danger, #b91c1c)",
             border: "1px solid var(--bv-danger, #b91c1c)",
             borderRadius: 4,
-            fontSize: "0.82rem",
+            fontSize: "var(--bv-t-xs)",
           }}
         >
           <strong style={{ display: "block", marginBottom: 4 }}>{t("linkErrorTitle")}</strong>
@@ -747,7 +750,7 @@ function EditPanel({
         </div>
       )}
       <label style={{ display: "block", marginBottom: "0.5rem" }}>
-        <span className="meta" style={{ fontSize: "0.78rem" }}>
+        <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           {t("fieldTitle")}
         </span>
         <input
@@ -759,7 +762,7 @@ function EditPanel({
         />
       </label>
       <div style={{ marginBottom: "0.5rem" }}>
-        <span className="meta" style={{ fontSize: "0.78rem" }}>
+        <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           {t("fieldNarrative")}
         </span>
         <div style={{ marginTop: "0.2rem" }}>
@@ -773,7 +776,7 @@ function EditPanel({
       </div>
       {showFindings && (
         <div style={{ marginBottom: "0.5rem" }}>
-          <span className="meta" style={{ fontSize: "0.78rem" }}>
+          <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
             {t("fieldFindings")}
           </span>
           <div style={{ marginTop: "0.2rem" }}>
@@ -788,7 +791,7 @@ function EditPanel({
       )}
       {showRecs && (
         <div style={{ marginBottom: "0.5rem" }}>
-          <span className="meta" style={{ fontSize: "0.78rem" }}>
+          <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
             {t("fieldRecommendations")}
           </span>
           <div style={{ marginTop: "0.2rem" }}>

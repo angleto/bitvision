@@ -68,7 +68,7 @@ export default function Breadcrumb({
         flexWrap: "wrap",
         alignItems: "center",
         gap: "0.25rem",
-        fontSize: "0.9rem",
+        fontSize: "var(--bv-t-sm)",
         padding: "0.35rem 0",
         color: "var(--bv-muted)",
       }}

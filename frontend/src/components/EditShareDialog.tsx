@@ -94,10 +94,12 @@ export default function EditShareDialog({ link, open, onClose, onSaved }: Props)
           boxShadow: "0 12px 40px rgba(0,0,0,0.18)",
         }}
       >
-        <h2 style={{ marginTop: 0, marginBottom: "0.5rem", fontSize: "1.05rem" }}>{t("title")}</h2>
-        <p style={{ marginTop: 0, fontSize: "0.85rem", opacity: 0.75 }}>{t("subtitle")}</p>
+        <h2 style={{ marginTop: 0, marginBottom: "0.5rem", fontSize: "var(--bv-t-md)" }}>
+          {t("title")}
+        </h2>
+        <p style={{ marginTop: 0, fontSize: "var(--bv-t-xs)", opacity: 0.75 }}>{t("subtitle")}</p>
 
-        <label style={{ display: "block", fontSize: "0.85rem", margin: "0.75rem 0 0.5rem" }}>
+        <label style={{ display: "block", fontSize: "var(--bv-t-xs)", margin: "0.75rem 0 0.5rem" }}>
           <span style={{ display: "block", marginBottom: "0.25rem" }}>{t("labelField")}</span>
           <input
             type="text"
@@ -117,7 +119,9 @@ export default function EditShareDialog({ link, open, onClose, onSaved }: Props)
             borderRadius: 6,
           }}
         >
-          <legend style={{ fontSize: "0.85rem", padding: "0 0.4rem" }}>{t("expirySection")}</legend>
+          <legend style={{ fontSize: "var(--bv-t-xs)", padding: "0 0.4rem" }}>
+            {t("expirySection")}
+          </legend>
           {(["keep", "week", "month1", "month3", "month6", "year"] as ExpiryChoice[]).map((e) => (
             <label
               key={e}
@@ -125,7 +129,7 @@ export default function EditShareDialog({ link, open, onClose, onSaved }: Props)
                 display: "flex",
                 alignItems: "center",
                 gap: "0.4rem",
-                fontSize: "0.85rem",
+                fontSize: "var(--bv-t-xs)",
                 margin: "0.2rem 0",
               }}
             >
@@ -148,10 +152,10 @@ export default function EditShareDialog({ link, open, onClose, onSaved }: Props)
             borderRadius: 6,
           }}
         >
-          <legend style={{ fontSize: "0.85rem", padding: "0 0.4rem" }}>
+          <legend style={{ fontSize: "var(--bv-t-xs)", padding: "0 0.4rem" }}>
             {t("passwordSection")}
           </legend>
-          <p style={{ fontSize: "0.78rem", opacity: 0.7, margin: "0 0 0.4rem" }}>
+          <p style={{ fontSize: "var(--bv-t-xs)", opacity: 0.7, margin: "0 0 0.4rem" }}>
             {link.requires_password ? t("currentlyProtected") : t("currentlyOpen")}
           </p>
           {(["keep", "set", "clear"] as const).map((m) => (
@@ -161,7 +165,7 @@ export default function EditShareDialog({ link, open, onClose, onSaved }: Props)
                 display: "flex",
                 alignItems: "center",
                 gap: "0.4rem",
-                fontSize: "0.85rem",
+                fontSize: "var(--bv-t-xs)",
                 margin: "0.2rem 0",
               }}
             >
@@ -186,7 +190,10 @@ export default function EditShareDialog({ link, open, onClose, onSaved }: Props)
         </fieldset>
 
         {error && (
-          <p className="error" style={{ fontSize: "0.85rem", color: "var(--bv-danger, #b91c1c)" }}>
+          <p
+            className="error"
+            style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-danger, #b91c1c)" }}
+          >
             {error}
           </p>
         )}

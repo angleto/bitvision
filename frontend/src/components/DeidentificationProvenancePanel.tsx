@@ -89,7 +89,9 @@ export default function DeidentificationProvenancePanel({ studyId }: { studyId: 
                   notes: data.notes_redacted,
                 })}
               </p>
-              <table style={{ width: "100%", fontSize: "0.88rem", borderCollapse: "collapse" }}>
+              <table
+                style={{ width: "100%", fontSize: "var(--bv-t-xs)", borderCollapse: "collapse" }}
+              >
                 <thead>
                   <tr>
                     <th style={{ textAlign: "left", paddingBottom: "0.25rem" }}>
@@ -108,7 +110,7 @@ export default function DeidentificationProvenancePanel({ studyId }: { studyId: 
                         {r.model_id && (
                           <span
                             className="meta"
-                            style={{ marginLeft: "0.4rem", fontSize: "0.8em" }}
+                            style={{ marginLeft: "0.4rem", fontSize: "var(--bv-t-xs)" }}
                           >
                             ({r.provider ? `${r.provider} · ` : ""}
                             {r.model_id})
@@ -125,7 +127,11 @@ export default function DeidentificationProvenancePanel({ studyId }: { studyId: 
 
           <p
             className="meta"
-            style={{ marginTop: "0.75rem", fontSize: "0.8rem", color: "var(--bv-muted, #888)" }}
+            style={{
+              marginTop: "0.75rem",
+              fontSize: "var(--bv-t-xs)",
+              color: "var(--bv-muted, #888)",
+            }}
           >
             {data.scope}
           </p>

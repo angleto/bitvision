@@ -222,14 +222,14 @@ export default function TaskDrawer({ taskId, canWrite, onClose, onChanged }: Pro
             marginBottom: "0.6rem",
           }}
         >
-          <h2 style={{ margin: 0, fontSize: "1rem" }}>{t("heading")}</h2>
+          <h2 style={{ margin: 0, fontSize: "var(--bv-t-md)" }}>{t("heading")}</h2>
           <button type="button" className="ghost" onClick={onClose} aria-label={t("close")}>
             ✕
           </button>
         </header>
 
         {error && (
-          <p role="alert" style={{ color: "var(--bv-danger, #c00)", fontSize: "0.85rem" }}>
+          <p role="alert" style={{ color: "var(--bv-danger, #c00)", fontSize: "var(--bv-t-xs)" }}>
             {error}
           </p>
         )}
@@ -238,13 +238,13 @@ export default function TaskDrawer({ taskId, canWrite, onClose, onChanged }: Pro
 
         {task && (
           <>
-            <h3 style={{ margin: "0.4rem 0 0.6rem", fontSize: "1rem" }}>{task.title}</h3>
+            <h3 style={{ margin: "0.4rem 0 0.6rem", fontSize: "var(--bv-t-md)" }}>{task.title}</h3>
             <dl
               style={{
                 display: "grid",
                 gridTemplateColumns: "auto 1fr",
                 gap: "0.25rem 0.8rem",
-                fontSize: "0.85rem",
+                fontSize: "var(--bv-t-xs)",
                 marginBottom: "0.85rem",
               }}
             >
@@ -421,7 +421,7 @@ function PendingForm({
         marginTop: "0.6rem",
       }}
     >
-      <h4 style={{ margin: "0 0 0.6rem", fontSize: "0.9rem" }}>{title}</h4>
+      <h4 style={{ margin: "0 0 0.6rem", fontSize: "var(--bv-t-sm)" }}>{title}</h4>
       <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>{children}</div>
       <div style={{ display: "flex", gap: "0.4rem", marginTop: "0.8rem" }}>
         <button type="button" onClick={onSubmit} disabled={busy} aria-disabled={busy}>
@@ -443,18 +443,18 @@ function PendingForm({
 
 const dtStyle = {
   color: "var(--bv-fg-soft)",
-  fontSize: "0.78rem",
+  fontSize: "var(--bv-t-xs)",
 } as const;
 
 const labelStyle = {
   display: "flex",
   flexDirection: "column",
   gap: "0.2rem",
-  fontSize: "0.82rem",
+  fontSize: "var(--bv-t-xs)",
 } as const;
 
 const inputStyle = {
-  fontSize: "0.85rem",
+  fontSize: "var(--bv-t-xs)",
   padding: "0.3rem 0.4rem",
   border: "1px solid var(--bv-card-border, #d0d5dd)",
   borderRadius: 6,

@@ -552,7 +552,7 @@ function GridView({
                   )}
                   <div
                     style={{
-                      fontSize: "0.85rem",
+                      fontSize: "var(--bv-t-xs)",
                       fontWeight: 500,
                       overflow: "hidden",
                       textOverflow: "ellipsis",
@@ -581,7 +581,7 @@ function GridView({
                     <div
                       className="badge"
                       style={{
-                        fontSize: "0.65rem",
+                        fontSize: "var(--bv-t-xs)",
                         padding: "1px 6px",
                         background: "var(--bv-card-bg)",
                         color: "var(--bv-fg-soft)",
@@ -604,7 +604,7 @@ function GridView({
                   {n.type === "study" &&
                     (typeof n.series_count === "number" ||
                       typeof n.instance_count === "number") && (
-                      <div className="meta" style={{ fontSize: "0.7rem", opacity: 0.85 }}>
+                      <div className="meta" style={{ fontSize: "var(--bv-t-xs)", opacity: 0.85 }}>
                         {[
                           typeof n.series_count === "number" &&
                             tFasc("seriesCount", { n: n.series_count }),
@@ -646,7 +646,7 @@ function GridView({
                         flexWrap: "wrap",
                         gap: 4,
                         alignItems: "center",
-                        fontSize: "0.7rem",
+                        fontSize: "var(--bv-t-xs)",
                       }}
                     >
                       {n.stain && <span className="badge">{n.stain}</span>}
@@ -676,7 +676,7 @@ function GridView({
                     </div>
                   )}
                   {n.type === "series" && typeof n.instance_count === "number" && (
-                    <div className="meta" style={{ fontSize: "0.7rem", opacity: 0.85 }}>
+                    <div className="meta" style={{ fontSize: "var(--bv-t-xs)", opacity: 0.85 }}>
                       {tFasc("imageCount", { n: n.instance_count })}
                     </div>
                   )}
@@ -817,7 +817,7 @@ function FolderHoverDetails({
         <p
           style={{
             margin: "0 0 4px",
-            fontSize: "0.78rem",
+            fontSize: "var(--bv-t-xs)",
             color: "var(--bv-accent)",
             fontWeight: 500,
           }}
@@ -902,8 +902,8 @@ function ParentShortcutCard({
         >
           <TypeIcon type="folder" size={56} />
         </div>
-        <div style={{ fontSize: "0.85rem", fontWeight: 500 }}>..</div>
-        <div className="meta" style={{ fontSize: "0.75rem" }}>
+        <div style={{ fontSize: "var(--bv-t-xs)", fontWeight: 500 }}>..</div>
+        <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           {tFasc("list.parentFolder")}
         </div>
       </button>
@@ -933,7 +933,7 @@ function HardlinkBadge({ count }: { count: number }) {
         border: "1px solid var(--bv-card-border)",
         background: "var(--bv-card-bg)",
         color: "var(--bv-fg)",
-        fontSize: "0.65rem",
+        fontSize: "var(--bv-t-xs)",
         fontFamily: "ui-monospace, monospace",
         lineHeight: 1,
         pointerEvents: "auto",
@@ -1109,7 +1109,9 @@ function StudyThumbnail({
       ) : failed ? (
         <TypeIcon type="study" size={48} />
       ) : (
-        <div style={{ color: "var(--bv-muted)", fontSize: "0.75rem" }}>{tThumb("loading")}</div>
+        <div style={{ color: "var(--bv-muted)", fontSize: "var(--bv-t-xs)" }}>
+          {tThumb("loading")}
+        </div>
       )}
       {modality && <span className="thumb-tag thumb-tag--start">{modality}</span>}
     </div>
@@ -1200,7 +1202,7 @@ function DocumentThumbnail({
       ) : failed ? (
         <TypeIcon type="document" size={48} />
       ) : (
-        <div style={{ color: "var(--bv-muted)", fontSize: "0.75rem" }}>…</div>
+        <div style={{ color: "var(--bv-muted)", fontSize: "var(--bv-t-xs)" }}>…</div>
       )}
       <FileTypeBadge mime={mimeType} filename={filename} />
     </div>
@@ -1506,7 +1508,7 @@ function ListView({
   );
   return (
     <div className="card" style={{ padding: 0, overflow: "hidden", margin: 0 }}>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.9rem" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--bv-t-sm)" }}>
         <thead>
           <tr
             style={{ background: "var(--bv-bg)", borderBottom: "1px solid var(--bv-card-border)" }}
@@ -1739,7 +1741,7 @@ function ListView({
                           alignItems: "center",
                           justifyContent: "center",
                           cursor: "pointer",
-                          fontSize: "0.85rem",
+                          fontSize: "var(--bv-t-xs)",
                           lineHeight: 1,
                         }}
                       >
@@ -1820,7 +1822,7 @@ const thStyle: React.CSSProperties = {
   textAlign: "left",
   padding: "0.5rem 0.75rem",
   fontWeight: 600,
-  fontSize: "0.8rem",
+  fontSize: "var(--bv-t-xs)",
   color: "var(--bv-muted)",
 };
 
@@ -1892,7 +1894,7 @@ function TimelineView({
             >
               {n.name}
             </div>
-            <div className="meta" style={{ fontSize: "0.8rem" }}>
+            <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
               {tFasc(`kind.${n.type}`)}
               {n.date ? ` · ${shortDate(n.date)}` : ""}
             </div>
@@ -1910,7 +1912,7 @@ function TimelineView({
               style={{
                 padding: "0.15rem 0.5rem",
                 color: "var(--bv-danger)",
-                fontSize: "0.9rem",
+                fontSize: "var(--bv-t-sm)",
               }}
             >
               <LineIcon name="trash" />
@@ -1984,7 +1986,7 @@ function DateStamps({
     <div
       className="meta"
       style={{
-        fontSize: "0.75rem",
+        fontSize: "var(--bv-t-xs)",
         lineHeight: 1.3,
         display: "flex",
         flexDirection: "column",
@@ -2005,7 +2007,7 @@ function DateStamps({
             alignItems: "center",
             gap: "0.3rem",
             opacity: 0.7,
-            fontSize: "0.7rem",
+            fontSize: "var(--bv-t-xs)",
           }}
           title={tFasc("dateUpdatedTitle")}
         >

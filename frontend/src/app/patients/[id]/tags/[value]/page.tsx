@@ -84,7 +84,7 @@ export default function PatientTagPage() {
             color: "var(--bv-warning, #b45309)",
             borderRadius: 999,
             padding: "2px 12px",
-            fontSize: "1rem",
+            fontSize: "var(--bv-t-md)",
             fontWeight: 500,
           }}
         >
@@ -108,7 +108,7 @@ export default function PatientTagPage() {
               <div
                 className="meta"
                 style={{
-                  fontSize: "0.8rem",
+                  fontSize: "var(--bv-t-xs)",
                   marginBottom: "0.4rem",
                 }}
               >

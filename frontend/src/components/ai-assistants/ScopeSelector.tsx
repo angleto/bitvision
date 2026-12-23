@@ -135,7 +135,10 @@ export function ScopeSelector({ selection }: { selection: ScopeSelection }) {
           <span>
             {t("permissions")}
             {catalog && (
-              <span className="meta" style={{ marginLeft: "var(--bv-s-2)", fontSize: "0.75rem" }}>
+              <span
+                className="meta"
+                style={{ marginLeft: "var(--bv-s-2)", fontSize: "var(--bv-t-xs)" }}
+              >
                 {t("scopesSelected", { selected: selected.length, total: catalog.length })}
               </span>
             )}
@@ -146,7 +149,7 @@ export function ScopeSelector({ selection }: { selection: ScopeSelection }) {
                 type="button"
                 className="ghost"
                 onClick={selectAll}
-                style={{ fontSize: "0.78rem" }}
+                style={{ fontSize: "var(--bv-t-xs)" }}
               >
                 {t("selectAllScopes")}
               </button>
@@ -154,7 +157,7 @@ export function ScopeSelector({ selection }: { selection: ScopeSelection }) {
                 type="button"
                 className="ghost"
                 onClick={clearAll}
-                style={{ fontSize: "0.78rem" }}
+                style={{ fontSize: "var(--bv-t-xs)" }}
               >
                 {t("clearAllScopes")}
               </button>
@@ -180,7 +183,7 @@ export function ScopeSelector({ selection }: { selection: ScopeSelection }) {
               <div
                 className="meta"
                 style={{
-                  fontSize: "0.75rem",
+                  fontSize: "var(--bv-t-xs)",
                   textTransform: "uppercase",
                   marginBottom: "var(--bv-s-1)",
                 }}
@@ -206,12 +209,12 @@ export function ScopeSelector({ selection }: { selection: ScopeSelection }) {
                   <div>
                     <div>
                       <strong>{entry.label}</strong>{" "}
-                      <code style={{ fontSize: "0.75rem", color: "var(--bv-muted)" }}>
+                      <code style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-muted)" }}>
                         {entry.key}
                       </code>
                     </div>
                     {entry.description && (
-                      <div className="meta" style={{ fontSize: "0.78rem" }}>
+                      <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                         {entry.description}
                       </div>
                     )}

@@ -309,13 +309,13 @@ export default function StudyExportButton({
             if (stopPropagation) e.stopPropagation();
             void handleCancel();
           }}
-          style={{ fontSize: "0.78rem" }}
+          style={{ fontSize: "var(--bv-t-xs)" }}
         >
           {t("exportCancel")}
         </button>
       )}
       {(isFailed || isExpired || localError) && (
-        <span className="error" style={{ fontSize: "0.78rem" }}>
+        <span className="error" style={{ fontSize: "var(--bv-t-xs)" }}>
           {localError || (isExpired ? t("exportExpiredHint") : errorText) || t("exportFailed")}
         </span>
       )}

@@ -2414,9 +2414,10 @@
     "rowPinnedBadge": "pinned",
     "rowDelete": "Delete"
   },
-  "clinicalNotesSticky": {
+  "patientMemo": {
     "label": "To remember",
     "ariaRegion": "Things to remember about this person",
+    "recallTitle": "Read the things to remember again",
     "expand": "Expand",
     "collapse": "Collapse",
     "expandTitle": "Show the full text",

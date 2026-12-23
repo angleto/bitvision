@@ -52,7 +52,7 @@ export default function CurrentFolderHeader({ folder }: Props) {
             display: "inline-flex",
             alignItems: "center",
             gap: "0.35rem",
-            fontSize: "0.78rem",
+            fontSize: "var(--bv-t-xs)",
             marginBottom: hasDescription || hasNarrative ? "0.35rem" : 0,
           }}
         >
@@ -64,7 +64,7 @@ export default function CurrentFolderHeader({ folder }: Props) {
       )}
 
       {hasDescription && (
-        <div style={{ fontSize: "0.92rem", lineHeight: 1.5 }}>
+        <div style={{ fontSize: "var(--bv-t-sm)", lineHeight: 1.5 }}>
           <ReactMarkdown
             components={{
               p: ({ children }) => <p style={{ margin: "0 0 0.4rem" }}>{children}</p>,
@@ -94,7 +94,7 @@ export default function CurrentFolderHeader({ folder }: Props) {
             onClick={() => setNarrativeOpen((v) => !v)}
             aria-expanded={narrativeOpen}
             aria-controls="bv-current-folder-narrative"
-            style={{ fontSize: "0.78rem", padding: "0.2rem 0.55rem" }}
+            style={{ fontSize: "var(--bv-t-xs)", padding: "0.2rem 0.55rem" }}
           >
             {narrativeOpen ? `▴ ${t("narrativeHide")}` : `▾ ${t("narrativeShow")}`}
           </button>
@@ -107,7 +107,7 @@ export default function CurrentFolderHeader({ folder }: Props) {
                 background: "var(--bv-bg)",
                 border: "1px solid var(--bv-card-border)",
                 borderRadius: "var(--bv-r-sm)",
-                fontSize: "0.9rem",
+                fontSize: "var(--bv-t-sm)",
                 lineHeight: 1.55,
               }}
             >

@@ -23,9 +23,11 @@ export default async function OfflinePage() {
         gap: "0.9rem",
       }}
     >
-      <h1 style={{ margin: 0, fontSize: "1.3rem" }}>{t("title")}</h1>
+      <h1 style={{ margin: 0, fontSize: "var(--bv-t-xl)" }}>{t("title")}</h1>
       <p style={{ margin: 0, color: "var(--bv-fg-soft)" }}>{t("body")}</p>
-      <p style={{ margin: 0, color: "var(--bv-fg-soft)", fontSize: "0.88rem" }}>{t("why")}</p>
+      <p style={{ margin: 0, color: "var(--bv-fg-soft)", fontSize: "var(--bv-t-xs)" }}>
+        {t("why")}
+      </p>
       {/* A plain link, not a button: the page is served from cache with
           no JavaScript guarantee, and a link works either way. */}
       <p style={{ margin: 0 }}>

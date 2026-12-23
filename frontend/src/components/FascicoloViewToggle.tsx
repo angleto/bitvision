@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import CareTimeline from "@/components/CareTimeline";
 import DocumentsV3Panel from "@/components/DocumentsV3Panel";
@@ -44,6 +44,8 @@ interface Props {
    *  powers and refresh, which the page holds. */
   peopleSlot: ReactNode;
   initial?: View;
+  /** Shown at the end of the pinned strip. */
+  stripEnd?: ReactNode;
 }
 
 export default function FascicoloViewToggle({
@@ -52,8 +54,11 @@ export default function FascicoloViewToggle({
   driveSlot,
   peopleSlot,
   initial = DEFAULT_VIEW,
+  stripEnd,
 }: Props) {
   const [view, setView] = useState<View>(initial);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
   const t = useTranslations("fascicolo.v3");
   // ``?view=`` survives refresh and browser-back from any sub-page so
   // the user lands back on the same tab they left. ``router.replace``
@@ -75,6 +80,14 @@ export default function FascicoloViewToggle({
   const setViewPersisted = useCallback(
     (next: View) => {
       setView(next);
+      // The strip is pinned, so a tab can be chosen from deep inside a long
+      // view: the next one starts at its beginning, not at the same depth.
+      const root = rootRef.current;
+      const strip = root?.firstElementChild;
+      if (root && strip) {
+        const passed = strip.getBoundingClientRect().top - root.getBoundingClientRect().top;
+        if (passed > 1) root.scrollIntoView({ block: "start", behavior: "instant" });
+      }
       const params = new URLSearchParams(searchParams);
       if (next === DEFAULT_VIEW) params.delete("view");
       else params.set("view", next);
@@ -90,6 +103,21 @@ export default function FascicoloViewToggle({
     [router, pathname, searchParams],
   );
 
+  // On a phone the strip scrolls sideways and what stands at its end narrows
+  // it: the open tab stays in sight. Not ``scrollIntoView``, which would move
+  // the page too.
+  const hasStripEnd = !!stripEnd;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: both change what is visible of the strip.
+  useEffect(() => {
+    const list = tabsRef.current;
+    const open = list?.querySelector('[aria-selected="true"]');
+    if (!list || !open) return;
+    const box = list.getBoundingClientRect();
+    const tab = open.getBoundingClientRect();
+    if (tab.left < box.left || tab.width > box.width) list.scrollLeft += tab.left - box.left;
+    else if (tab.right > box.right) list.scrollLeft += tab.right - box.right;
+  }, [view, hasStripEnd]);
+
   // Merged-view toggle: when ``?merge=1`` is present alongside
   // ``?view=events`` or ``?view=tasks``, render the MergedTimelineView
   // instead of the dedicated CareTimeline / TaskTimeline. Both
@@ -104,9 +132,14 @@ export default function FascicoloViewToggle({
     : [...MAIN_VIEWS, view];
 
   return (
-    <div className="fascicolo-view-toggle">
+    <div ref={rootRef} className="fascicolo-view-toggle">
       <div className="tab-strip">
-        <div role="tablist" aria-label={t("treeRootLabel")} className="tab-strip__tabs">
+        <div
+          ref={tabsRef}
+          role="tablist"
+          aria-label={t("treeRootLabel")}
+          className="tab-strip__tabs"
+        >
           {tabs.map((v) => (
             <button
               key={v}
@@ -141,10 +174,12 @@ export default function FascicoloViewToggle({
             </button>
           ))}
         </HeaderMenu>
+        {stripEnd}
       </div>
 
       <section
         role="tabpanel"
+        className="tab-panel"
         id={`fascicolo-tabpanel-${view}`}
         aria-labelledby={`fascicolo-tab-${view}`}
       >

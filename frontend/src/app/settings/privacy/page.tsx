@@ -217,12 +217,12 @@ export default function PrivacySettingsPage() {
                 ) : null}
                 <div className="meta">{meta ? t(meta.descKey) : ""}</div>
                 {c.granted_at && (
-                  <div className="meta" style={{ fontSize: "0.8em" }}>
+                  <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                     {t("grantedAt", { date: formatInZone(c.granted_at, locale) })}
                   </div>
                 )}
                 {c.revoked_at && (
-                  <div className="meta" style={{ fontSize: "0.8em" }}>
+                  <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                     {t("revokedAt", { date: formatInZone(c.revoked_at, locale) })}
                   </div>
                 )}
@@ -257,7 +257,7 @@ export default function PrivacySettingsPage() {
         {datasets === null && !datasetsFailed && <p className="meta">{t("loadingDatasets")}</p>}
         {datasets !== null && datasets.length === 0 && <p className="meta">{t("noDatasets")}</p>}
         {datasets !== null && datasets.length > 0 && (
-          <table style={{ width: "100%", fontSize: "0.9rem" }}>
+          <table style={{ width: "100%", fontSize: "var(--bv-t-sm)" }}>
             <thead>
               <tr>
                 <th style={{ textAlign: "left" }}>{t("colDataset")}</th>

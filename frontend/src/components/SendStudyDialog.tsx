@@ -468,14 +468,9 @@ export default function SendStudyDialog({
 
   // Render the overlay through a portal mounted at ``document.body``
   // so no ancestor stacking context (the patient page wraps the
-  // study card in several flex/grid layers, and the
-  // ``ClinicalNotesSticky`` section above it uses
-  // ``isolation: isolate`` to keep the folder grid behind it) can
-  // trap our z-index. Without the portal a ``position: fixed``
-  // descendant of an ``isolation: isolate`` ancestor stays inside
-  // that ancestor's stacking context and the sticky notes (z-index
-  // 100 in their own context) end up painting above us — which is
-  // exactly the bug the e2e spec
+  // study card in several flex/grid layers) can trap our z-index:
+  // the pinned tab strip (z-index 100) would then paint above us,
+  // which is the bug the e2e spec
   // ``e2e/send-study-dialog.spec.ts`` pins.
   return createPortal(
     // biome-ignore lint/a11y/useSemanticElements: native <dialog> has different open/close semantics; we manage focus + escape via the document keydown handler above.
@@ -663,12 +658,14 @@ export default function SendStudyDialog({
               marginBottom: "0.6rem",
             }}
           >
-            <div style={{ fontWeight: 600, fontSize: "0.85rem" }}>{t("successPasswordOnce")}</div>
+            <div style={{ fontWeight: 600, fontSize: "var(--bv-t-xs)" }}>
+              {t("successPasswordOnce")}
+            </div>
             <code
               style={{
                 display: "block",
                 fontFamily: "var(--bv-mono, monospace)",
-                fontSize: "0.95rem",
+                fontSize: "var(--bv-t-sm)",
                 padding: "0.25rem 0",
                 userSelect: "all",
                 wordBreak: "break-all",
@@ -696,7 +693,7 @@ export default function SendStudyDialog({
           >
             <div
               style={{
-                fontSize: "0.8rem",
+                fontSize: "var(--bv-t-xs)",
                 fontWeight: 600,
                 marginBottom: "0.35rem",
               }}
@@ -710,7 +707,7 @@ export default function SendStudyDialog({
               style={{
                 width: "100%",
                 fontFamily: "var(--bv-mono, monospace)",
-                fontSize: "0.82rem",
+                fontSize: "var(--bv-t-xs)",
                 padding: "0.4rem",
                 resize: "none",
                 border: "1px solid var(--bv-card-border, #e5e7eb)",
@@ -731,14 +728,14 @@ export default function SendStudyDialog({
               <button
                 type="button"
                 onClick={() => void handleCopyAgain(createdLink)}
-                style={{ fontSize: "0.85rem" }}
+                style={{ fontSize: "var(--bv-t-xs)" }}
               >
                 {t("copyAgain")}
               </button>
               <button
                 type="button"
                 onClick={() => openMailto(createdLink)}
-                style={{ fontSize: "0.85rem" }}
+                style={{ fontSize: "var(--bv-t-xs)" }}
               >
                 {t("openMailClient")}
               </button>
@@ -747,17 +744,17 @@ export default function SendStudyDialog({
                 className="ghost"
                 onClick={() => setShowQr((v) => !v)}
                 aria-expanded={showQr}
-                style={{ fontSize: "0.85rem" }}
+                style={{ fontSize: "var(--bv-t-xs)" }}
               >
                 {showQr ? t("hideQr") : t("showQr")}
               </button>
               {copyFlash === "copied" && (
-                <span style={{ fontSize: "0.78rem", color: "var(--bv-success, #047857)" }}>
+                <span style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-success, #047857)" }}>
                   ✓ {t("copyFlashOk")}
                 </span>
               )}
               {copyFlash === "failed" && (
-                <span style={{ fontSize: "0.78rem", color: "var(--bv-warning, #b45309)" }}>
+                <span style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-warning, #b45309)" }}>
                   ⚠ {t("copyFlashFailed")}
                 </span>
               )}
@@ -780,7 +777,7 @@ export default function SendStudyDialog({
                   <p
                     style={{
                       margin: 0,
-                      fontSize: "0.8rem",
+                      fontSize: "var(--bv-t-xs)",
                       color: "var(--bv-warning, #b45309)",
                     }}
                   >
@@ -798,7 +795,7 @@ export default function SendStudyDialog({
                     <p
                       style={{
                         margin: 0,
-                        fontSize: "0.78rem",
+                        fontSize: "var(--bv-t-xs)",
                         opacity: 0.75,
                         textAlign: "center",
                       }}
@@ -807,7 +804,9 @@ export default function SendStudyDialog({
                     </p>
                   </>
                 ) : (
-                  <p style={{ margin: 0, fontSize: "0.8rem", opacity: 0.7 }}>{t("submitting")}</p>
+                  <p style={{ margin: 0, fontSize: "var(--bv-t-xs)", opacity: 0.7 }}>
+                    {t("submitting")}
+                  </p>
                 )}
               </div>
             )}
@@ -826,12 +825,14 @@ export default function SendStudyDialog({
           />
         )}
         {error && (
-          <p className="error" style={{ fontSize: "0.85rem" }}>
+          <p className="error" style={{ fontSize: "var(--bv-t-xs)" }}>
             {error}
           </p>
         )}
         {success && !error && (
-          <p style={{ fontSize: "0.85rem", color: "var(--bv-success, #047857)" }}>{success}</p>
+          <p style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-success, #047857)" }}>
+            {success}
+          </p>
         )}
         {/* Discoverability hand-off: every newly created share is
             tracked in the patient page's "Condivisioni" tab (the
@@ -842,7 +843,7 @@ export default function SendStudyDialog({
             User had reported "non vedo come cancellare/editare/
             monitorare" because the path was hard to find. */}
         {createdLink && (
-          <p style={{ fontSize: "0.8rem", marginTop: "0.4rem" }}>
+          <p style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.4rem" }}>
             <Link
               href={patientId ? `/patients/${patientId}?view=shares` : "/settings/shares"}
               onClick={onClose}

@@ -151,7 +151,7 @@ function LoginForm() {
             borderRadius: "var(--bv-r-sm)",
             background: "var(--bv-info-soft)",
             color: "var(--bv-fg)",
-            fontSize: "0.9rem",
+            fontSize: "var(--bv-t-sm)",
           }}
         >
           <p style={{ margin: 0 }}>{tEnrol("mailSentTitle")}</p>
@@ -179,7 +179,7 @@ function LoginForm() {
             borderRadius: "var(--bv-r-sm)",
             background: "var(--bv-info-soft)",
             color: "var(--bv-fg)",
-            fontSize: "0.9rem",
+            fontSize: "var(--bv-t-sm)",
           }}
         >
           <p style={{ margin: 0 }}>{t("verifyRequiredTitle")}</p>

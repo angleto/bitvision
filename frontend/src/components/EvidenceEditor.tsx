@@ -195,7 +195,7 @@ export default function EvidenceEditor({
             color: "var(--bv-danger, #b91c1c)",
             border: "1px solid var(--bv-danger, #b91c1c)",
             borderRadius: 4,
-            fontSize: "0.82rem",
+            fontSize: "var(--bv-t-xs)",
           }}
         >
           <strong style={{ display: "block", marginBottom: 4 }}>{tErr("title")}</strong>
@@ -215,7 +215,7 @@ export default function EvidenceEditor({
         style={{
           padding: "8px 10px",
           minHeight: "120px",
-          fontSize: "0.92rem",
+          fontSize: "var(--bv-t-sm)",
         }}
       >
         {rawMode ? (
@@ -232,7 +232,7 @@ export default function EvidenceEditor({
               color: "var(--bv-fg)",
               fontFamily:
                 "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
-              fontSize: "0.88rem",
+              fontSize: "var(--bv-t-xs)",
               lineHeight: 1.5,
               resize: "vertical",
               outline: "none",
@@ -258,7 +258,7 @@ export default function EvidenceEditor({
             onClick={onCancel}
             disabled={busy}
             title={cancelTitle}
-            style={{ fontSize: "0.8rem" }}
+            style={{ fontSize: "var(--bv-t-xs)" }}
           >
             {cancelLabel}
           </button>
@@ -267,7 +267,7 @@ export default function EvidenceEditor({
             onClick={() => onSave && void onSave()}
             disabled={busy || value.trim().length === 0}
             title={saveTitle}
-            style={{ fontSize: "0.8rem" }}
+            style={{ fontSize: "var(--bv-t-xs)" }}
           >
             {busy && saveBusyLabel ? saveBusyLabel : saveLabel}
           </button>
@@ -438,7 +438,7 @@ function ToolbarButton({
         border: "1px solid transparent",
         borderRadius: 4,
         padding: "2px 8px",
-        fontSize: "0.82rem",
+        fontSize: "var(--bv-t-xs)",
         lineHeight: 1.2,
         cursor: disabled ? "not-allowed" : "pointer",
         minWidth: 28,

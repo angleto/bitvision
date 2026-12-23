@@ -167,7 +167,7 @@ export default function LesionTracksPanel({ patientId, followupSeriesId }: Props
           >
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 600 }}>{track.label}</div>
-              <div className="meta" style={{ fontSize: "0.8rem" }}>
+              <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                 {[track.type, track.anatomy, track.laterality].filter(Boolean).join(" · ") ||
                   t("uncoded")}
                 {" · "}

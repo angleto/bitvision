@@ -296,14 +296,14 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
               flexWrap: "wrap",
             }}
           >
-            <strong style={{ fontSize: "0.85rem" }}>
+            <strong style={{ fontSize: "var(--bv-t-xs)" }}>
               {tStudyDetail("selectionStatus", { n: selectedSeriesIds.size })}
             </strong>
             {selectedSeriesIds.size > 0 && (
               <button
                 type="button"
                 className="ghost"
-                style={{ fontSize: "0.78rem" }}
+                style={{ fontSize: "var(--bv-t-xs)" }}
                 onClick={() => setSelectedSeriesIds(new Set())}
               >
                 {tA("cancel")}
@@ -312,7 +312,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
             <button
               type="button"
               className="ghost"
-              style={{ fontSize: "0.78rem" }}
+              style={{ fontSize: "var(--bv-t-xs)" }}
               disabled={selectedSeriesIds.size === study.series.length && study.series.length > 0}
               onClick={() => setSelectedSeriesIds(new Set(study.series.map((s) => s.id)))}
               title={
@@ -327,7 +327,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
               <Link
                 href={fusionUrl}
                 style={{
-                  fontSize: "0.82rem",
+                  fontSize: "var(--bv-t-xs)",
                   padding: "0.3rem 0.8rem",
                   borderRadius: 6,
                   border: "1px solid var(--bv-accent, #e96b1f)",
@@ -352,7 +352,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
               <Link
                 href={multiUrl}
                 style={{
-                  fontSize: "0.82rem",
+                  fontSize: "var(--bv-t-xs)",
                   padding: "0.3rem 0.8rem",
                   borderRadius: 6,
                   border: "1px solid var(--bv-card-border, #d0d5dd)",
@@ -369,7 +369,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
               <Link
                 href={compareUrl}
                 style={{
-                  fontSize: "0.82rem",
+                  fontSize: "var(--bv-t-xs)",
                   padding: "0.3rem 0.8rem",
                   borderRadius: 6,
                   border: "1px solid var(--bv-card-border, #d0d5dd)",
@@ -386,7 +386,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
               <Link
                 href={contrastUrl}
                 style={{
-                  fontSize: "0.82rem",
+                  fontSize: "var(--bv-t-xs)",
                   padding: "0.3rem 0.8rem",
                   borderRadius: 6,
                   border: "1px solid var(--bv-card-border, #d0d5dd)",
@@ -480,7 +480,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
                     alignItems: "center",
                     cursor: "pointer",
                     padding: "0 2px",
-                    fontSize: "0.7rem",
+                    fontSize: "var(--bv-t-xs)",
                   }}
                   title={tStudyDetail("selectForCompareTitle")}
                 >
@@ -496,7 +496,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
                 <SeriesPreview seriesId={s.id} sliceCount={s.received_instance_count || 1} />
               </div>
               <div style={{ padding: "0.5rem 0.75rem 0.75rem" }}>
-                <h3 style={{ fontSize: "0.9rem" }}>
+                <h3 style={{ fontSize: "var(--bv-t-sm)" }}>
                   <Link
                     href={`/viewer/series/${s.id}`}
                     style={{ color: "inherit", textDecoration: "none" }}
@@ -505,7 +505,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
                     {s.series_description ?? tStudyDetail("noDescription")}
                   </Link>
                 </h3>
-                <div className="meta" style={{ fontSize: "0.8rem" }}>
+                <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                   <span className="badges" style={{ marginLeft: 0 }}>
                     {s.modality && <span className="badge">{s.modality}</span>}
                     {s.body_part_examined && <span className="badge">{s.body_part_examined}</span>}
@@ -517,7 +517,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
                     href={`/viewer/series/${s.id}`}
                     style={{
                       display: "inline-block",
-                      fontSize: "0.78rem",
+                      fontSize: "var(--bv-t-xs)",
                       padding: "0.25rem 0.7rem",
                       borderRadius: 6,
                       border: "1px solid var(--bv-card-border)",
@@ -549,7 +549,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
             <button
               type="button"
               className="ghost"
-              style={{ fontSize: "0.85rem" }}
+              style={{ fontSize: "var(--bv-t-xs)" }}
               onClick={() => setReportDialogOpen(true)}
               title={tStudyDetail("uploadNewReportTitle")}
             >
@@ -559,7 +559,7 @@ export default function StudyDetailContent({ studyId, initialStudy }: Props) {
               <button
                 type="button"
                 className="ghost"
-                style={{ fontSize: "0.85rem" }}
+                style={{ fontSize: "var(--bv-t-xs)" }}
                 onClick={() => setAttachDialogOpen(true)}
                 title={tStudyDetail("attachExistingReportTitle")}
               >

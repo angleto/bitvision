@@ -86,7 +86,7 @@ export default function StudyAttachedDocuments({
           <button
             type="button"
             className="ghost"
-            style={{ fontSize: "0.85rem" }}
+            style={{ fontSize: "var(--bv-t-xs)" }}
             onClick={() => setInternalDialogOpen(true)}
           >
             {t("attachExistingButton")}
@@ -120,7 +120,7 @@ export default function StudyAttachedDocuments({
                     </span>
                     {l.has_attachment && <span className="badge">{tLink("attachmentBadge")}</span>}
                   </div>
-                  <h3 style={{ margin: "0.3rem 0 0.1rem", fontSize: "0.95rem" }}>
+                  <h3 style={{ margin: "0.3rem 0 0.1rem", fontSize: "var(--bv-t-sm)" }}>
                     <Link
                       href={`/patients/${patientId}/documents/${l.document_id}`}
                       style={{ color: "inherit" }}
@@ -128,7 +128,7 @@ export default function StudyAttachedDocuments({
                       {l.document_title}
                     </Link>
                   </h3>
-                  <div className="meta" style={{ fontSize: "0.78rem" }}>
+                  <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                     <span className="badge">{l.document_kind}</span>
                     {l.document_date && (
                       <span style={{ marginLeft: "0.4rem" }}>{l.document_date}</span>
@@ -139,7 +139,7 @@ export default function StudyAttachedDocuments({
                       className="meta"
                       style={{
                         marginTop: "0.4rem",
-                        fontSize: "0.82rem",
+                        fontSize: "var(--bv-t-xs)",
                         whiteSpace: "pre-wrap",
                       }}
                     >
@@ -151,7 +151,7 @@ export default function StudyAttachedDocuments({
                   <button
                     type="button"
                     className="ghost"
-                    style={{ fontSize: "0.78rem" }}
+                    style={{ fontSize: "var(--bv-t-xs)" }}
                     disabled={removingId === `${l.document_id}:${l.link_kind}`}
                     onClick={() => handleRemove(l)}
                     title={t("removeTitle")}

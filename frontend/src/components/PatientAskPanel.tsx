@@ -419,7 +419,7 @@ export default function PatientAskPanel({ patientId, className }: Props) {
               className="ghost"
               onClick={() => submit(prompt)}
               disabled={isStreaming}
-              style={{ fontSize: "0.85rem", padding: "0.2rem 0.6rem" }}
+              style={{ fontSize: "var(--bv-t-xs)", padding: "0.2rem 0.6rem" }}
             >
               {prompt}
             </button>
@@ -471,7 +471,7 @@ export default function PatientAskPanel({ patientId, className }: Props) {
                 borderBottom: "1px solid var(--bv-card-border)",
               }}
             >
-              <span className="meta" style={{ fontSize: "0.8rem" }}>
+              <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                 {t("historyHeader", { n: history.length })}
               </span>
               <button
@@ -479,7 +479,7 @@ export default function PatientAskPanel({ patientId, className }: Props) {
                 className="ghost"
                 onClick={onClearHistory}
                 disabled={isStreaming}
-                style={{ fontSize: "0.8rem" }}
+                style={{ fontSize: "var(--bv-t-xs)" }}
                 title={t("clearTitle")}
               >
                 ✕ {t("clear")}
@@ -663,12 +663,16 @@ function TierBanner({
         borderRadius: "0.4rem",
         borderLeft: `3px solid ${accent}`,
         background: "var(--bv-card-bg, #f8f9fa)",
-        fontSize: "0.85rem",
+        fontSize: "var(--bv-t-xs)",
         lineHeight: 1.4,
       }}
     >
       <span>{message}</span>
-      <a className="ghost" href={ctaHref} style={{ fontSize: "0.85rem", whiteSpace: "nowrap" }}>
+      <a
+        className="ghost"
+        href={ctaHref}
+        style={{ fontSize: "var(--bv-t-xs)", whiteSpace: "nowrap" }}
+      >
         {ctaLabel} →
       </a>
     </output>
@@ -695,7 +699,7 @@ function ConversationTurnView({
           gap: "0.5rem",
           flexWrap: "wrap",
           alignItems: "center",
-          fontSize: "0.85rem",
+          fontSize: "var(--bv-t-xs)",
           margin: "0 0 0.5rem",
         }}
       >
@@ -749,7 +753,7 @@ function ConversationTurnView({
       {turn.citations.length > 0 &&
         !/\[(?:doc|event|note|summary|report|chunk):/.test(turn.answerMd) && (
           <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
-            <span className="meta" style={{ fontSize: "0.78rem", alignSelf: "center" }}>
+            <span className="meta" style={{ fontSize: "var(--bv-t-xs)", alignSelf: "center" }}>
               {t("sourcesLabel")}:
             </span>
             {turn.citations.map((c) => (
@@ -760,7 +764,7 @@ function ConversationTurnView({
                 onClick={() => onCitationClick(c)}
                 title={citationTooltip(c)}
                 aria-label={citationTooltip(c)}
-                style={{ fontSize: "0.8rem", padding: "0.2rem 0.5rem" }}
+                style={{ fontSize: "var(--bv-t-xs)", padding: "0.2rem 0.5rem" }}
               >
                 {citationLabel(c)}
               </button>
@@ -769,7 +773,7 @@ function ConversationTurnView({
         )}
 
       {turn.usedTools.length > 0 && (
-        <p className="meta" style={{ fontSize: "0.75rem", marginTop: "0.4rem" }}>
+        <p className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.4rem" }}>
           {t("toolsUsed")}: {turn.usedTools.join(", ")}
         </p>
       )}
@@ -800,7 +804,7 @@ function TierBadge({
         color: "white",
         padding: "0.1rem 0.5rem",
         borderRadius: "999px",
-        fontSize: "0.75rem",
+        fontSize: "var(--bv-t-xs)",
         fontWeight: 600,
       }}
       title={downgraded ? t("downgradedTooltip") : undefined}
@@ -906,7 +910,7 @@ function renderInlineCitations(
         aria-label={citationTooltip(cit)}
         style={{
           padding: "0 0.3rem",
-          fontSize: "0.85em",
+          fontSize: "var(--bv-t-xs)",
           margin: "0 0.15em",
           display: "inline-flex",
           alignItems: "center",
@@ -979,7 +983,7 @@ function QuoteBanner({ quote }: { quote: string }) {
         background: "var(--bv-warning-soft, rgba(217,119,6,0.08))",
         borderLeft: "3px solid var(--bv-warning, #d97706)",
         borderRadius: "0.25rem",
-        fontSize: "0.9rem",
+        fontSize: "var(--bv-t-sm)",
         fontStyle: "italic",
         lineHeight: 1.4,
       }}
@@ -988,7 +992,7 @@ function QuoteBanner({ quote }: { quote: string }) {
         className="meta"
         style={{
           fontStyle: "normal",
-          fontSize: "0.72rem",
+          fontSize: "var(--bv-t-xs)",
           textTransform: "uppercase",
           letterSpacing: "0.04em",
           marginBottom: "0.2rem",
@@ -1022,7 +1026,7 @@ function StaleBanner({
           padding: "0.5rem 0.75rem",
           background: "var(--bv-warning-soft, rgba(217,119,6,0.08))",
           borderLeft: "3px solid var(--bv-warning, #d97706)",
-          fontSize: "0.85rem",
+          fontSize: "var(--bv-t-xs)",
         }}
       >
         ⚠ {t("citationStaleNoSuccessor")}
@@ -1037,7 +1041,7 @@ function StaleBanner({
         padding: "0.5rem 0.75rem",
         background: "var(--bv-warning-soft, rgba(217,119,6,0.08))",
         borderLeft: "3px solid var(--bv-warning, #d97706)",
-        fontSize: "0.85rem",
+        fontSize: "var(--bv-t-xs)",
       }}
     >
       ⚠ {t("citationStaleWithSuccessor")}{" "}
@@ -1114,14 +1118,14 @@ function CitationPreview({
         }}
       >
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="meta" style={{ fontSize: "0.78rem", textTransform: "uppercase" }}>
+          <div className="meta" style={{ fontSize: "var(--bv-t-xs)", textTransform: "uppercase" }}>
             {kindLabel[citation.kind] ?? citation.kind}
             {citation.date ? ` · ${citation.date}` : ""}
           </div>
           <h3
             style={{
               margin: "0.15rem 0 0",
-              fontSize: "1.1rem",
+              fontSize: "var(--bv-t-lg)",
               overflow: "hidden",
               textOverflow: "ellipsis",
             }}
@@ -1134,7 +1138,7 @@ function CitationPreview({
           className="ghost"
           onClick={onClose}
           aria-label={t("dismiss")}
-          style={{ fontSize: "1.2rem", lineHeight: 1, padding: "0.2rem 0.5rem" }}
+          style={{ fontSize: "var(--bv-t-lg)", lineHeight: 1, padding: "0.2rem 0.5rem" }}
         >
           ✕
         </button>
@@ -1149,7 +1153,7 @@ function CitationPreview({
           marginTop: "auto",
           paddingTop: "0.75rem",
           borderTop: "1px solid var(--bv-card-border)",
-          fontSize: "0.82rem",
+          fontSize: "var(--bv-t-xs)",
         }}
       >
         <summary
@@ -1212,7 +1216,7 @@ function CitationContent({
 function PreviewLoading() {
   const t = useTranslations("patientAsk");
   return (
-    <p className="meta" style={{ fontSize: "0.9rem" }}>
+    <p className="meta" style={{ fontSize: "var(--bv-t-sm)" }}>
       {t("citationLoading")}
     </p>
   );
@@ -1220,7 +1224,7 @@ function PreviewLoading() {
 
 function PreviewError({ message }: { message: string }) {
   return (
-    <p className="error" style={{ fontSize: "0.9rem", margin: 0 }} role="alert">
+    <p className="error" style={{ fontSize: "var(--bv-t-sm)", margin: 0 }} role="alert">
       {message}
     </p>
   );
@@ -1257,7 +1261,7 @@ function PreviewFallback({
   const t = useTranslations("patientAsk");
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-      <p className="meta" style={{ margin: 0, fontSize: "0.9rem" }}>
+      <p className="meta" style={{ margin: 0, fontSize: "var(--bv-t-sm)" }}>
         {t("citationPreviewUnavailable")}
       </p>
       <div>
@@ -1365,7 +1369,7 @@ function EventPreview({
           gridTemplateColumns: "max-content 1fr",
           gap: "0.25rem 0.75rem",
           margin: 0,
-          fontSize: "0.9rem",
+          fontSize: "var(--bv-t-sm)",
         }}
       >
         <dt className="meta">{t("eventKindLabel")}</dt>
@@ -1384,7 +1388,7 @@ function EventPreview({
         )}
       </dl>
       {event.narrative && (
-        <div style={{ fontSize: "0.9rem", lineHeight: 1.5 }}>
+        <div style={{ fontSize: "var(--bv-t-sm)", lineHeight: 1.5 }}>
           <EvidenceContent
             patientId={patientId}
             body={event.narrative}
@@ -1394,16 +1398,16 @@ function EventPreview({
       )}
       {reports.length > 0 && (
         <section>
-          <h4 style={{ margin: "0.5rem 0 0.4rem", fontSize: "0.9rem" }}>
+          <h4 style={{ margin: "0.5rem 0 0.4rem", fontSize: "var(--bv-t-sm)" }}>
             {t("eventReportsHeading", { n: reports.length })}
           </h4>
-          <ul style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "0.88rem" }}>
+          <ul style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "var(--bv-t-xs)" }}>
             {reports.map((r) => (
               <li key={r.id}>
                 <a href={`/patients/${patientId}/clinical-events/${event.id}#rc-${r.id}`}>
                   {r.title ?? r.authority}
                 </a>
-                <span className="meta" style={{ marginLeft: "0.4rem", fontSize: "0.78rem" }}>
+                <span className="meta" style={{ marginLeft: "0.4rem", fontSize: "var(--bv-t-xs)" }}>
                   · {r.status}
                 </span>
               </li>
@@ -1460,7 +1464,7 @@ function DocumentPreview({
           gridTemplateColumns: "max-content 1fr",
           gap: "0.25rem 0.75rem",
           margin: 0,
-          fontSize: "0.9rem",
+          fontSize: "var(--bv-t-sm)",
         }}
       >
         {doc.kind_id && (
@@ -1484,7 +1488,7 @@ function DocumentPreview({
             background: "var(--bv-card-bg-alt, #f9fafb)",
             border: "1px solid var(--bv-card-border)",
             borderRadius: "0.25rem",
-            fontSize: "0.85rem",
+            fontSize: "var(--bv-t-xs)",
             whiteSpace: "pre-wrap",
             wordBreak: "break-word",
             maxHeight: "320px",
@@ -1494,7 +1498,7 @@ function DocumentPreview({
           {truncated}
         </pre>
       ) : (
-        <p className="meta" style={{ fontSize: "0.85rem", margin: 0 }}>
+        <p className="meta" style={{ fontSize: "var(--bv-t-xs)", margin: 0 }}>
           {t("documentNoExtract")}
         </p>
       )}
@@ -1549,7 +1553,7 @@ function ClinicalNotePreview({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", overflow: "auto" }}>
       <OpenSourceButton href={deepLink} />
-      <div style={{ fontSize: "0.92rem", lineHeight: 1.55 }}>
+      <div style={{ fontSize: "var(--bv-t-sm)", lineHeight: 1.55 }}>
         <EvidenceContent patientId={patientId} body={note.body} ctx={`citation:note:${note.id}`} />
       </div>
       <OpenSourceButton href={deepLink} />
@@ -1583,14 +1587,16 @@ function ModelPicker({
     return def?.display_name ?? bundle.current_default_model_id;
   }, [bundle]);
   return (
-    <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.85rem" }}>
+    <label
+      style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "var(--bv-t-xs)" }}
+    >
       <span className="meta">{t("label")}</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
         title={t("title", { tier: bundle.current_tier, default: defaultLabel })}
-        style={{ minWidth: 220, padding: "0.25rem 0.4rem", fontSize: "0.85rem" }}
+        style={{ minWidth: 220, padding: "0.25rem 0.4rem", fontSize: "var(--bv-t-xs)" }}
       >
         <option value="">★ {t("default", { name: defaultLabel })}</option>
         {(["standard", "premium", "free"] as const).map((tier) => {

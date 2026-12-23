@@ -99,7 +99,7 @@ export default function PathologyThumbnail({ slideId, stain, height = 110 }: Pro
           <path d="M14 3v6h6" />
         </svg>
       ) : (
-        <div style={{ color: "#a08070", fontSize: "0.75rem" }}>{tThumb("loading")}</div>
+        <div style={{ color: "#a08070", fontSize: "var(--bv-t-xs)" }}>{tThumb("loading")}</div>
       )}
       {stain && (
         <span
@@ -109,7 +109,7 @@ export default function PathologyThumbnail({ slideId, stain, height = 110 }: Pro
             left: 4,
             background: "rgba(0,0,0,0.65)",
             color: "#e6ecf3",
-            fontSize: "0.65rem",
+            fontSize: "var(--bv-t-xs)",
             padding: "1px 5px",
             borderRadius: 3,
             letterSpacing: "0.04em",
@@ -125,7 +125,7 @@ export default function PathologyThumbnail({ slideId, stain, height = 110 }: Pro
           right: 4,
           background: "rgba(127, 29, 29, 0.85)",
           color: "#fff",
-          fontSize: "0.6rem",
+          fontSize: "var(--bv-t-xs)",
           padding: "1px 5px",
           borderRadius: 3,
           letterSpacing: "0.05em",

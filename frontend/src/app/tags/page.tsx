@@ -70,7 +70,7 @@ function ProvenanceLegend() {
         display: "inline-flex",
         gap: "0.9rem",
         marginBottom: "1rem",
-        fontSize: "0.78rem",
+        fontSize: "var(--bv-t-xs)",
       }}
     >
       <LegendDot color="#0ea5e9" label={t("sourceManual")} />

@@ -186,10 +186,10 @@ export default function UnifiedSearchPage() {
     <main style={{ padding: "1.25rem", maxWidth: 1400 }}>
       <header style={{ marginBottom: "1rem" }}>
         <h1 style={{ margin: 0 }}>{t("title")}</h1>
-        <p className="meta" style={{ marginTop: "0.4rem", fontSize: "0.9rem" }}>
+        <p className="meta" style={{ marginTop: "0.4rem", fontSize: "var(--bv-t-sm)" }}>
           {t("intro")} <Link href="/search/visual">{t("visualSearchLink")} →</Link>.
         </p>
-        <p className="meta" style={{ fontSize: "0.78rem" }}>
+        <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           {t("privacyNote")}
         </p>
       </header>
@@ -286,7 +286,7 @@ function HybridList({
   }
   return (
     <div>
-      <p className="meta" style={{ fontSize: "0.82rem", margin: "0.5rem 0 0.75rem" }}>
+      <p className="meta" style={{ fontSize: "var(--bv-t-xs)", margin: "0.5rem 0 0.75rem" }}>
         {t("studiesCount", { n: out.items.length })} · {t("weightsLabel")}{" "}
         {Object.entries(out.weights_used)
           .map(([k, v]) => `${signalName(k)}=${v}`)
@@ -309,11 +309,11 @@ function HybridList({
                     it.study.modalities?.join(", ") ||
                     t("studyFallback")}
                 </Link>
-                <span className="meta" style={{ fontSize: "0.78rem" }}>
+                <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                   {t("score", { score: it.score.toFixed(3) })}
                 </span>
               </div>
-              <div className="meta" style={{ fontSize: "0.78rem", marginTop: "0.15rem" }}>
+              <div className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.15rem" }}>
                 {it.study.modalities?.join(" / ")}{" "}
                 {it.study.study_date
                   ? `· ${format.dateTime(new Date(it.study.study_date), { dateStyle: "medium", timeZone: "UTC" })}`
@@ -333,7 +333,7 @@ function HybridList({
               <div
                 className="meta"
                 style={{
-                  fontSize: "0.74rem",
+                  fontSize: "var(--bv-t-xs)",
                   marginTop: "0.2rem",
                   display: "flex",
                   gap: "0.5rem",
@@ -388,7 +388,7 @@ function MetaList({
   const hasMore = out.items.length < out.total;
   return (
     <div>
-      <p className="meta" style={{ fontSize: "0.82rem", margin: "0.5rem 0 0.75rem" }}>
+      <p className="meta" style={{ fontSize: "var(--bv-t-xs)", margin: "0.5rem 0 0.75rem" }}>
         {out.total} {t("metaResultsCount")}
         {hasMore && (
           <span style={{ marginLeft: "0.5rem", opacity: 0.8 }}>
@@ -402,7 +402,7 @@ function MetaList({
             <Link href={`/studies/${s.id}`} style={{ fontWeight: 600, textDecoration: "none" }}>
               {s.study_description || s.modalities?.join(", ") || t("studyFallback")}
             </Link>
-            <div className="meta" style={{ fontSize: "0.78rem", marginTop: "0.15rem" }}>
+            <div className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.15rem" }}>
               {s.modalities?.join(" / ")}{" "}
               {s.study_date
                 ? `· ${format.dateTime(new Date(s.study_date), { dateStyle: "medium", timeZone: "UTC" })}`
@@ -430,7 +430,7 @@ function MetaList({
             disabled={loadingMore}
             style={{
               padding: "0.4rem 0.9rem",
-              fontSize: "0.82rem",
+              fontSize: "var(--bv-t-xs)",
               background: "transparent",
               border: "1px solid var(--bv-card-border)",
               borderRadius: 4,

@@ -54,7 +54,7 @@ export default function EmailDeliveryNotice({ outcome, to, onRetry, retrying }: 
         borderRadius: 6,
         padding: "0.55rem 0.75rem",
         margin: "0.5rem 0",
-        fontSize: "0.85rem",
+        fontSize: "var(--bv-t-xs)",
       }}
     >
       <div
@@ -79,7 +79,7 @@ export default function EmailDeliveryNotice({ outcome, to, onRetry, retrying }: 
         {failed ? t("failedHint") : t("queuedHint")}
       </p>
       {(outcome.error_code || outcome.delivery_id) && (
-        <p style={{ margin: "0.35rem 0 0", fontSize: "0.75rem", opacity: 0.7 }}>
+        <p style={{ margin: "0.35rem 0 0", fontSize: "var(--bv-t-xs)", opacity: 0.7 }}>
           {outcome.error_code ? t("codeLabel", { code: outcome.error_code }) : ""}
           {outcome.error_code && outcome.delivery_id ? " · " : ""}
           {outcome.delivery_id ? t("deliveryIdLabel", { id: outcome.delivery_id }) : ""}
@@ -90,7 +90,7 @@ export default function EmailDeliveryNotice({ outcome, to, onRetry, retrying }: 
           type="button"
           onClick={onRetry}
           disabled={retrying}
-          style={{ marginTop: "0.5rem", fontSize: "0.85rem" }}
+          style={{ marginTop: "0.5rem", fontSize: "var(--bv-t-xs)" }}
         >
           {retrying ? t("retrying") : t("retry")}
         </button>

@@ -204,7 +204,7 @@ function NotesFilterBar({
         alignItems: "center",
       }}
     >
-      <span className="meta" style={{ fontSize: "0.82rem" }}>
+      <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
         {tNp("filterTitle")}
       </span>
 
@@ -213,7 +213,7 @@ function NotesFilterBar({
           display: "inline-flex",
           alignItems: "center",
           gap: "0.35rem",
-          fontSize: "0.85rem",
+          fontSize: "var(--bv-t-xs)",
         }}
       >
         <input
@@ -233,7 +233,7 @@ function NotesFilterBar({
             flexWrap: "wrap",
           }}
         >
-          <span className="meta" style={{ fontSize: "0.78rem" }}>
+          <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
             {tNp("filterByModel")}
           </span>
           {models.map((m) => {
@@ -249,7 +249,7 @@ function NotesFilterBar({
                     : tNp("filterHideModel", { model: m })
                 }
                 style={{
-                  fontSize: "0.74rem",
+                  fontSize: "var(--bv-t-xs)",
                   padding: "0.2rem 0.55rem",
                   borderRadius: 999,
                   border: `1px solid ${excluded ? "var(--bv-card-border)" : "var(--bv-warning)"}`,
@@ -372,7 +372,7 @@ function NotesAggregateView({
             </span>
             {tNp("pinnedSection", { n: pinned.length })}
           </h2>
-          <p className="meta" style={{ fontSize: "0.82rem", marginTop: "-0.25rem" }}>
+          <p className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "-0.25rem" }}>
             {tNp("pinnedHint")}
           </p>
           <div>{pinned.map(renderRow)}</div>
@@ -480,7 +480,7 @@ function SynthesisPanel({ patientId, existing, onSaved }: SynthesisProps) {
           flexWrap: "wrap",
         }}
       >
-        <h2 style={{ margin: 0, fontSize: "1.05rem" }}>
+        <h2 style={{ margin: 0, fontSize: "var(--bv-t-md)" }}>
           {synthesisTitle}{" "}
           {existing && (
             <span className="badge" style={{ marginLeft: "0.4rem", verticalAlign: "middle" }}>
@@ -494,7 +494,7 @@ function SynthesisPanel({ patientId, existing, onSaved }: SynthesisProps) {
               href={`/patients/${patientId}/consultations/${existing.id}`}
               className="ghost"
               style={{
-                fontSize: "0.8rem",
+                fontSize: "var(--bv-t-xs)",
                 padding: "0.3rem 0.7rem",
                 border: "1px solid var(--bv-card-border)",
                 borderRadius: 6,
@@ -507,7 +507,7 @@ function SynthesisPanel({ patientId, existing, onSaved }: SynthesisProps) {
               type="button"
               className="ghost"
               onClick={() => setEditing(true)}
-              style={{ fontSize: "0.8rem" }}
+              style={{ fontSize: "var(--bv-t-xs)" }}
             >
               {tNp("synthesisEdit")}
             </button>
@@ -515,7 +515,7 @@ function SynthesisPanel({ patientId, existing, onSaved }: SynthesisProps) {
         )}
       </div>
 
-      <p className="meta" style={{ fontSize: "0.78rem", margin: "0 0 0.6rem" }}>
+      <p className="meta" style={{ fontSize: "var(--bv-t-xs)", margin: "0 0 0.6rem" }}>
         {tNp("synthesisCaption")}
       </p>
 
@@ -541,7 +541,7 @@ function SynthesisPanel({ patientId, existing, onSaved }: SynthesisProps) {
             cancelLabel={tNp("synthesisCancel")}
             errors={linkErrors}
           />
-          <p className="meta" style={{ fontSize: "0.78rem", marginTop: "0.4rem" }}>
+          <p className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.4rem" }}>
             {existing ? tNp("synthesisHelpExisting") : tNp("synthesisHelpNew")}
           </p>
         </>
@@ -552,7 +552,7 @@ function SynthesisPanel({ patientId, existing, onSaved }: SynthesisProps) {
             body={existing.summary_md ?? ""}
             ctx={`evidence:consultation:${existing.id}`}
           />
-          <p className="meta" style={{ marginTop: "0.75rem", fontSize: "0.78rem" }}>
+          <p className="meta" style={{ marginTop: "0.75rem", fontSize: "var(--bv-t-xs)" }}>
             {tNp("synthesisLastEdit", {
               when: new Date(existing.updated_at || existing.created_at).toLocaleString(),
             })}
@@ -727,7 +727,7 @@ function NoteRow({
         >
           {targetLabel}
         </Link>
-        <span className="meta" style={{ marginLeft: "auto", fontSize: "0.8rem" }}>
+        <span className="meta" style={{ marginLeft: "auto", fontSize: "var(--bv-t-xs)" }}>
           {stamp}
           {note.updated_at !== note.created_at && (
             <span style={{ opacity: 0.7, marginLeft: "0.4rem" }}>{tNp("rowEdited")}</span>
@@ -775,7 +775,7 @@ function NoteRow({
             type="button"
             className="ghost"
             onClick={() => setEditing(true)}
-            style={{ fontSize: "0.75rem", padding: "0.2rem 0.55rem" }}
+            style={{ fontSize: "var(--bv-t-xs)", padding: "0.2rem 0.55rem" }}
           >
             {tNp("rowEdit")}
           </button>
@@ -783,7 +783,7 @@ function NoteRow({
             type="button"
             className="ghost"
             onClick={onTogglePin}
-            style={{ fontSize: "0.75rem", padding: "0.2rem 0.55rem" }}
+            style={{ fontSize: "var(--bv-t-xs)", padding: "0.2rem 0.55rem" }}
           >
             {note.pinned ? tNp("rowUnpin") : tNp("rowPin")}
           </button>
@@ -792,7 +792,7 @@ function NoteRow({
             className="ghost"
             onClick={onDelete}
             style={{
-              fontSize: "0.75rem",
+              fontSize: "var(--bv-t-xs)",
               padding: "0.2rem 0.55rem",
               color: "var(--bv-danger)",
             }}

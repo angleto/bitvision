@@ -91,7 +91,9 @@ export default function ConsentLedgerPanel() {
           {data.events.length === 0 ? (
             <p className="meta">{t("noEvents")}</p>
           ) : (
-            <table style={{ width: "100%", fontSize: "0.88rem", borderCollapse: "collapse" }}>
+            <table
+              style={{ width: "100%", fontSize: "var(--bv-t-xs)", borderCollapse: "collapse" }}
+            >
               <thead>
                 <tr>
                   <th style={{ textAlign: "left", paddingBottom: "0.25rem" }}>{t("colWhen")}</th>
@@ -123,12 +125,18 @@ export default function ConsentLedgerPanel() {
                     <td>
                       {whatLabel(ev)}
                       {ev.consent_version != null && (
-                        <span className="meta" style={{ marginLeft: "0.4rem", fontSize: "0.8em" }}>
+                        <span
+                          className="meta"
+                          style={{ marginLeft: "0.4rem", fontSize: "var(--bv-t-xs)" }}
+                        >
                           {t("versionLabel", { version: ev.consent_version })}
                         </span>
                       )}
                       {ev.reason && (
-                        <span className="meta" style={{ marginLeft: "0.4rem", fontSize: "0.8em" }}>
+                        <span
+                          className="meta"
+                          style={{ marginLeft: "0.4rem", fontSize: "var(--bv-t-xs)" }}
+                        >
                           {t("reasonLabel", { reason: ev.reason })}
                         </span>
                       )}
@@ -141,7 +149,11 @@ export default function ConsentLedgerPanel() {
 
           <p
             className="meta"
-            style={{ marginTop: "0.75rem", fontSize: "0.8rem", color: "var(--bv-muted, #888)" }}
+            style={{
+              marginTop: "0.75rem",
+              fontSize: "var(--bv-t-xs)",
+              color: "var(--bv-muted, #888)",
+            }}
           >
             {data.scope}
           </p>

@@ -95,7 +95,7 @@ export default function ComparePriorButton({ patientId, currentStudyId, currentS
       <button
         type="button"
         className="ghost"
-        style={{ fontSize: "0.82rem" }}
+        style={{ fontSize: "var(--bv-t-xs)" }}
         aria-expanded={open}
         onClick={() => void toggle()}
       >

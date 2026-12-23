@@ -122,8 +122,10 @@ export default function ResendShareDialog({ link, open, onClose, onSent }: Props
           boxShadow: "0 12px 40px rgba(0,0,0,0.18)",
         }}
       >
-        <h2 style={{ marginTop: 0, fontSize: "1.05rem", marginBottom: "0.4rem" }}>{t("title")}</h2>
-        <p style={{ marginTop: 0, fontSize: "0.85rem", opacity: 0.75 }}>{t("subtitle")}</p>
+        <h2 style={{ marginTop: 0, fontSize: "var(--bv-t-md)", marginBottom: "0.4rem" }}>
+          {t("title")}
+        </h2>
+        <p style={{ marginTop: 0, fontSize: "var(--bv-t-xs)", opacity: 0.75 }}>{t("subtitle")}</p>
 
         {formVisible && (
           <>
@@ -133,7 +135,7 @@ export default function ResendShareDialog({ link, open, onClose, onSent }: Props
                 border: "1px solid var(--border, #e5e7eb)",
                 borderRadius: 6,
                 padding: "0.5rem 0.75rem",
-                fontSize: "0.85rem",
+                fontSize: "var(--bv-t-xs)",
                 margin: "0.5rem 0 0.75rem",
               }}
             >
@@ -143,13 +145,13 @@ export default function ResendShareDialog({ link, open, onClose, onSent }: Props
                 <span style={{ opacity: 0.85 }}>&lt;{link.recipient_email}&gt;</span>
               </div>
               {link.label && (
-                <div style={{ marginTop: "0.25rem", fontSize: "0.8rem", opacity: 0.85 }}>
+                <div style={{ marginTop: "0.25rem", fontSize: "var(--bv-t-xs)", opacity: 0.85 }}>
                   <strong>{t("shareLabel")}</strong> {link.label}
                 </div>
               )}
             </div>
 
-            <label style={{ display: "block", fontSize: "0.85rem", marginBottom: "0.5rem" }}>
+            <label style={{ display: "block", fontSize: "var(--bv-t-xs)", marginBottom: "0.5rem" }}>
               <span style={{ display: "block", marginBottom: "0.25rem" }}>
                 {t("customMessage")}
               </span>
@@ -176,7 +178,7 @@ export default function ResendShareDialog({ link, open, onClose, onSent }: Props
                 margin: "0.5rem 0",
               }}
             >
-              <legend style={{ fontSize: "0.8rem", padding: "0 0.4rem" }}>
+              <legend style={{ fontSize: "var(--bv-t-xs)", padding: "0 0.4rem" }}>
                 {t("emailLanguage")}
               </legend>
               <label
@@ -185,7 +187,7 @@ export default function ResendShareDialog({ link, open, onClose, onSent }: Props
                   alignItems: "center",
                   gap: "0.3rem",
                   marginRight: "1rem",
-                  fontSize: "0.85rem",
+                  fontSize: "var(--bv-t-xs)",
                 }}
               >
                 <input
@@ -200,7 +202,7 @@ export default function ResendShareDialog({ link, open, onClose, onSent }: Props
                   display: "inline-flex",
                   alignItems: "center",
                   gap: "0.3rem",
-                  fontSize: "0.85rem",
+                  fontSize: "var(--bv-t-xs)",
                 }}
               >
                 <input
@@ -215,7 +217,7 @@ export default function ResendShareDialog({ link, open, onClose, onSent }: Props
             {link.requires_password && (
               <p
                 style={{
-                  fontSize: "0.78rem",
+                  fontSize: "var(--bv-t-xs)",
                   background: "var(--bv-warning-soft, #fef3c7)",
                   border: "1px solid var(--bv-warning, #b45309)",
                   borderRadius: 6,
@@ -231,7 +233,7 @@ export default function ResendShareDialog({ link, open, onClose, onSent }: Props
             {error && (
               <p
                 className="error"
-                style={{ fontSize: "0.85rem", color: "var(--bv-danger, #b91c1c)" }}
+                style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-danger, #b91c1c)" }}
               >
                 {error}
               </p>
@@ -242,7 +244,7 @@ export default function ResendShareDialog({ link, open, onClose, onSent }: Props
         {sent && outcome && (
           <p
             style={{
-              fontSize: "0.9rem",
+              fontSize: "var(--bv-t-sm)",
               color: "var(--bv-success, #047857)",
               background: "var(--bv-success-soft, #ecfdf5)",
               border: "1px solid var(--bv-success, #047857)",

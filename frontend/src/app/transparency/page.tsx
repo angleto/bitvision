@@ -33,7 +33,7 @@ function AdminOnlyBadge() {
   return (
     <span
       className="meta"
-      style={{ marginLeft: "0.5rem", fontSize: "0.75rem", fontWeight: 400 }}
+      style={{ marginLeft: "0.5rem", fontSize: "var(--bv-t-xs)", fontWeight: 400 }}
       title={t("adminOnlyTitle")}
     >
       {t("adminOnly")}
@@ -127,7 +127,7 @@ export default function TransparencyPage() {
               })}
             </p>
             <h4 style={{ marginTop: "1rem" }}>{t("byTier")}</h4>
-            <table style={{ width: "100%", fontSize: "0.9rem" }}>
+            <table style={{ width: "100%", fontSize: "var(--bv-t-sm)" }}>
               <tbody>
                 {(
                   Object.keys(data.studies.by_tier) as Array<keyof typeof data.studies.by_tier>
@@ -143,7 +143,7 @@ export default function TransparencyPage() {
             {Object.keys(data.studies.by_modality).length === 0 ? (
               <p className="meta">{t("noModality")}</p>
             ) : (
-              <table style={{ width: "100%", fontSize: "0.9rem" }}>
+              <table style={{ width: "100%", fontSize: "var(--bv-t-sm)" }}>
                 <tbody>
                   {Object.entries(data.studies.by_modality).map(([modality, n]) => (
                     <tr key={modality}>
@@ -177,7 +177,7 @@ export default function TransparencyPage() {
                 {t("sharing")}
                 <AdminOnlyBadge />
               </h3>
-              <table style={{ width: "100%", fontSize: "0.9rem" }}>
+              <table style={{ width: "100%", fontSize: "var(--bv-t-sm)" }}>
                 <tbody>
                   <tr>
                     <td>{t("activeGrants")}</td>
@@ -202,7 +202,7 @@ export default function TransparencyPage() {
                 {t("aiActivity")}
                 <AdminOnlyBadge />
               </h3>
-              <table style={{ width: "100%", fontSize: "0.9rem" }}>
+              <table style={{ width: "100%", fontSize: "var(--bv-t-sm)" }}>
                 <tbody>
                   <tr>
                     <td>{t("consultations")}</td>

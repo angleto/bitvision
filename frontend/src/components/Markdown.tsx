@@ -71,7 +71,8 @@ function renderBlock(b: Block, key: number): ReactNode {
   switch (b.kind) {
     case "heading": {
       const style = {
-        fontSize: b.level === 1 ? "1.4rem" : b.level === 2 ? "1.2rem" : "1.05rem",
+        fontSize:
+          b.level === 1 ? "var(--bv-t-xl)" : b.level === 2 ? "var(--bv-t-lg)" : "var(--bv-t-md)",
         fontWeight: 600,
         margin: "0.8rem 0 0.4rem",
       };
@@ -119,7 +120,7 @@ function renderInline(src: string): ReactNode[] {
     else if (m[3]) out.push(<em key={key++}>{m[4]}</em>);
     else if (m[5])
       out.push(
-        <code key={key++} style={{ fontSize: "0.9em", background: "#f3f4f6", padding: "0 3px" }}>
+        <code key={key++} style={{ fontSize: "inherit", background: "#f3f4f6", padding: "0 3px" }}>
           {m[6]}
         </code>,
       );

@@ -57,7 +57,7 @@ export function ShareAttachForm({
 
   return (
     <form onSubmit={(e) => void onSubmit(e)} style={{ marginTop: "0.5rem" }}>
-      <p className="meta" style={{ fontSize: "0.9rem", marginTop: 0 }}>
+      <p className="meta" style={{ fontSize: "var(--bv-t-sm)", marginTop: 0 }}>
         {t("body")}
       </p>
       <label style={{ display: "block", marginBottom: "0.5rem" }}>
@@ -95,7 +95,7 @@ export function ShareAttachForm({
             onChange={(e) => setTotp(e.target.value)}
             style={{ width: "100%" }}
           />
-          <span className="meta" style={{ fontSize: "0.8rem" }}>
+          <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
             {t("totpHint")}
           </span>
         </label>

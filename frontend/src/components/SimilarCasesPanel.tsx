@@ -48,7 +48,7 @@ export default function SimilarCasesPanel({ targetId, k = 8, modality }: Props) 
 
   if (err)
     return (
-      <p className="error" style={{ fontSize: "0.85rem" }}>
+      <p className="error" style={{ fontSize: "var(--bv-t-xs)" }}>
         {t("error", { detail: err === "load failed" ? t("loadFailed") : err })}
       </p>
     );
@@ -130,7 +130,7 @@ function SimilarCaseCard({ item }: { item: SimilarStudy }) {
               justifyContent: "center",
               height: "100%",
               color: "#666",
-              fontSize: "0.85rem",
+              fontSize: "var(--bv-t-xs)",
             }}
           >
             {t("thumbnailLoading")}
@@ -141,7 +141,7 @@ function SimilarCaseCard({ item }: { item: SimilarStudy }) {
             position: "absolute",
             top: 4,
             right: 4,
-            fontSize: "0.7rem",
+            fontSize: "var(--bv-t-xs)",
             color: "#fff",
             background: "rgba(30,64,175,0.85)",
             padding: "2px 6px",
@@ -153,8 +153,10 @@ function SimilarCaseCard({ item }: { item: SimilarStudy }) {
         </div>
       </div>
       <div style={{ padding: "0.6rem 0 0" }}>
-        <h3 style={{ fontSize: "0.9rem" }}>{study.study_description ?? t("noDescription")}</h3>
-        <div className="meta" style={{ fontSize: "0.8rem" }}>
+        <h3 style={{ fontSize: "var(--bv-t-sm)" }}>
+          {study.study_description ?? t("noDescription")}
+        </h3>
+        <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           <span className="badges" style={{ marginLeft: 0 }}>
             {study.modalities.map((m) => (
               <span key={m} className="badge">

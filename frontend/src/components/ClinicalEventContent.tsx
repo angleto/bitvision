@@ -409,11 +409,11 @@ export default function ClinicalEventContent({ eventId, initialEvent }: Props) {
 
         {!editing && lastProv && <LastEditedChip prov={lastProv} t={t} />}
 
-        <p style={{ marginTop: "0.5rem", fontSize: "0.85rem" }}>
+        <p style={{ marginTop: "0.5rem", fontSize: "var(--bv-t-xs)" }}>
           <Link href={`/provenance/clinical_event/${event.id}`}>{t("viewProvenance")}</Link>
         </p>
         {event.imaging_study_id && (
-          <p style={{ fontSize: "0.85rem" }}>
+          <p style={{ fontSize: "var(--bv-t-xs)" }}>
             <Link href={`/patients/${event.patient_id}/studies/${event.imaging_study_id}`}>
               {t("openLinkedStudy")}
             </Link>
@@ -541,7 +541,7 @@ function DescriptionBlock({
               padding: "0.5rem 0.75rem",
               borderRadius: 4,
               marginBottom: "0.5rem",
-              fontSize: "0.88rem",
+              fontSize: "var(--bv-t-xs)",
             }}
           >
             {saveError}
@@ -575,7 +575,7 @@ function DescriptionBlock({
             color: "var(--bv-muted, #666)",
             fontStyle: "italic",
             margin: "0 0 0.4rem",
-            fontSize: "0.92rem",
+            fontSize: "var(--bv-t-sm)",
           }}
         >
           {t(canWrite ? "descriptionEmpty" : "descriptionNone")}
@@ -609,7 +609,7 @@ function LastEditedChip({
     <p
       style={{
         marginTop: "0.4rem",
-        fontSize: "0.78rem",
+        fontSize: "var(--bv-t-xs)",
         color: "var(--bv-muted, #666)",
         fontStyle: prov.agent_kind === "agent" ? "italic" : "normal",
       }}

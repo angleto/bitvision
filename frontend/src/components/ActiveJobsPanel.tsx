@@ -163,7 +163,7 @@ export default function ActiveJobsPanel() {
               <li
                 style={{
                   padding: "0.5rem 0.75rem",
-                  fontSize: "0.85em",
+                  fontSize: "var(--bv-t-xs)",
                   opacity: 0.7,
                 }}
               >
@@ -185,7 +185,7 @@ export default function ActiveJobsPanel() {
                   borderTop: "1px solid var(--border, #eee)",
                   background: "var(--bv-bg-soft, #fafafa)",
                   fontWeight: 600,
-                  fontSize: "0.85em",
+                  fontSize: "var(--bv-t-xs)",
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
@@ -198,7 +198,7 @@ export default function ActiveJobsPanel() {
                   onClick={dismissAllRecent}
                   className="ghost"
                   title={t("dismissAllTitle")}
-                  style={{ fontSize: "0.78em", padding: "0.15rem 0.5rem", fontWeight: 400 }}
+                  style={{ fontSize: "var(--bv-t-xs)", padding: "0.15rem 0.5rem", fontWeight: 400 }}
                 >
                   {t("dismissAll")}
                 </button>
@@ -275,12 +275,12 @@ function ActiveJobRow({
         <span style={{ fontWeight: 500 }}>
           {t.has(`kind.${job.kind}`) ? t(`kind.${job.kind}`) : job.kind}
         </span>
-        <span style={{ fontSize: "0.8em", opacity: 0.7 }}>{enqueuedAt}</span>
+        <span style={{ fontSize: "var(--bv-t-xs)", opacity: 0.7 }}>{enqueuedAt}</span>
       </div>
       {job.display_label && (
         <div
           style={{
-            fontSize: "0.85em",
+            fontSize: "var(--bv-t-xs)",
             opacity: 0.85,
             overflow: "hidden",
             textOverflow: "ellipsis",
@@ -297,7 +297,7 @@ function ActiveJobRow({
           alignItems: "center",
           justifyContent: "space-between",
           gap: 8,
-          fontSize: "0.85em",
+          fontSize: "var(--bv-t-xs)",
           opacity: 0.85,
         }}
       >
@@ -306,7 +306,7 @@ function ActiveJobRow({
           {job.stage ? ` · ${job.stage}` : ""}
         </span>
         {pct != null && total > 0 && (
-          <span style={{ fontVariantNumeric: "tabular-nums", fontSize: "0.8em" }}>
+          <span style={{ fontVariantNumeric: "tabular-nums", fontSize: "var(--bv-t-xs)" }}>
             {done}/{total} · {pct}%
           </span>
         )}
@@ -318,7 +318,7 @@ function ActiveJobRow({
           onClick={tryCancel}
           disabled={cancelBusy}
           className="ghost"
-          style={{ fontSize: "0.85em" }}
+          style={{ fontSize: "var(--bv-t-xs)" }}
         >
           {cancelBusy ? t("cancelling") : t("cancel")}
         </button>
@@ -434,12 +434,12 @@ function RecentJobRow({
         <span style={{ fontWeight: 500 }}>
           {t.has(`kind.${job.kind}`) ? t(`kind.${job.kind}`) : job.kind}
         </span>
-        <span style={{ fontSize: "0.8em", opacity: 0.7 }}>{finishedAt}</span>
+        <span style={{ fontSize: "var(--bv-t-xs)", opacity: 0.7 }}>{finishedAt}</span>
       </div>
       {job.display_label && (
         <div
           style={{
-            fontSize: "0.85em",
+            fontSize: "var(--bv-t-xs)",
             opacity: 0.85,
             overflow: "hidden",
             textOverflow: "ellipsis",
@@ -450,7 +450,7 @@ function RecentJobRow({
           {job.display_label}
         </div>
       )}
-      <div style={{ fontSize: "0.8em", opacity: 0.85 }}>
+      <div style={{ fontSize: "var(--bv-t-xs)", opacity: 0.85 }}>
         <span
           title={`${t("expiresAtLabel")}: ${new Date(job.expires_at).toLocaleString()}`}
           style={{ color: urgent ? "var(--bv-danger, #b42318)" : undefined }}
@@ -473,7 +473,7 @@ function RecentJobRow({
           aria-label={t("dismissOne")}
           className="ghost"
           style={{
-            fontSize: "0.85em",
+            fontSize: "var(--bv-t-xs)",
             padding: "0.2rem 0.45rem",
             opacity: 0.6,
           }}
@@ -492,7 +492,7 @@ function RecentJobRow({
           // "where do I actually click to download". Make it
           // unmistakable.
           style={{
-            fontSize: "0.85em",
+            fontSize: "var(--bv-t-xs)",
             padding: "0.3rem 0.75rem",
             background: "var(--bv-accent, #2563eb)",
             color: "#fff",

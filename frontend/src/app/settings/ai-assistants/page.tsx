@@ -156,7 +156,7 @@ export default function AiAssistantsPage() {
             borderColor: "var(--bv-accent, #2563eb)",
           }}
         >
-          <h3 style={{ marginTop: 0, marginBottom: "0.4rem", fontSize: "1rem" }}>
+          <h3 style={{ marginTop: 0, marginBottom: "0.4rem", fontSize: "var(--bv-t-md)" }}>
             {t("connectorTitle")}
           </h3>
           <div
@@ -173,7 +173,7 @@ export default function AiAssistantsPage() {
                 background: "var(--bv-card-bg, #fff)",
                 padding: "0.25rem 0.5rem",
                 borderRadius: 4,
-                fontSize: "0.95rem",
+                fontSize: "var(--bv-t-sm)",
                 wordBreak: "break-all",
               }}
             >
@@ -185,13 +185,13 @@ export default function AiAssistantsPage() {
           </div>
           <ol
             className="meta"
-            style={{ margin: 0, paddingLeft: "var(--bv-s-6)", fontSize: "0.85rem" }}
+            style={{ margin: 0, paddingLeft: "var(--bv-s-6)", fontSize: "var(--bv-t-xs)" }}
           >
             <li>{t("connectorStepAdd")}</li>
             <li>{t("connectorStepUrl")}</li>
             <li>{t("connectorStepApprove")}</li>
           </ol>
-          <p className="meta" style={{ margin: "var(--bv-s-2) 0 0", fontSize: "0.8rem" }}>
+          <p className="meta" style={{ margin: "var(--bv-s-2) 0 0", fontSize: "var(--bv-t-xs)" }}>
             {t("connectorStepNoOAuth")}
           </p>
         </div>
@@ -363,7 +363,7 @@ function CreateAssistantForm({
         />
         <div>
           <strong>{t("identifiableAckLabel")}</strong>
-          <div className="meta" style={{ fontSize: "0.8rem" }}>
+          <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
             {t("identifiableAckHint")}
           </div>
         </div>
@@ -533,14 +533,16 @@ function AssistantCard({
               {status.label}
             </span>
           </div>
-          <div className="meta" style={{ fontSize: "0.8rem", marginTop: "0.2rem" }}>
-            <code style={{ fontSize: "0.75rem" }}>{assistant.client_id}</code>
+          <div className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.2rem" }}>
+            <code style={{ fontSize: "var(--bv-t-xs)" }}>{assistant.client_id}</code>
             {assistant.client_secret_prefix && (
               <>
                 {" · "}
                 <span title={t("secretPrefixHint")}>
                   {t("secretLabel")}{" "}
-                  <code style={{ fontSize: "0.75rem" }}>{assistant.client_secret_prefix}…</code>
+                  <code style={{ fontSize: "var(--bv-t-xs)" }}>
+                    {assistant.client_secret_prefix}…
+                  </code>
                 </span>
               </>
             )}
@@ -593,7 +595,7 @@ function AssistantCard({
           }}
         >
           <strong>{t("unconfirmedTitle")}</strong>
-          <div className="meta" style={{ fontSize: "0.85rem", margin: "0.3rem 0 0.5rem" }}>
+          <div className="meta" style={{ fontSize: "var(--bv-t-xs)", margin: "0.3rem 0 0.5rem" }}>
             {t("unconfirmedBody")}
           </div>
           <button type="button" onClick={onConfirmIdentifiable}>
@@ -707,7 +709,7 @@ function CredentialsRevealCard({
         </button>
       </div>
 
-      <p className="meta" style={{ marginTop: "0.75rem", fontSize: "0.8rem" }}>
+      <p className="meta" style={{ marginTop: "0.75rem", fontSize: "var(--bv-t-xs)" }}>
         {t("revealHowTo")}
       </p>
 
@@ -775,13 +777,13 @@ function PatientShareList({
         paddingTop: "0.75rem",
       }}
     >
-      <h3 style={{ marginTop: 0, fontSize: "0.95rem" }}>
+      <h3 style={{ marginTop: 0, fontSize: "var(--bv-t-sm)" }}>
         {t("patientsTitle", { label: assistantLabel })}
       </h3>
       {err && <p className="error">{err}</p>}
       {patients === null && <p className="meta">{tC("loading")}</p>}
       {patients !== null && patients.length === 0 && (
-        <p className="meta" style={{ fontSize: "0.85rem" }}>
+        <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           {t("patientsEmpty")}
         </p>
       )}
@@ -802,7 +804,7 @@ function PatientShareList({
             className="ghost"
             aria-label={t("removePatient", { name: p.display_name })}
             onClick={() => remove(p)}
-            style={{ color: "var(--bv-danger, #b42318)", fontSize: "0.85rem" }}
+            style={{ color: "var(--bv-danger, #b42318)", fontSize: "var(--bv-t-xs)" }}
           >
             ×
           </button>
@@ -813,7 +815,7 @@ function PatientShareList({
           type="button"
           className="ghost"
           onClick={() => setAdding(true)}
-          style={{ marginTop: "0.5rem", fontSize: "0.85rem" }}
+          style={{ marginTop: "0.5rem", fontSize: "var(--bv-t-xs)" }}
         >
           + {t("addPatient")}
         </button>

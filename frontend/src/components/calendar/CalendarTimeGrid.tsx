@@ -83,7 +83,9 @@ export default function CalendarTimeGrid({
 
   const gridStyle: CSSProperties = {
     display: "grid",
-    gridTemplateColumns: `48px repeat(${days}, minmax(0, 1fr))`,
+    // Wide enough for "Tutto il" on one line: in 48px the label took three
+    // and ran over the first hour.
+    gridTemplateColumns: `4.5rem repeat(${days}, minmax(0, 1fr))`,
     gridAutoRows: `${ROW_HEIGHT}px`,
     border: "1px solid var(--bv-card-border, #e5e7eb)",
     borderRadius: 6,
@@ -118,7 +120,7 @@ export default function CalendarTimeGrid({
             flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            fontSize: "0.78rem",
+            fontSize: "var(--bv-t-xs)",
             fontWeight: 600,
             borderBottom: "1px solid var(--bv-card-border, #e5e7eb)",
             borderLeft: i > 0 ? "1px solid var(--bv-card-border, #e5e7eb)" : "none",
@@ -126,7 +128,7 @@ export default function CalendarTimeGrid({
             background: isToday(d) ? "var(--bv-accent-soft, rgba(79,70,229,0.06))" : "transparent",
           }}
         >
-          <span style={{ textTransform: "uppercase", fontSize: "0.7rem", opacity: 0.8 }}>
+          <span style={{ textTransform: "uppercase", fontSize: "var(--bv-t-xs)", opacity: 0.8 }}>
             {new Intl.DateTimeFormat(locale, { weekday: "short" }).format(d)}
           </span>
           <span style={{ fontVariantNumeric: "tabular-nums" }}>{d.getDate()}</span>
@@ -137,9 +139,10 @@ export default function CalendarTimeGrid({
         style={{
           gridColumn: 1,
           gridRow: 2,
-          fontSize: "0.65rem",
+          fontSize: "var(--bv-t-xs)",
           color: "var(--bv-fg-soft)",
-          padding: "4px",
+          padding: "2px 4px",
+          lineHeight: 1.15,
           borderBottom: "1px dashed var(--bv-card-border, #e5e7eb)",
           textAlign: "right",
         }}
@@ -182,7 +185,7 @@ export default function CalendarTimeGrid({
           style={{
             gridColumn: 1,
             gridRow: idx + 3,
-            fontSize: "0.7rem",
+            fontSize: "var(--bv-t-xs)",
             color: "var(--bv-fg-soft)",
             padding: "2px 4px",
             textAlign: "right",

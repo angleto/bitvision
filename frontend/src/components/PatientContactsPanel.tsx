@@ -379,10 +379,10 @@ function DeleteContactDialog({
           gap: "0.75rem",
         }}
       >
-        <h3 style={{ margin: 0, fontSize: "1rem" }}>
+        <h3 style={{ margin: 0, fontSize: "var(--bv-t-md)" }}>
           {t("contactDelete.dialogTitle", { name: contact.label })}
         </h3>
-        <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--bv-fg-soft)" }}>
+        <p style={{ margin: 0, fontSize: "var(--bv-t-xs)", color: "var(--bv-fg-soft)" }}>
           {isDelegated
             ? t("contactDelete.delegatedWarning", { name: contact.label })
             : t("contactDelete.plainIntro")}
@@ -630,15 +630,15 @@ function DelegateContactDialog({
           gap: "0.75rem",
         }}
       >
-        <h3 style={{ margin: 0, fontSize: "1rem" }}>
+        <h3 style={{ margin: 0, fontSize: "var(--bv-t-md)" }}>
           {t("delegation.dialogTitle", { name: contact.label })}
         </h3>
-        <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--bv-fg-soft)" }}>
+        <p style={{ margin: 0, fontSize: "var(--bv-t-xs)", color: "var(--bv-fg-soft)" }}>
           {t("delegation.dialogIntro")}
         </p>
 
         <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-          <span style={{ fontSize: "0.78rem", color: "var(--bv-fg-soft)" }}>
+          <span style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-fg-soft)" }}>
             {t("delegation.levelLabel")}
           </span>
           <select
@@ -653,7 +653,7 @@ function DelegateContactDialog({
         </label>
 
         <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-          <span style={{ fontSize: "0.78rem", color: "var(--bv-fg-soft)" }}>
+          <span style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-fg-soft)" }}>
             {t("delegation.expiresLabel")}
           </span>
           <input
@@ -664,7 +664,7 @@ function DelegateContactDialog({
             onChange={(e) => setExpiresInDays(e.target.value)}
             disabled={submitting}
           />
-          <span style={{ fontSize: "0.72rem", color: "var(--bv-fg-soft)" }}>
+          <span style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-fg-soft)" }}>
             {t("delegation.expiresHint")}
           </span>
         </label>
@@ -679,12 +679,12 @@ function DelegateContactDialog({
                 disabled={submitting}
                 style={{ marginTop: "0.2rem" }}
               />
-              <span style={{ fontSize: "0.82rem" }}>
+              <span style={{ fontSize: "var(--bv-t-xs)" }}>
                 {t("delegation.sendEmailLabel", { email: contact.email ?? "" })}
                 <span
                   style={{
                     display: "block",
-                    fontSize: "0.72rem",
+                    fontSize: "var(--bv-t-xs)",
                     color: "var(--bv-fg-soft)",
                   }}
                 >
@@ -700,12 +700,12 @@ function DelegateContactDialog({
                 disabled={submitting}
                 style={{ marginTop: "0.2rem" }}
               />
-              <span style={{ fontSize: "0.82rem" }}>
+              <span style={{ fontSize: "var(--bv-t-xs)" }}>
                 {t("delegation.linkPasswordLabel")}
                 <span
                   style={{
                     display: "block",
-                    fontSize: "0.72rem",
+                    fontSize: "var(--bv-t-xs)",
                     color: "var(--bv-fg-soft)",
                   }}
                 >
@@ -718,7 +718,7 @@ function DelegateContactDialog({
           <p
             style={{
               margin: 0,
-              fontSize: "0.8rem",
+              fontSize: "var(--bv-t-xs)",
               color: "var(--bv-fg-soft)",
               padding: "0.5rem 0.65rem",
               background: "var(--bv-info-soft)",
@@ -729,7 +729,9 @@ function DelegateContactDialog({
           </p>
         )}
 
-        {err && <p style={{ color: "var(--bv-danger)", fontSize: "0.82rem", margin: 0 }}>{err}</p>}
+        {err && (
+          <p style={{ color: "var(--bv-danger)", fontSize: "var(--bv-t-xs)", margin: 0 }}>{err}</p>
+        )}
 
         <div
           style={{
@@ -791,32 +793,32 @@ function DelegationResultBanner({
           gap: "0.75rem",
         }}
       >
-        <h3 style={{ margin: 0, fontSize: "1rem" }}>{t("delegation.successTitle")}</h3>
+        <h3 style={{ margin: 0, fontSize: "var(--bv-t-md)" }}>{t("delegation.successTitle")}</h3>
         {/* The two outcomes are genuinely different and the screen used
             to describe only one of them. When the address already
             belongs to an account, the grant went onto it and the person
             just signs in — telling them to keep the link would be
             wrong. When it does not, the link is how they create the
             account, and it is the only way in until they do. */}
-        <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--bv-fg-soft)" }}>
+        <p style={{ margin: 0, fontSize: "var(--bv-t-xs)", color: "var(--bv-fg-soft)" }}>
           {result.recipient_has_account
             ? t("delegation.successExistingAccount", { email: result.recipient_email ?? "" })
             : t("delegation.successNewAccount", { email: result.recipient_email ?? "" })}
         </p>
 
         {result.delivery?.status === "sent" && (
-          <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--bv-success)" }}>
+          <p style={{ margin: 0, fontSize: "var(--bv-t-xs)", color: "var(--bv-success)" }}>
             {t("delegation.emailSent", { email: result.delivery.to })}
           </p>
         )}
         {result.delivery?.status === "queued" && (
-          <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--bv-fg-soft)" }}>
+          <p style={{ margin: 0, fontSize: "var(--bv-t-xs)", color: "var(--bv-fg-soft)" }}>
             {t("delegation.emailQueued", { email: result.delivery.to })}
           </p>
         )}
         {(result.delivery === null || result.delivery?.status === "failed") &&
           result.recipient_email && (
-            <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--bv-danger)" }}>
+            <p style={{ margin: 0, fontSize: "var(--bv-t-xs)", color: "var(--bv-danger)" }}>
               {t("delegation.emailFailed", { email: result.recipient_email })}
             </p>
           )}
@@ -870,7 +872,7 @@ function CopyRow({
   const t = useTranslations("patient");
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-      <span style={{ fontSize: "0.78rem", color: "var(--bv-fg-soft)" }}>{label}</span>
+      <span style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-fg-soft)" }}>{label}</span>
       <div style={{ display: "flex", gap: "0.4rem" }}>
         <input
           type="text"
@@ -880,7 +882,7 @@ function CopyRow({
           style={{
             flex: 1,
             fontFamily: "ui-monospace, Menlo, monospace",
-            fontSize: "0.82rem",
+            fontSize: "var(--bv-t-xs)",
           }}
         />
         <button type="button" className="ghost" onClick={onCopy}>
@@ -890,7 +892,7 @@ function CopyRow({
       {warn && (
         <span
           style={{
-            fontSize: "0.74rem",
+            fontSize: "var(--bv-t-xs)",
             color: "var(--bv-warning, #c98b2a)",
           }}
         >
@@ -1072,7 +1074,7 @@ function ContactChannelsDialog({
         }}
       >
         <h3 style={{ marginTop: 0 }}>{t("channels.dialogTitle")}</h3>
-        <p className="meta" style={{ fontSize: "0.82rem" }}>
+        <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           {t("channels.dialogIntro", { name: contact.label })}
         </p>
         <hr
@@ -1083,22 +1085,22 @@ function ContactChannelsDialog({
           }}
         />
 
-        <h4 style={{ fontSize: "0.92rem", margin: "0.6rem 0 0.3rem" }}>
+        <h4 style={{ fontSize: "var(--bv-t-sm)", margin: "0.6rem 0 0.3rem" }}>
           {t("channels.localeHeading")}
         </h4>
         <select
           value={preferredLocale}
           onChange={(e) => setPreferredLocale(e.target.value)}
-          style={{ fontSize: "0.85rem", padding: "0.2rem 0.4rem" }}
+          style={{ fontSize: "var(--bv-t-xs)", padding: "0.2rem 0.4rem" }}
         >
           <option value="it">Italiano</option>
           <option value="en">English</option>
         </select>
 
-        <h4 style={{ fontSize: "0.92rem", margin: "0.8rem 0 0.3rem" }}>
+        <h4 style={{ fontSize: "var(--bv-t-sm)", margin: "0.8rem 0 0.3rem" }}>
           {t("channels.emailHeading")}
         </h4>
-        <p style={{ fontSize: "0.82rem", margin: 0 }}>
+        <p style={{ fontSize: "var(--bv-t-xs)", margin: 0 }}>
           {contact.email || <em>{t("channels.emailMissing")}</em>}
           {contact.email_delivery_state === "bounced" && (
             <span style={{ marginLeft: 8, color: "var(--bv-danger, #b91c1c)" }}>
@@ -1111,7 +1113,7 @@ function ContactChannelsDialog({
             display: "inline-flex",
             gap: "0.4rem",
             alignItems: "center",
-            fontSize: "0.85rem",
+            fontSize: "var(--bv-t-xs)",
           }}
         >
           <input
@@ -1128,24 +1130,24 @@ function ContactChannelsDialog({
             className="ghost"
             disabled={busy || !consentEmail}
             onClick={() => sendTest("email")}
-            style={{ marginLeft: 8, fontSize: "0.75rem", padding: "2px 8px" }}
+            style={{ marginLeft: 8, fontSize: "var(--bv-t-xs)", padding: "2px 8px" }}
           >
             {t("channels.sendTest")}
           </button>
         )}
 
-        <h4 style={{ fontSize: "0.92rem", margin: "0.8rem 0 0.3rem" }}>
+        <h4 style={{ fontSize: "var(--bv-t-sm)", margin: "0.8rem 0 0.3rem" }}>
           {t("channels.telegramHeading")}
         </h4>
         {telegramStatus === "linked" ? (
-          <div style={{ fontSize: "0.85rem" }}>
+          <div style={{ fontSize: "var(--bv-t-xs)" }}>
             <p style={{ margin: "0 0 0.4rem" }}>{t("channels.telegramLinkedHint")}</p>
             <label
               style={{
                 display: "inline-flex",
                 gap: "0.4rem",
                 alignItems: "center",
-                fontSize: "0.85rem",
+                fontSize: "var(--bv-t-xs)",
               }}
             >
               <input
@@ -1161,7 +1163,7 @@ function ContactChannelsDialog({
                 className="ghost"
                 disabled={busy || !consentTelegram}
                 onClick={() => sendTest("webhook_telegram")}
-                style={{ fontSize: "0.75rem", padding: "2px 8px" }}
+                style={{ fontSize: "var(--bv-t-xs)", padding: "2px 8px" }}
               >
                 {t("channels.sendTest")}
               </button>
@@ -1170,14 +1172,14 @@ function ContactChannelsDialog({
                 className="ghost"
                 disabled={busy}
                 onClick={unlinkTg}
-                style={{ fontSize: "0.75rem", padding: "2px 8px" }}
+                style={{ fontSize: "var(--bv-t-xs)", padding: "2px 8px" }}
               >
                 {t("channels.telegramUnlink")}
               </button>
             </div>
           </div>
         ) : telegramLink ? (
-          <div style={{ fontSize: "0.85rem" }}>
+          <div style={{ fontSize: "var(--bv-t-xs)" }}>
             <p style={{ margin: "0 0 0.4rem" }}>{t("channels.telegramPendingInstructions")}</p>
             <a
               href={telegramLink.deep_link_url}
@@ -1187,10 +1189,10 @@ function ContactChannelsDialog({
             >
               {telegramLink.deep_link_url}
             </a>
-            <p style={{ fontSize: "0.78rem", marginTop: "0.4rem" }}>
+            <p style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.4rem" }}>
               {t("channels.telegramCode")}: <code>{telegramLink.code}</code>
             </p>
-            <p style={{ fontSize: "0.75rem", color: "var(--bv-muted, #64748b)" }}>
+            <p style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-muted, #64748b)" }}>
               {t("channels.telegramExpiresAt", { time: telegramLink.expires_at })}
             </p>
           </div>
@@ -1199,13 +1201,13 @@ function ContactChannelsDialog({
             type="button"
             onClick={startTelegram}
             disabled={busy}
-            style={{ fontSize: "0.85rem" }}
+            style={{ fontSize: "var(--bv-t-xs)" }}
           >
             {t("channels.telegramConnect")}
           </button>
         )}
 
-        <h4 style={{ fontSize: "0.92rem", margin: "0.8rem 0 0.3rem" }}>
+        <h4 style={{ fontSize: "var(--bv-t-sm)", margin: "0.8rem 0 0.3rem" }}>
           {t("channels.webhookHeading")}
         </h4>
         <input
@@ -1213,14 +1215,14 @@ function ContactChannelsDialog({
           placeholder="https://example.org/webhook"
           value={webhookUrl}
           onChange={(e) => setWebhookUrl(e.target.value)}
-          style={{ width: "100%", fontSize: "0.85rem", padding: "0.25rem 0.4rem" }}
+          style={{ width: "100%", fontSize: "var(--bv-t-xs)", padding: "0.25rem 0.4rem" }}
         />
         <label
           style={{
             display: "inline-flex",
             gap: "0.4rem",
             alignItems: "center",
-            fontSize: "0.85rem",
+            fontSize: "var(--bv-t-xs)",
             marginTop: "0.3rem",
           }}
         >
@@ -1238,20 +1240,20 @@ function ContactChannelsDialog({
             placeholder={t("channels.webhookSecretPlaceholder")}
             value={webhookSecret}
             onChange={(e) => setWebhookSecret(e.target.value)}
-            style={{ flex: 1, fontSize: "0.85rem", padding: "0.25rem 0.4rem" }}
+            style={{ flex: 1, fontSize: "var(--bv-t-xs)", padding: "0.25rem 0.4rem" }}
           />
           <button
             type="button"
             className="ghost"
             onClick={setSecret}
             disabled={busy || webhookSecret.length < 16}
-            style={{ fontSize: "0.75rem", padding: "2px 8px" }}
+            style={{ fontSize: "var(--bv-t-xs)", padding: "2px 8px" }}
           >
             {t("channels.webhookSecretSave")}
           </button>
         </div>
 
-        <h4 style={{ fontSize: "0.92rem", margin: "0.8rem 0 0.3rem" }}>
+        <h4 style={{ fontSize: "var(--bv-t-sm)", margin: "0.8rem 0 0.3rem" }}>
           {t("channels.whatsappHeading")}
         </h4>
         <input
@@ -1259,14 +1261,14 @@ function ContactChannelsDialog({
           placeholder="+39…"
           value={whatsappPhone}
           onChange={(e) => setWhatsappPhone(e.target.value)}
-          style={{ width: "100%", fontSize: "0.85rem", padding: "0.25rem 0.4rem" }}
+          style={{ width: "100%", fontSize: "var(--bv-t-xs)", padding: "0.25rem 0.4rem" }}
         />
         <label
           style={{
             display: "inline-flex",
             gap: "0.4rem",
             alignItems: "center",
-            fontSize: "0.85rem",
+            fontSize: "var(--bv-t-xs)",
             marginTop: "0.3rem",
           }}
         >
@@ -1278,13 +1280,17 @@ function ContactChannelsDialog({
           />
           {t("channels.consentWhatsapp")}
         </label>
-        <p style={{ fontSize: "0.75rem", color: "var(--bv-muted, #64748b)" }}>
+        <p style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-muted, #64748b)" }}>
           {t("channels.whatsappFlagOff")}
         </p>
 
         {err && (
           <p
-            style={{ color: "var(--bv-danger, #b91c1c)", fontSize: "0.85rem", marginTop: "0.6rem" }}
+            style={{
+              color: "var(--bv-danger, #b91c1c)",
+              fontSize: "var(--bv-t-xs)",
+              marginTop: "0.6rem",
+            }}
           >
             {err}
           </p>
@@ -1293,7 +1299,7 @@ function ContactChannelsDialog({
           <p
             style={{
               color: "var(--bv-success, #047857)",
-              fontSize: "0.85rem",
+              fontSize: "var(--bv-t-xs)",
               marginTop: "0.6rem",
             }}
           >

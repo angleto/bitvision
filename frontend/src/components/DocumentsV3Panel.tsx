@@ -207,7 +207,7 @@ export default function DocumentsV3Panel({ patientId, canWrite }: Props) {
         <p style={{ color: "var(--bv-muted)" }}>{t("empty")}</p>
       ) : (
         <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", fontSize: "0.9rem" }}>
+          <table style={{ width: "100%", fontSize: "var(--bv-t-sm)" }}>
             <thead>
               <tr>
                 {canWrite && <th />}
@@ -261,7 +261,7 @@ export default function DocumentsV3Panel({ patientId, canWrite }: Props) {
                   <td>
                     <span
                       style={{
-                        fontSize: "0.7rem",
+                        fontSize: "var(--bv-t-xs)",
                         padding: "0.1rem 0.4rem",
                         borderRadius: "999px",
                         background: AUTHORITY_COLOR[d.authority_id] ?? "#9ca3af",
@@ -275,7 +275,7 @@ export default function DocumentsV3Panel({ patientId, canWrite }: Props) {
                   <td
                     style={{
                       fontFamily: "monospace",
-                      fontSize: "0.75em",
+                      fontSize: "var(--bv-t-xs)",
                       color: "var(--bv-muted)",
                     }}
                   >
@@ -284,7 +284,7 @@ export default function DocumentsV3Panel({ patientId, canWrite }: Props) {
                   <td style={{ textAlign: "right" }}>
                     <Link
                       href={`/provenance/document/${d.id}`}
-                      style={{ marginRight: "0.5rem", fontSize: "0.85rem" }}
+                      style={{ marginRight: "0.5rem", fontSize: "var(--bv-t-xs)" }}
                     >
                       {t("history")}
                     </Link>
@@ -367,7 +367,7 @@ function SortableHeader({
       <span
         aria-hidden
         style={{
-          fontSize: "0.7em",
+          fontSize: "var(--bv-t-xs)",
           color: active ? "var(--bv-fg, #0f172a)" : "var(--bv-muted, #94a3b8)",
         }}
       >

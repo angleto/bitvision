@@ -204,7 +204,7 @@ export default function SeriesPreview({ seriesId, sliceCount, className }: Props
               justifyContent: "center",
               height: "100%",
               color: "#cf6e6e",
-              fontSize: "0.8rem",
+              fontSize: "var(--bv-t-xs)",
               padding: "1rem",
               textAlign: "center",
             }}
@@ -236,7 +236,7 @@ export default function SeriesPreview({ seriesId, sliceCount, className }: Props
               justifyContent: "center",
               height: "100%",
               color: "#666",
-              fontSize: "0.85rem",
+              fontSize: "var(--bv-t-xs)",
             }}
           >
             {t("loading")}
@@ -247,7 +247,7 @@ export default function SeriesPreview({ seriesId, sliceCount, className }: Props
             position: "absolute",
             bottom: 4,
             right: 6,
-            fontSize: "0.7rem",
+            fontSize: "var(--bv-t-xs)",
             color: "#ccc",
             background: "rgba(0,0,0,0.6)",
             padding: "1px 6px",
@@ -310,7 +310,7 @@ export default function SeriesPreview({ seriesId, sliceCount, className }: Props
           <span
             style={{
               fontFamily: "ui-monospace, Menlo, monospace",
-              fontSize: "0.72rem",
+              fontSize: "var(--bv-t-xs)",
               color: "#9aa3b8",
               minWidth: "3.5em",
               textAlign: "right",
@@ -342,7 +342,7 @@ function Placeholder({
         justifyContent: "center",
         height: "100%",
         color: "#9aa3b8",
-        fontSize: "0.78rem",
+        fontSize: "var(--bv-t-xs)",
         textAlign: "center",
         padding: "1rem",
         gap: "0.4rem",
@@ -366,7 +366,7 @@ function Placeholder({
         </svg>
       )}
       <span>{primary}</span>
-      {secondary && <span style={{ fontSize: "0.7rem", opacity: 0.7 }}>{secondary}</span>}
+      {secondary && <span style={{ fontSize: "var(--bv-t-xs)", opacity: 0.7 }}>{secondary}</span>}
     </div>
   );
 }

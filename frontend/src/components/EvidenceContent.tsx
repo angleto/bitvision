@@ -196,7 +196,7 @@ export default function EvidenceContent({ patientId, body, ctx }: Props) {
                 background: "var(--bv-card-bg, #f6f8fa)",
                 padding: "0.05em 0.35em",
                 borderRadius: 3,
-                fontSize: "0.92em",
+                fontSize: "inherit",
                 overflowWrap: "anywhere",
               }}
             >
@@ -214,7 +214,7 @@ export default function EvidenceContent({ patientId, body, ctx }: Props) {
                 padding: "0.5rem 0.6rem",
                 background: "var(--bv-card-bg, #f6f8fa)",
                 borderRadius: 6,
-                fontSize: "0.85rem",
+                fontSize: "var(--bv-t-xs)",
                 whiteSpace: "pre-wrap",
                 overflowWrap: "anywhere",
                 wordBreak: "break-word",
@@ -384,7 +384,7 @@ function MentionPill({
         border: `1px solid ${style.border}`,
         borderRadius: 999,
         padding: "0px 8px 0px 6px",
-        fontSize: "0.82rem",
+        fontSize: "var(--bv-t-xs)",
         fontWeight: 500,
         textDecoration: "none",
         margin: "0 1px",
@@ -409,7 +409,7 @@ function MentionPill({
           background: style.fg,
           color: style.bg,
           fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-          fontSize: "0.68rem",
+          fontSize: "var(--bv-t-xs)",
           fontWeight: 700,
           letterSpacing: "0.02em",
           lineHeight: 1,
@@ -434,7 +434,7 @@ function MentionPill({
           <span
             style={{
               fontFamily: "ui-monospace, monospace",
-              fontSize: "0.74rem",
+              fontSize: "var(--bv-t-xs)",
               opacity: 0.8,
             }}
           >
@@ -470,7 +470,7 @@ function TagPill({
         color: "var(--bv-warning, #b45309)",
         borderRadius: 999,
         padding: "1px 8px",
-        fontSize: "0.82rem",
+        fontSize: "var(--bv-t-xs)",
         fontWeight: 500,
         textDecoration: "none",
         margin: "0 1px",

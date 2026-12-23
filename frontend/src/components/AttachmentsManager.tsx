@@ -226,7 +226,7 @@ export default function AttachmentsManager({
             type="button"
             className="ghost"
             onClick={() => fileInputRef.current?.click()}
-            style={{ fontSize: "0.82rem", padding: "0.3rem 0.7rem" }}
+            style={{ fontSize: "var(--bv-t-xs)", padding: "0.3rem 0.7rem" }}
           >
             📎 {t("addAttachmentFile")}
           </button>
@@ -235,7 +235,7 @@ export default function AttachmentsManager({
               type="button"
               className="ghost"
               onClick={() => void openPicker()}
-              style={{ fontSize: "0.82rem", padding: "0.3rem 0.7rem" }}
+              style={{ fontSize: "var(--bv-t-xs)", padding: "0.3rem 0.7rem" }}
             >
               🗂️ {t("addFromDrive")}
             </button>
@@ -264,10 +264,10 @@ export default function AttachmentsManager({
             </button>
           </div>
           {pickerLoading && (
-            <p style={{ color: "var(--bv-fg-soft)", fontSize: "0.78rem", margin: 0 }}>…</p>
+            <p style={{ color: "var(--bv-fg-soft)", fontSize: "var(--bv-t-xs)", margin: 0 }}>…</p>
           )}
           {!pickerLoading && filteredPicker.length === 0 && (
-            <p style={{ color: "var(--bv-fg-soft)", fontSize: "0.78rem", margin: 0 }}>
+            <p style={{ color: "var(--bv-fg-soft)", fontSize: "var(--bv-t-xs)", margin: 0 }}>
               {t("pickerEmpty")}
             </p>
           )}
@@ -288,7 +288,7 @@ export default function AttachmentsManager({
                       padding: 0,
                       cursor: "pointer",
                       color: "var(--bv-fg)",
-                      fontSize: "0.82rem",
+                      fontSize: "var(--bv-t-xs)",
                     }}
                   >
                     📄 {d.title || t("untitledDocument")}
@@ -301,8 +301,10 @@ export default function AttachmentsManager({
         </div>
       )}
 
-      {loading && <p style={{ color: "var(--bv-fg-soft)", fontSize: "0.78rem" }}>…</p>}
-      {error && <p style={{ color: "var(--bv-danger, #c00)", fontSize: "0.78rem" }}>{error}</p>}
+      {loading && <p style={{ color: "var(--bv-fg-soft)", fontSize: "var(--bv-t-xs)" }}>…</p>}
+      {error && (
+        <p style={{ color: "var(--bv-danger, #c00)", fontSize: "var(--bv-t-xs)" }}>{error}</p>
+      )}
 
       {pending && pending.length > 0 && (
         <ul style={listReset}>
@@ -361,7 +363,7 @@ export default function AttachmentsManager({
                   border: "none",
                   padding: 0,
                   cursor: "pointer",
-                  fontSize: "0.82rem",
+                  fontSize: "var(--bv-t-xs)",
                 }}
               >
                 📎 {a.filename}
@@ -418,7 +420,7 @@ export default function AttachmentsManager({
                     textAlign: "left",
                     color: "var(--bv-fg)",
                     textDecoration: "none",
-                    fontSize: "0.82rem",
+                    fontSize: "var(--bv-t-xs)",
                   }}
                 >
                   🗂️ {d.document_title || t("untitledDocument")}
@@ -462,18 +464,18 @@ const rowStyle = {
   padding: "4px 6px",
   border: "1px solid var(--bv-card-border, #e5e7eb)",
   borderRadius: 6,
-  fontSize: "0.82rem",
+  fontSize: "var(--bv-t-xs)",
   background: "var(--bv-card-bg-soft, #f9fafb)",
 } as const;
 
 const meta = {
   color: "var(--bv-fg-soft)",
-  fontSize: "0.72rem",
+  fontSize: "var(--bv-t-xs)",
   fontVariantNumeric: "tabular-nums" as const,
 };
 
 const smallBtn = {
-  fontSize: "0.7rem",
+  fontSize: "var(--bv-t-xs)",
   padding: "0.15rem 0.45rem",
   borderRadius: 6,
 };
@@ -481,13 +483,13 @@ const smallBtn = {
 const iconBtn = {
   width: 24,
   height: 24,
-  fontSize: "0.85rem",
+  fontSize: "var(--bv-t-xs)",
   padding: 0,
   borderRadius: 6,
 };
 
 const driveLink = {
-  fontSize: "0.7rem",
+  fontSize: "var(--bv-t-xs)",
   padding: "0.15rem 0.45rem",
   borderRadius: 6,
   color: "var(--bv-status-confirmed-border, #1e8e3e)",
@@ -508,7 +510,7 @@ const pickerStyle = {
 const pickerSearch = {
   flex: 1,
   padding: "0.3rem 0.5rem",
-  fontSize: "0.82rem",
+  fontSize: "var(--bv-t-xs)",
   borderRadius: 6,
   border: "1px solid var(--bv-card-border, #e5e7eb)",
   background: "var(--bv-input-bg, #fff)",

@@ -144,7 +144,7 @@ export default function ConsultationDetailPage() {
       <div style={{ marginBottom: "0.5rem" }}>
         <ConsultationBadges c={data} />
       </div>
-      <p className="meta" style={{ fontSize: "0.8rem" }}>
+      <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
         {tCp("createdAt", { date: formatInZone(data.created_at, locale) })}
         {data.signed_at && ` · ${tCp("signedAt", { date: formatInZone(data.signed_at, locale) })}`}
         {data.rejected_at &&
@@ -229,7 +229,7 @@ export default function ConsultationDetailPage() {
       {proposal && proposal.status === "open" && canWrite && (
         <div className="card" style={{ marginTop: "1rem" }}>
           <h3 style={{ marginTop: 0 }}>{tCp("proposalChanges")}</h3>
-          <p className="meta" style={{ fontSize: "0.78rem", marginBottom: "0.6rem" }}>
+          <p className="meta" style={{ fontSize: "var(--bv-t-xs)", marginBottom: "0.6rem" }}>
             {tCp("proposalIntro")}
           </p>
           <ConflictResolver proposalId={proposal.id} onMerged={refresh} onWithdrawn={refresh} />
@@ -356,7 +356,7 @@ function TabButton({
         borderBottom: isActive ? "2px solid var(--bv-accent)" : "2px solid transparent",
         fontWeight: isActive ? 600 : 400,
         cursor: "pointer",
-        fontSize: "0.9rem",
+        fontSize: "var(--bv-t-sm)",
       }}
     >
       {label}

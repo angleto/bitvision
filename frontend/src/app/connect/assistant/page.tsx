@@ -204,11 +204,11 @@ function ConsentForm({
 
         <fieldset style={{ marginTop: "var(--bv-s-3)", border: "none", padding: 0 }}>
           <legend className="meta">{t("patientsLegend")}</legend>
-          <p className="meta" style={{ fontSize: "0.8rem", marginTop: 0 }}>
+          <p className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: 0 }}>
             {t("patientsHint")}
           </p>
           {patients.length === 0 && (
-            <p className="meta" style={{ fontSize: "0.85rem" }}>
+            <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
               {t("noPatients")}
             </p>
           )}
@@ -270,7 +270,7 @@ function ConsentForm({
           />
           <div>
             <strong>{tShare("identifiableAckLabel")}</strong>
-            <div className="meta" style={{ fontSize: "0.8rem" }}>
+            <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
               {tShare("identifiableAckHint")}
             </div>
           </div>

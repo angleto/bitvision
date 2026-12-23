@@ -57,7 +57,7 @@ export default function ShareGuestBanner() {
         padding: "0.5rem 1rem",
         background: "var(--bv-accent-soft, #eff6ff)",
         borderBottom: "1px solid var(--bv-accent, #2563eb)",
-        fontSize: "0.9rem",
+        fontSize: "var(--bv-t-sm)",
       }}
     >
       <span>{t("bannerText")}</span>

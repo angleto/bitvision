@@ -139,7 +139,7 @@ function PatientSubscriptionRow({ patient }: { patient: Patient }): React.JSX.El
             style={{
               flex: 1,
               minWidth: "12rem",
-              fontSize: "0.78rem",
+              fontSize: "var(--bv-t-xs)",
               fontFamily: "var(--bv-mono, ui-monospace, monospace)",
               color: "var(--bv-fg-soft)",
               padding: "0.2rem 0.4rem",
@@ -152,7 +152,7 @@ function PatientSubscriptionRow({ patient }: { patient: Patient }): React.JSX.El
             type="button"
             onClick={copy}
             aria-label={`${t("copy")} — ${name}`}
-            style={{ fontSize: "0.78rem", padding: "0.2rem 0.6rem" }}
+            style={{ fontSize: "var(--bv-t-xs)", padding: "0.2rem 0.6rem" }}
           >
             {copied ? `✓ ${t("copied")}` : t("copy")}
           </button>
@@ -162,14 +162,14 @@ function PatientSubscriptionRow({ patient }: { patient: Patient }): React.JSX.El
             disabled={busy}
             aria-label={`${t("revoke")} — ${name}`}
             style={{
-              fontSize: "0.78rem",
+              fontSize: "var(--bv-t-xs)",
               padding: "0.2rem 0.6rem",
               color: "var(--bv-danger, #c00)",
             }}
           >
             {busy ? t("revoking") : t("revoke")}
           </button>
-          <span className="meta" style={{ flexBasis: "100%", fontSize: "0.72rem" }}>
+          <span className="meta" style={{ flexBasis: "100%", fontSize: "var(--bv-t-xs)" }}>
             {t("activeSince", { date: fmt(sub.created_at) })}
             {" · "}
             {sub.last_accessed_at
@@ -182,14 +182,14 @@ function PatientSubscriptionRow({ patient }: { patient: Patient }): React.JSX.El
         </>
       ) : (
         <>
-          <span className="meta" style={{ flex: 1, fontSize: "0.8rem" }}>
+          <span className="meta" style={{ flex: 1, fontSize: "var(--bv-t-xs)" }}>
             {t("noLinkYet")}
           </span>
           <button
             type="button"
             onClick={generate}
             disabled={busy}
-            style={{ fontSize: "0.8rem", padding: "0.3rem 0.7rem" }}
+            style={{ fontSize: "var(--bv-t-xs)", padding: "0.3rem 0.7rem" }}
           >
             {busy ? t("generating") : t("generate")}
           </button>
@@ -200,7 +200,7 @@ function PatientSubscriptionRow({ patient }: { patient: Patient }): React.JSX.El
         <span
           role="alert"
           className="meta"
-          style={{ flexBasis: "100%", color: "var(--bv-danger, #c00)", fontSize: "0.72rem" }}
+          style={{ flexBasis: "100%", color: "var(--bv-danger, #c00)", fontSize: "var(--bv-t-xs)" }}
         >
           {t("actionError", { detail: error })}
         </span>
@@ -237,7 +237,7 @@ export default function SettingsCalendarPage(): React.JSX.Element {
       <h1>{t("title")}</h1>
 
       <section style={{ marginTop: "1rem" }}>
-        <h2 style={{ fontSize: "1rem" }}>{t("subscriptionsHeading")}</h2>
+        <h2 style={{ fontSize: "var(--bv-t-md)" }}>{t("subscriptionsHeading")}</h2>
         <p className="meta">{t("subscriptionsIntro")}</p>
         {error && (
           <p role="alert" style={{ color: "var(--bv-danger, #c00)" }}>
@@ -252,14 +252,14 @@ export default function SettingsCalendarPage(): React.JSX.Element {
       </section>
 
       <section style={{ marginTop: "2rem" }}>
-        <h2 style={{ fontSize: "1rem" }}>{t("externalHeading")}</h2>
+        <h2 style={{ fontSize: "var(--bv-t-md)" }}>{t("externalHeading")}</h2>
         <p className="meta">{t("externalIntro")}</p>
         <button
           type="button"
           disabled
           aria-disabled
           title={t("comingSoonTitle")}
-          style={{ fontSize: "0.85rem", padding: "0.4rem 0.8rem" }}
+          style={{ fontSize: "var(--bv-t-xs)", padding: "0.4rem 0.8rem" }}
         >
           {t("connectGoogle")}
         </button>

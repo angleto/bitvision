@@ -109,14 +109,14 @@ export default function ShareWithAiModal({ patientId, open, onClose }: Props) {
           width: "min(100%, 540px)",
         }}
       >
-        <h2 style={{ marginTop: 0, fontSize: "1.05rem" }}>{t("patientShareModalTitle")}</h2>
-        <p className="meta" style={{ fontSize: "0.85rem" }}>
+        <h2 style={{ marginTop: 0, fontSize: "var(--bv-t-md)" }}>{t("patientShareModalTitle")}</h2>
+        <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           {t("patientShareModalIntro")}
         </p>
         {err && <p className="error">{err}</p>}
         {assistants === null && <p className="meta">Loading…</p>}
         {assistants !== null && assistants.length === 0 && (
-          <div className="meta" style={{ marginTop: "0.5rem", fontSize: "0.9rem" }}>
+          <div className="meta" style={{ marginTop: "0.5rem", fontSize: "var(--bv-t-sm)" }}>
             {t("patientShareNoAssistants")}{" "}
             <Link href="/settings/ai-assistants">{t("patientShareCreateLink")}</Link>.
           </div>
@@ -140,7 +140,7 @@ export default function ShareWithAiModal({ patientId, open, onClose }: Props) {
             />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div>{a.label}</div>
-              <div className="meta" style={{ fontSize: "0.75rem" }}>
+              <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                 {[a.provider, a.model_id].filter(Boolean).join(" · ") || "—"}
               </div>
             </div>

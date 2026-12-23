@@ -96,7 +96,7 @@ export default function RegisterPage() {
           onChange={(e) => setEmail(e.target.value)}
         />
       </label>
-      <p className="meta" style={{ fontSize: "0.85rem" }}>
+      <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
         {t.rich("legalLinks", {
           terms: (chunks) => <Link href="/terms">{chunks}</Link>,
           privacy: (chunks) => <Link href="/privacy">{chunks}</Link>,

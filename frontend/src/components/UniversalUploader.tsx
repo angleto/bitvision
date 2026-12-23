@@ -1205,7 +1205,7 @@ function PatientFolderPicker({
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder={t("patientSearchPlaceholder")}
-              style={{ flex: 1 }}
+              style={{ flex: 1, minWidth: 0 }}
             />
             <button
               type="button"
@@ -1219,12 +1219,12 @@ function PatientFolderPicker({
           {q.trim().length >= 2 && (
             <div style={{ marginTop: "0.4rem" }}>
               {searching && (
-                <p className="meta" style={{ fontSize: "0.8rem" }}>
+                <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                   {t("patientSearching")}
                 </p>
               )}
               {!searching && results.length === 0 && (
-                <p className="meta" style={{ fontSize: "0.8rem" }}>
+                <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                   {t("patientNoMatch")}{" "}
                   <Link href={`/patients/new?return=${encodeURIComponent("/upload")}`}>
                     {t("patientCreateNew")}
@@ -1243,7 +1243,7 @@ function PatientFolderPicker({
                     textAlign: "left",
                     padding: "0.35rem 0.55rem",
                     marginTop: "0.2rem",
-                    fontSize: "0.88rem",
+                    fontSize: "var(--bv-t-xs)",
                   }}
                 >
                   <strong>{p.display_name}</strong>
@@ -1262,7 +1262,7 @@ function PatientFolderPicker({
             </div>
           )}
           {q.trim().length < 2 && (
-            <p className="meta" style={{ fontSize: "0.8rem", marginTop: "0.4rem" }}>
+            <p className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.4rem" }}>
               {t("patientShortQuery")}{" "}
               <Link href={`/patients/new?return=${encodeURIComponent("/upload")}`}>
                 {t("patientCreateNew")}
@@ -1287,7 +1287,7 @@ function PatientFolderPicker({
               type="button"
               className="ghost"
               onClick={() => onPickPatient(null)}
-              style={{ fontSize: "0.78rem" }}
+              style={{ fontSize: "var(--bv-t-xs)" }}
             >
               {t("patientChange")}
             </button>
@@ -1325,7 +1325,7 @@ function PatientFolderPicker({
               </button>
             </label>
             {foldersErr && (
-              <p className="error" style={{ fontSize: "0.8rem", marginTop: "0.3rem" }}>
+              <p className="error" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.3rem" }}>
                 {foldersErr}
               </p>
             )}
@@ -1411,7 +1411,7 @@ function PatientBrowseModal({
           flexDirection: "column",
         }}
       >
-        <h2 style={{ marginTop: 0, fontSize: "1.05rem" }}>{t("browsePatientsTitle")}</h2>
+        <h2 style={{ marginTop: 0, fontSize: "var(--bv-t-md)" }}>{t("browsePatientsTitle")}</h2>
         <input
           type="search"
           // biome-ignore lint/a11y/noAutofocus: modal opened by the user to search; the field is the modal's reason to exist.
@@ -1448,7 +1448,7 @@ function PatientBrowseModal({
                 }}
               >
                 <strong style={{ display: "block" }}>{p.display_name}</strong>
-                <span className="meta" style={{ fontSize: "0.78rem" }}>
+                <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                   {p.birth_date ?? "—"}
                   {p.tax_id ? ` · ${p.tax_id}` : ""}
                   {p.external_id ? ` · ${p.external_id}` : ""}
@@ -1522,11 +1522,11 @@ function FolderBrowseModal({
           flexDirection: "column",
         }}
       >
-        <h2 style={{ marginTop: 0, fontSize: "1.05rem" }}>{t("browseFoldersTitle")}</h2>
+        <h2 style={{ marginTop: 0, fontSize: "var(--bv-t-md)" }}>{t("browseFoldersTitle")}</h2>
         <nav
           aria-label="breadcrumb"
           style={{
-            fontSize: "0.85rem",
+            fontSize: "var(--bv-t-xs)",
             marginBottom: "0.5rem",
             display: "flex",
             flexWrap: "wrap",
@@ -1588,7 +1588,7 @@ function FolderBrowseModal({
             </button>
           )}
           {folders.length === 0 && (
-            <p className="meta" style={{ fontSize: "0.85rem" }}>
+            <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
               {t("noSubfolders")}
             </p>
           )}

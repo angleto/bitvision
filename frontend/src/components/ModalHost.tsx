@@ -266,12 +266,12 @@ function DialogRenderer({
         }}
       >
         {opts.title && (
-          <h3 id={titleId} style={{ margin: "0 0 0.5rem", fontSize: "1rem" }}>
+          <h3 id={titleId} style={{ margin: "0 0 0.5rem", fontSize: "var(--bv-t-md)" }}>
             {opts.title}
           </h3>
         )}
         {state.kind === "confirm" && (
-          <p style={{ margin: "0 0 1rem", fontSize: "0.92rem", lineHeight: 1.45 }}>
+          <p style={{ margin: "0 0 1rem", fontSize: "var(--bv-t-sm)", lineHeight: 1.45 }}>
             {state.opts.message}
           </p>
         )}
@@ -280,7 +280,7 @@ function DialogRenderer({
             role={state.opts.variant === "danger" ? "alert" : undefined}
             style={{
               margin: "0 0 1rem",
-              fontSize: "0.92rem",
+              fontSize: "var(--bv-t-sm)",
               lineHeight: 1.45,
               color:
                 state.opts.variant === "danger"
@@ -294,7 +294,7 @@ function DialogRenderer({
         {state.kind === "prompt" && (
           <>
             {state.opts.message && (
-              <p style={{ margin: "0 0 0.6rem", fontSize: "0.9rem", lineHeight: 1.45 }}>
+              <p style={{ margin: "0 0 0.6rem", fontSize: "var(--bv-t-sm)", lineHeight: 1.45 }}>
                 {state.opts.message}
               </p>
             )}
@@ -307,7 +307,7 @@ function DialogRenderer({
               <label
                 htmlFor="bvp-modal-input"
                 className="meta"
-                style={{ fontSize: "0.75rem", display: "block", marginBottom: "0.3rem" }}
+                style={{ fontSize: "var(--bv-t-xs)", display: "block", marginBottom: "0.3rem" }}
               >
                 {state.opts.label}
               </label>
@@ -394,6 +394,6 @@ const inputStyle: React.CSSProperties = {
   background: "var(--bv-card-bg, #fff)",
   color: "var(--bv-fg, inherit)",
   fontFamily: "inherit",
-  fontSize: "0.92rem",
+  fontSize: "var(--bv-t-sm)",
   resize: "vertical",
 };

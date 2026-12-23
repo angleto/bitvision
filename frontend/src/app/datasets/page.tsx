@@ -85,7 +85,7 @@ export default function DatasetsPage() {
                             border: "1px solid var(--bv-border, #ccc)",
                             borderRadius: "4px",
                             padding: "0.05rem 0.4rem",
-                            fontSize: "0.78rem",
+                            fontSize: "var(--bv-t-xs)",
                           }}
                         >
                           {m}

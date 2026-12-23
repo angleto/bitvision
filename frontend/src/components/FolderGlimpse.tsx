@@ -216,7 +216,7 @@ function PeekTile({
         <PeekIcon kind={item.type} />
         <div
           style={{
-            fontSize: "0.66rem",
+            fontSize: "var(--bv-t-xs)",
             fontWeight: 500,
             color: "var(--bv-fg-soft)",
             lineHeight: 1.2,
@@ -232,7 +232,7 @@ function PeekTile({
         {item.folder_descendant_count !== null &&
           item.folder_descendant_count !== undefined &&
           item.folder_descendant_count > 0 && (
-            <div style={{ fontSize: "0.6rem", color: "var(--bv-muted)" }}>
+            <div style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-muted)" }}>
               {item.folder_descendant_count}
             </div>
           )}
@@ -516,7 +516,7 @@ function SeriesThumbnail({
             left: 2,
             background: "rgba(0,0,0,0.65)",
             color: "var(--bv-on-image)",
-            fontSize: "0.55rem",
+            fontSize: "var(--bv-t-xs)",
             padding: "0 4px",
             borderRadius: 3,
             fontFamily: "ui-monospace, monospace",

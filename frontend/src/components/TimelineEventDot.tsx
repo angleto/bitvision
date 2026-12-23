@@ -276,7 +276,7 @@ export default function TimelineEventDot({
       <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
         <span
           style={{
-            fontSize: "0.78rem",
+            fontSize: "var(--bv-t-xs)",
             color: "var(--bv-fg-soft)",
             fontVariantNumeric: "tabular-nums",
           }}
@@ -292,7 +292,7 @@ export default function TimelineEventDot({
                 borderRadius: 4,
                 background: sStyle.badgeBg,
                 color: sStyle.badgeFg,
-                fontSize: "0.65rem",
+                fontSize: "var(--bv-t-xs)",
                 fontWeight: 600,
                 textTransform: "uppercase",
                 letterSpacing: "0.04em",
@@ -312,7 +312,7 @@ export default function TimelineEventDot({
                 borderRadius: 4,
                 background: "var(--bv-accent-soft, #eef2ff)",
                 color: "var(--bv-accent, #4f46e5)",
-                fontSize: "0.65rem",
+                fontSize: "var(--bv-t-xs)",
                 fontWeight: 600,
                 textTransform: "uppercase",
                 letterSpacing: "0.04em",
@@ -330,7 +330,7 @@ export default function TimelineEventDot({
           <span
             className="timeline-event-dot__title"
             style={{
-              fontSize: "0.88rem",
+              fontSize: "var(--bv-t-xs)",
               color: "var(--bv-fg)",
               overflow: "hidden",
               textOverflow: "ellipsis",
@@ -344,7 +344,7 @@ export default function TimelineEventDot({
             href={url}
             className="timeline-event-dot__title"
             style={{
-              fontSize: "0.88rem",
+              fontSize: "var(--bv-t-xs)",
               color: "var(--bv-fg)",
               textDecoration: sStyle.titleStrike ? "line-through" : "none",
               overflow: "hidden",
@@ -357,7 +357,7 @@ export default function TimelineEventDot({
         {event.body_part && (
           <span
             style={{
-              fontSize: "0.72rem",
+              fontSize: "var(--bv-t-xs)",
               color: "var(--bv-fg-muted, #888)",
             }}
           >
@@ -429,7 +429,7 @@ function renderHorizontalPill({
         {timeLabel && (
           <span
             style={{
-              fontSize: "0.72rem",
+              fontSize: "var(--bv-t-xs)",
               color: "var(--bv-fg-soft)",
               fontVariantNumeric: "tabular-nums",
               flex: "0 0 auto",
@@ -443,7 +443,7 @@ function renderHorizontalPill({
             aria-hidden
             title={tStatus(status)}
             style={{
-              fontSize: "0.78rem",
+              fontSize: "var(--bv-t-xs)",
               color: sStyle.badgeFg,
               flex: "0 0 auto",
             }}
@@ -454,7 +454,7 @@ function renderHorizontalPill({
         <span
           className="timeline-event-dot__title"
           style={{
-            fontSize: "0.82rem",
+            fontSize: "var(--bv-t-xs)",
             color: "var(--bv-fg)",
             textDecoration: sStyle.titleStrike ? "line-through" : undefined,
           }}
@@ -470,7 +470,7 @@ function renderHorizontalPill({
               borderRadius: 4,
               background: "var(--bv-accent-soft, #eef2ff)",
               color: "var(--bv-accent, #4f46e5)",
-              fontSize: "0.6rem",
+              fontSize: "var(--bv-t-xs)",
               fontWeight: 600,
               letterSpacing: "0.04em",
               flex: "0 0 auto",

@@ -32,14 +32,14 @@ export default function LanguageSwitcher() {
 
   return (
     <label className="meta" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
-      <span style={{ fontSize: "0.75rem" }}>{t("language")}</span>
+      <span style={{ fontSize: "var(--bv-t-xs)" }}>{t("language")}</span>
       <select
         value={locale}
         onChange={(e) => setLocale(e.target.value)}
         disabled={pending}
         aria-label={t("language")}
         style={{
-          fontSize: "0.78rem",
+          fontSize: "var(--bv-t-xs)",
           padding: "0.15rem 0.3rem",
           border: "1px solid var(--bv-card-border, #e5e7eb)",
           borderRadius: 3,

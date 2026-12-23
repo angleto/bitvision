@@ -62,7 +62,7 @@ export function ShareClaimForm({
     return (
       <output style={{ display: "block", marginTop: "0.5rem" }}>
         <strong>{t("sentTitle")}</strong>
-        <p className="meta" style={{ margin: "0.3rem 0 0", fontSize: "0.9rem" }}>
+        <p className="meta" style={{ margin: "0.3rem 0 0", fontSize: "var(--bv-t-sm)" }}>
           {emailNeeded ? t("sentBodyTo", { email: email.trim() }) : t("sentBody")}
         </p>
       </output>
@@ -93,7 +93,7 @@ export function ShareClaimForm({
           style={{ width: "100%" }}
         />
       </label>
-      <p className="meta" style={{ fontSize: "0.85rem", marginTop: 0 }}>
+      <p className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: 0 }}>
         {t("howItWorks")}
       </p>
       <button type="submit" disabled={busy} style={{ width: "100%" }}>

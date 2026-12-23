@@ -174,8 +174,13 @@ export default async function HomePage() {
               }}
             >
               <Icon label={t(cap.titleKey)}>{ICONS[cap.iconKey]}</Icon>
-              <h3 style={{ margin: "0 0 0.35rem", fontSize: "1.02rem" }}>{t(cap.titleKey)}</h3>
-              <p className="meta" style={{ margin: 0, fontSize: "0.86rem", lineHeight: 1.45 }}>
+              <h3 style={{ margin: "0 0 0.35rem", fontSize: "var(--bv-t-md)" }}>
+                {t(cap.titleKey)}
+              </h3>
+              <p
+                className="meta"
+                style={{ margin: 0, fontSize: "var(--bv-t-xs)", lineHeight: 1.45 }}
+              >
                 {t(cap.bodyKey)}
               </p>
             </article>
@@ -189,7 +194,7 @@ export default async function HomePage() {
           marginTop: "2.5rem",
           padding: "0.75rem 1rem",
           textAlign: "center",
-          fontSize: "0.8rem",
+          fontSize: "var(--bv-t-xs)",
           lineHeight: 1.5,
           color: "var(--bv-fg-soft, #555)",
           border: "1px solid var(--bv-card-border, #e5e7eb)",
@@ -205,7 +210,7 @@ export default async function HomePage() {
         style={{
           marginTop: "1.25rem",
           textAlign: "center",
-          fontSize: "0.82rem",
+          fontSize: "var(--bv-t-xs)",
         }}
       >
         <a href={`${API_BASE_URL}/api/docs`}>{t("footerApiDocs")}</a>

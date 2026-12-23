@@ -80,7 +80,7 @@ export default function SearchSidebar({ filters, facets, onChange, hideMineScope
         display: "flex",
         flexDirection: "column",
         gap: "1.1rem",
-        fontSize: "0.85rem",
+        fontSize: "var(--bv-t-xs)",
       }}
       aria-label={t("ariaLabel")}
     >
@@ -168,7 +168,7 @@ export default function SearchSidebar({ filters, facets, onChange, hideMineScope
           onClick={() => onChange(EMPTY_FILTERS)}
           style={{
             padding: "0.35rem 0.6rem",
-            fontSize: "0.78rem",
+            fontSize: "var(--bv-t-xs)",
             background: "transparent",
             border: "1px solid var(--bv-card-border)",
             borderRadius: 4,
@@ -188,7 +188,7 @@ function FilterSection({ title, children }: { title: string; children: React.Rea
       <h3
         style={{
           margin: "0 0 0.4rem",
-          fontSize: "0.72rem",
+          fontSize: "var(--bv-t-xs)",
           textTransform: "uppercase",
           letterSpacing: "0.04em",
           color: "var(--bv-muted)",
@@ -222,7 +222,7 @@ function Chip({
       onClick={onClick}
       style={{
         padding: "2px 8px",
-        fontSize: "0.74rem",
+        fontSize: "var(--bv-t-xs)",
         borderRadius: 12,
         border: `1px solid ${active ? "var(--bv-info, #6366f1)" : "var(--bv-card-border)"}`,
         background: active ? "var(--bv-info-soft, #eef2ff)" : "transparent",
@@ -274,7 +274,7 @@ function ScopeSegmented({
           onClick={() => onChange(it.v)}
           style={{
             padding: "0.35rem 0.7rem",
-            fontSize: "0.78rem",
+            fontSize: "var(--bv-t-xs)",
             border: "none",
             borderLeft: i === 0 ? "none" : "1px solid var(--bv-card-border)",
             background: value === it.v ? "var(--bv-info-soft, #eef2ff)" : "transparent",

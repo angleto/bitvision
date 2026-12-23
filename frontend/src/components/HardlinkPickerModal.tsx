@@ -145,12 +145,12 @@ export default function HardlinkPickerModal({
           boxShadow: "var(--bv-shadow-3, 0 12px 28px rgba(15,23,42,0.4))",
         }}
       >
-        <h2 style={{ margin: 0, fontSize: "1rem", fontWeight: 600 }}>{t("title")}</h2>
+        <h2 style={{ margin: 0, fontSize: "var(--bv-t-md)", fontWeight: 600 }}>{t("title")}</h2>
         <p
           style={{
             margin: "0.25rem 0 0.75rem",
             color: "var(--bv-muted)",
-            fontSize: "0.85rem",
+            fontSize: "var(--bv-t-xs)",
           }}
         >
           {t("subtitle", { name: resourceName })}
@@ -188,7 +188,7 @@ export default function HardlinkPickerModal({
                 borderBottom: "1px solid var(--bv-card-border)",
                 color: "inherit",
                 cursor: busyId === folder.id ? "wait" : "pointer",
-                fontSize: "0.9rem",
+                fontSize: "var(--bv-t-sm)",
                 opacity: busyId !== null && busyId !== folder.id ? 0.55 : 1,
               }}
             >
@@ -217,7 +217,7 @@ export default function HardlinkPickerModal({
               background: "var(--bv-card-bg)",
               color: "var(--bv-fg)",
               cursor: "pointer",
-              fontSize: "0.85rem",
+              fontSize: "var(--bv-t-xs)",
             }}
           >
             {t("cancel")}

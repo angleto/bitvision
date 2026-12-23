@@ -71,7 +71,7 @@ export default function PathologyLibraryPage() {
     <main style={{ padding: "1.25rem", maxWidth: 1400, margin: "0 auto" }}>
       <header style={{ marginBottom: "1rem" }}>
         <h1 style={{ margin: 0 }}>{t("title")}</h1>
-        <p className="meta" style={{ marginTop: "0.4rem", fontSize: "0.9rem" }}>
+        <p className="meta" style={{ marginTop: "0.4rem", fontSize: "var(--bv-t-sm)" }}>
           {t("intro")}
         </p>
       </header>
@@ -85,7 +85,7 @@ export default function PathologyLibraryPage() {
             style={{
               marginLeft: "0.5rem",
               padding: "0.2rem 0.6rem",
-              fontSize: "0.8rem",
+              fontSize: "var(--bv-t-xs)",
               cursor: "pointer",
             }}
           >
@@ -117,10 +117,10 @@ export default function PathologyLibraryPage() {
             >
               <PathologyThumbnail slideId={s.id} stain={s.stain} height={150} />
               <div style={{ marginTop: "0.5rem" }}>
-                <div style={{ fontWeight: 600, fontSize: "0.9rem" }}>
+                <div style={{ fontWeight: 600, fontSize: "var(--bv-t-sm)" }}>
                   {s.stain || t("stainUnknown")}
                 </div>
-                <div className="meta" style={{ fontSize: "0.78rem", marginTop: "0.15rem" }}>
+                <div className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.15rem" }}>
                   {s.source_collection ? s.source_collection : s.source_format}
                   {s.magnification != null ? ` · ${s.magnification}x` : ""}
                 </div>
@@ -153,7 +153,7 @@ export default function PathologyLibraryPage() {
             disabled={loadingMore}
             style={{
               padding: "0.45rem 1rem",
-              fontSize: "0.85rem",
+              fontSize: "var(--bv-t-xs)",
               background: "transparent",
               border: "1px solid var(--bv-card-border)",
               borderRadius: 4,

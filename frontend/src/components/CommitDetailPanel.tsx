@@ -181,25 +181,25 @@ export default function CommitDetailPanel({
             color: "var(--bv-muted)",
             padding: 0,
             cursor: "pointer",
-            fontSize: "0.8rem",
+            fontSize: "var(--bv-t-xs)",
             marginBottom: "0.5rem",
           }}
         >
           {tH("detailBack")}
         </button>
       )}
-      <h3 style={{ margin: "0 0 0.4rem", fontSize: "0.95rem" }}>
+      <h3 style={{ margin: "0 0 0.4rem", fontSize: "var(--bv-t-sm)" }}>
         {commit.message || tH("detailNoMessage")}
       </h3>
       <div style={{ marginBottom: "0.6rem" }}>
         <AuthorBadge commit={commit} advanced={advanced} size="md" />
       </div>
-      <p className="meta" style={{ fontSize: "0.72rem", margin: "0 0 0.7rem" }}>
+      <p className="meta" style={{ fontSize: "var(--bv-t-xs)", margin: "0 0 0.7rem" }}>
         {new Date(commit.created_at).toLocaleString()}
         {advanced && (
           <>
             {" · "}
-            <code style={{ fontSize: "0.65rem" }}>{commit.commit_hash.slice(0, 12)}</code>
+            <code style={{ fontSize: "var(--bv-t-xs)" }}>{commit.commit_hash.slice(0, 12)}</code>
           </>
         )}
       </p>
@@ -216,7 +216,7 @@ export default function CommitDetailPanel({
             background: "transparent",
             padding: "0.35rem 0.7rem",
             borderRadius: 4,
-            fontSize: "0.78rem",
+            fontSize: "var(--bv-t-xs)",
             cursor: busy ? "wait" : "pointer",
             opacity: busy ? 0.6 : 1,
           }}
@@ -233,7 +233,7 @@ export default function CommitDetailPanel({
       {state &&
         Object.entries(state).map(([kind, entities]) => (
           <section key={kind} style={{ marginBottom: "0.8rem" }}>
-            <h4 style={{ fontSize: "0.82rem", margin: "0 0 0.3rem" }}>
+            <h4 style={{ fontSize: "var(--bv-t-xs)", margin: "0 0 0.3rem" }}>
               {labelForKind(kind)} ({Object.keys(entities).length})
             </h4>
             <ul
@@ -253,7 +253,7 @@ export default function CommitDetailPanel({
                     padding: "0.4rem 0.55rem",
                     border: "1px solid var(--bv-card-border, #e5e7eb)",
                     borderRadius: 4,
-                    fontSize: "0.78rem",
+                    fontSize: "var(--bv-t-xs)",
                     background: "rgba(0,0,0,0.02)",
                   }}
                 >
@@ -308,7 +308,7 @@ function EntitySummary({
           style={{
             padding: "0.2rem 0.5rem",
             borderRadius: 3,
-            fontSize: "0.7rem",
+            fontSize: "var(--bv-t-xs)",
             cursor: busy ? "wait" : "pointer",
             opacity: busy ? 0.6 : 1,
             whiteSpace: "nowrap",
@@ -321,7 +321,7 @@ function EntitySummary({
         <pre
           style={{
             marginTop: "0.3rem",
-            fontSize: "0.65rem",
+            fontSize: "var(--bv-t-xs)",
             background: "rgba(0,0,0,0.04)",
             padding: "0.35rem",
             borderRadius: 3,
@@ -333,7 +333,7 @@ function EntitySummary({
         </pre>
       )}
       {!advanced && (
-        <div className="meta" style={{ fontSize: "0.66rem", marginTop: "0.15rem" }}>
+        <div className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.15rem" }}>
           {eid.slice(0, 8)}
         </div>
       )}
@@ -369,7 +369,7 @@ function SummaryFor({
     const v = (payload.value as string) ?? "";
     return (
       <span>
-        <code style={{ fontSize: "0.7rem" }}>
+        <code style={{ fontSize: "var(--bv-t-xs)" }}>
           {ns}:{v}
         </code>
       </span>

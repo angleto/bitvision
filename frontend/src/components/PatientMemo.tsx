@@ -1,28 +1,24 @@
 "use client";
 
-// Sticky compact preview of ``patient.notes`` (the static "clinical
-// notes" sticky reference about the patient — distinct from the
-// scattered Evidence notes attached to studies/documents and from the
-// Synthesis draft consultation, both of which live inside the
-// "Sintesi & Evidenze" tab of the Health Record).
+// The memo of a record (``patient.notes``): what every doctor should know at
+// once. Distinct from the Evidence notes attached to studies and documents,
+// which live in a tab of the Health Record.
 //
-// Why sticky: the previous layout buried ``patient.notes`` inside the
-// patient header, between demographics and contacts. Clinicians lost
-// it on every page mount and had to scroll to find it. The sticky
-// keeps it under the eye while the user navigates the Health Record
-// folders below.
-//
-// Why a fade-out: the field is free-form markdown and can grow long.
-// Showing it all eats the viewport; truncating without a fade hides
-// the fact that more content exists. The mask-image fade is a strong
-// "more here, click expand" affordance that matches Material/Linear
-// patterns.
+// The card is compact and scrolls away with the page; the tabs below it are
+// what stays pinned. It used to be the other way round: on a 1440x740 window
+// the pinned card covered the tabs and, with the site header, took 237px, and
+// its three lines showed two facts of a six-fact memo. The text now runs on
+// across the card, and ``MemoRecall`` brings it back from the tab strip once
+// the card has left the screen. That button carries no excerpt: a cut sentence
+// about an allergy reads as if it were the whole of it.
 
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import EvidenceContent from "@/components/EvidenceContent";
 import EvidenceEditor from "@/components/EvidenceEditor";
+import HeaderMenu from "@/components/HeaderMenu";
+import LineIcon from "@/components/icons/LineIcon";
 import { ApiError, type Patient, patientsApi } from "@/lib/api";
 
 interface Props {
@@ -31,15 +27,9 @@ interface Props {
   /** Called after a successful save so the parent can refresh its
    *  ``patient`` snapshot (etag, updated_at). */
   onUpdated: () => void | Promise<void>;
+  /** Told when the card leaves the screen upwards, and when it returns. */
+  onScrolledAway: (away: boolean) => void;
 }
-
-// Collapsed preview height. Roughly 3 lines of body text at the
-// project's default line-height: enough to recognise the memo without
-// pushing the documents off the first screen. The exact px is intentional: a
-// rem-relative cap would jitter when the user changes the root font
-// size mid-session, and the fade-out mask reads more cleanly with a
-// known box height.
-const COLLAPSED_MAX_PX = 84;
 
 // localStorage key for the per-patient expanded preference. Scoping
 // by patient_id keeps an "expanded for the chronic case I'm working
@@ -98,8 +88,54 @@ function writePersistedExpanded(patientId: string, value: boolean): void {
   }
 }
 
-export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Props) {
-  const t = useTranslations("clinicalNotesSticky");
+export function hasMemo(patient: Patient): boolean {
+  return !!patient.notes?.trim();
+}
+
+/** Who last changed the memo and when; nothing for rows older than the stamp. */
+function MemoProvenance({ patient }: { patient: Patient }) {
+  const t = useTranslations("patientMemo");
+  if (!patient.notes_updated_at) return null;
+  const at = new Date(patient.notes_updated_at);
+  return (
+    <span className="memo__meta" title={at.toLocaleString()}>
+      {t("editedBy", {
+        name: patient.notes_updated_by_display_name?.trim() || t("editedByUnknown"),
+        when: formatRelativeTime(at, t),
+      })}
+    </span>
+  );
+}
+
+/** The memo in full, one press away, while its card is off the screen. */
+export function MemoRecall({ patient }: { patient: Patient }) {
+  const t = useTranslations("patientMemo");
+  return (
+    <div className="memo-recall">
+      <HeaderMenu
+        title={t("recallTitle")}
+        label={
+          <>
+            <LineIcon name="pin" />
+            <span className="memo-recall__label">{t("label")}</span>
+          </>
+        }
+      >
+        <section className="memo-recall__body" aria-label={t("ariaRegion")}>
+          <EvidenceContent
+            patientId={patient.id}
+            body={patient.notes ?? ""}
+            ctx={`evidence:patient:${patient.id}`}
+          />
+          <MemoProvenance patient={patient} />
+        </section>
+      </HeaderMenu>
+    </div>
+  );
+}
+
+export default function PatientMemo({ patient, canWrite, onUpdated, onScrolledAway }: Props) {
+  const t = useTranslations("patientMemo");
   const sectionRef = useRef<HTMLElement | null>(null);
   // Initialiser runs once on mount; thereafter the persistence
   // round-trip is driven by setExpanded wrapper below so a re-mount
@@ -123,20 +159,49 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
     [patient.id],
   );
 
-  // The body renders markdown and images, so its height is known only once
-  // laid out, and changes with the width of the page.
+  // How many lines the text takes is known only once laid out, and changes
+  // with the width of the page. Pictures and code blocks are shrunk in the
+  // compact view, so they always leave something to expand.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new text of the same height resizes nothing, so it has to be measured again by name.
   useEffect(() => {
     const body = bodyRef.current;
-    if (!body || editing) return;
-    const measure = () => setOverflows(body.scrollHeight > COLLAPSED_MAX_PX + 4);
+    if (!body || editing || expanded) return;
+    let live = true;
+    const measure = () => {
+      if (!live) return;
+      setOverflows(body.scrollHeight > body.clientHeight + 1 || !!body.querySelector("img, pre"));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(body);
-    if (body.firstElementChild) observer.observe(body.firstElementChild);
-    return () => observer.disconnect();
-  }, [editing]);
+    void document.fonts?.ready.then(measure);
+    return () => {
+      live = false;
+      observer.disconnect();
+    };
+  }, [editing, expanded, patient.notes]);
 
-  const hasContent = !!(patient.notes && patient.notes.trim().length > 0);
+  // Away means above the line where the pinned tabs end, not below the fold.
+  useEffect(() => {
+    const card = sectionRef.current;
+    if (!card) return;
+    const root = getComputedStyle(document.documentElement);
+    const pinned = ["--header-h", "--tab-strip-h"].reduce(
+      (sum, name) => sum + Number.parseFloat(root.getPropertyValue(name)),
+      0,
+    );
+    const observer = new IntersectionObserver(
+      ([entry]) =>
+        onScrolledAway(
+          !entry.isIntersecting && entry.boundingClientRect.top < window.innerHeight / 2,
+        ),
+      { rootMargin: `-${pinned}px 0px 0px 0px` },
+    );
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [onScrolledAway]);
+
+  const hasContent = hasMemo(patient);
 
   function startEdit() {
     setDraft(patient.notes ?? "");
@@ -181,6 +246,7 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
   //     fight the editor's own bindings.
   // The handler defers to ``editing`` first so an in-flight typist
   // never accidentally collapses the panel mid-sentence.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: save and cancelEdit change on every keystroke; see the end of the effect.
   useEffect(() => {
     if (!expanded && !editing) return;
     function onKey(e: KeyboardEvent) {
@@ -205,7 +271,6 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
     // and ``patient``; we intentionally don't include them in deps to
     // avoid re-attaching the listener on every keystroke. The handler
     // reads the latest ``draft`` because save() captures it.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: see comment above.
   }, [expanded, editing, busy, setExpanded]);
 
   // Click-outside collapses the panel when the user clicks a
@@ -249,6 +314,7 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
   // (or anyone receiving a deep-link in a chat thread) directly on
   // the notes panel — auto-expanded and scrolled into view. The hash
   // is read once on mount; thereafter the user's own toggle wins.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the address is read once, on arrival.
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (window.location.hash !== "#notes") return;
@@ -261,8 +327,6 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
       sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
     return () => window.cancelAnimationFrame(id);
-    // Empty deps: hash resolution is a single-shot side effect.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: see comment above.
   }, []);
 
   // Dirty-state warning: if the user is editing AND the draft
@@ -288,130 +352,31 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
 
   // Render-side helpers.
   const isDirty = editing && draft !== (patient.notes ?? "");
-  const editorName = patient.notes_updated_by_display_name?.trim() || null;
-  const editedAt = patient.notes_updated_at ? new Date(patient.notes_updated_at) : null;
 
   return (
     <section
       ref={sectionRef}
       id="notes"
-      data-clinical-notes-sticky=""
+      className={editing ? "memo memo--editing" : "memo"}
       aria-label={t("ariaRegion")}
-      style={{
-        // Sticky only when collapsed: the compact preview anchors at
-        // the top of the viewport so the operator never loses sight
-        // of patient.notes while navigating folders. When expanded,
-        // we drop the sticky so the long body scrolls away naturally
-        // and the folder grid / Health Record tabs below stay
-        // accessible — otherwise the expanded card would cover the
-        // tab strip and stay there until collapsed.
-        position: expanded || editing ? "relative" : "sticky",
-        top: expanded || editing ? "auto" : "calc(var(--header-h, 56px) + 0.5rem)",
-        // z-index + isolation are only needed while the memo is the
-        // collapsed STICKY overlay (it must float above the folder grid /
-        // tile peeks below). When expanded it returns to normal flow, so we
-        // drop both: a stacking context here would let the expanded card
-        // PAINT OVER the tabs/content below instead of pushing them down
-        // (the mobile-only overlap report). Modal dialogs sit at 1000.
-        zIndex: expanded || editing ? "auto" : 100,
-        isolation: expanded || editing ? "auto" : "isolate",
-        marginTop: "1rem",
-        marginBottom: "1rem",
-        border: "1px solid var(--bv-card-border)",
-        borderRadius: "var(--bv-r-md)",
-        background: "var(--bv-card-bg)",
-        boxShadow: "var(--bv-shadow-1, 0 1px 2px rgba(0,0,0,0.04))",
-      }}
     >
-      <header
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "0.5rem",
-          padding: "0.5rem 0.85rem",
-          borderBottom: hasContent || editing ? "1px solid var(--bv-card-border)" : "none",
-        }}
-      >
-        <span
-          aria-hidden
-          style={{
-            display: "inline-block",
-            width: 8,
-            height: 8,
-            borderRadius: "50%",
-            background: "var(--bv-spark)",
-            flexShrink: 0,
-          }}
-        />
-        <strong style={{ fontSize: "0.92rem" }}>{t("label")}</strong>
-        {/* Provenance cue. Only renders when the backend set both
-            sides of the pair, so legacy rows stay visually clean.
-            ``aria-live=off`` (default) avoids announcing every
-            timestamp tick on screen readers — the value is
-            informational, not status. */}
-        {editedAt && (
-          <span
-            data-clinical-notes-meta=""
-            style={{
-              fontSize: "0.74rem",
-              color: "var(--bv-fg-soft, #475569)",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              minWidth: 0,
-            }}
-            title={editedAt.toLocaleString()}
-          >
-            {t("editedBy", {
-              name: editorName ?? t("editedByUnknown"),
-              when: formatRelativeTime(editedAt, t),
-            })}
-          </span>
-        )}
-        {/* Dirty-state pill. Surfaces "modifiche non salvate" so the
-            user has a visible cue before they hit Esc / leave the
-            page — the beforeunload prompt is a fallback for hard
-            navigations. */}
+      <div className="memo__head">
+        <strong className="memo__title">
+          <LineIcon name="pin" size={16} />
+          {t("label")}
+        </strong>
+        <MemoProvenance patient={patient} />
         {isDirty && (
-          // biome-ignore lint/a11y/useSemanticElements: <output> is for form-derived computations; this is an informational status badge — role="status" + aria-live keeps assistive tech in sync without semantic mismatch.
-          <span
-            role="status"
-            aria-live="polite"
-            style={{
-              fontSize: "0.7rem",
-              fontWeight: 600,
-              padding: "1px 6px",
-              borderRadius: 999,
-              background: "var(--bv-warning-soft, #fef3c7)",
-              color: "var(--bv-warning, #b45309)",
-              whiteSpace: "nowrap",
-            }}
-          >
+          // biome-ignore lint/a11y/useSemanticElements: <output> is for form-derived computations; this is an informational status badge, role="status" + aria-live keeps assistive tech in sync without semantic mismatch.
+          <span role="status" aria-live="polite" className="memo__dirty">
             {t("dirty")}
           </span>
         )}
-        <div style={{ marginLeft: "auto", display: "inline-flex", gap: "0.35rem" }}>
-          {canWrite && !editing && (
-            <button
-              type="button"
-              className="ghost"
-              onClick={startEdit}
-              title={t("editTitle")}
-              style={{ fontSize: "0.78rem", padding: "0.2rem 0.55rem" }}
-            >
-              {t("edit")}
-            </button>
-          )}
-        </div>
-      </header>
+      </div>
 
       {editing ? (
-        <div style={{ padding: "0.6rem 0.85rem" }}>
-          {err && (
-            <p className="error" style={{ margin: "0 0 0.4rem" }}>
-              {err}
-            </p>
-          )}
+        <div className="memo__body">
+          {err && <p className="error">{err}</p>}
           <EvidenceEditor
             value={draft}
             onChange={setDraft}
@@ -427,42 +392,11 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
           />
         </div>
       ) : hasContent ? (
-        <>
+        <div className="memo__body">
           <div
             ref={bodyRef}
-            id="bv-clinical-notes-body"
-            data-clinical-notes-sticky-body=""
-            // Drives the COLLAPSED-only mobile max-height cap in globals.css
-            // (the ``!important`` rule must not clamp the expanded body).
-            data-expanded={expanded ? "true" : "false"}
-            style={{
-              position: "relative",
-              padding: "0.6rem 0.85rem",
-              maxHeight: expanded ? "none" : COLLAPSED_MAX_PX,
-              overflow: expanded ? "visible" : "hidden",
-              // Soft fade-out on the bottom 28% of the collapsed box so
-              // the cut isn't a hard line. ``mask-image`` is widely
-              // supported (incl. Safari 16+) and degrades to "no fade,
-              // hard cut" on older browsers without a layout shift.
-              maskImage:
-                expanded || !overflows
-                  ? "none"
-                  : "linear-gradient(to bottom, black 60%, transparent 100%)",
-              WebkitMaskImage:
-                expanded || !overflows
-                  ? "none"
-                  : "linear-gradient(to bottom, black 60%, transparent 100%)",
-              // Only animate the COLLAPSE. Transitioning max-height to
-              // ``none`` is unreliable on WebKit (iOS/mobile Safari): the
-              // value stays stuck at the collapsed height while overflow
-              // flips to visible, so the body spills out and (with the old
-              // z-index) painted over the elements below — the mobile-only
-              // "expanded memo overflows over other elements" bug. Disabling
-              // the transition while expanded makes ``none`` apply at once.
-              transition: expanded ? "none" : "max-height 0.2s ease",
-              lineHeight: 1.5,
-              fontSize: "0.9rem",
-            }}
+            id="patient-memo-text"
+            className={expanded ? "memo__text" : "memo__text memo__text--compact"}
           >
             <EvidenceContent
               patientId={patient.id}
@@ -470,35 +404,33 @@ export default function ClinicalNotesSticky({ patient, canWrite, onUpdated }: Pr
               ctx={`evidence:patient:${patient.id}`}
             />
           </div>
-          {/* The one toggle, along the whole bottom edge: at the top right
-              it was awkward to reach. Absent when there is nothing more to
-              show. */}
           {(overflows || expanded) && (
             <button
               type="button"
               className="memo__toggle"
               onClick={() => setExpanded((v) => !v)}
               aria-expanded={expanded}
-              aria-controls="bv-clinical-notes-body"
+              aria-controls="patient-memo-text"
               title={expanded ? t("collapseTitle") : t("expandTitle")}
             >
               <span aria-hidden className="header-menu__caret" />
               {expanded ? t("collapse") : t("expand")}
             </button>
           )}
-        </>
+        </div>
       ) : (
-        <p
-          className="meta"
-          style={{
-            margin: 0,
-            padding: "0.6rem 0.85rem",
-            fontSize: "0.85rem",
-            fontStyle: "italic",
-          }}
+        <p className="memo__body memo__empty">{canWrite ? t("empty") : t("emptyReadOnly")}</p>
+      )}
+
+      {canWrite && !editing && (
+        <button
+          type="button"
+          className="ghost memo__edit"
+          onClick={startEdit}
+          title={t("editTitle")}
         >
-          {canWrite ? t("empty") : t("emptyReadOnly")}
-        </p>
+          {t("edit")}
+        </button>
       )}
     </section>
   );

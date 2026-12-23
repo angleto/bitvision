@@ -303,7 +303,7 @@ function NewSponsorshipForm({ defaults, onCreated }: NewSponsorshipFormProps) {
                 <span className="meta">€</span>
               </label>
               {ceiling !== null && (
-                <p className="meta" style={{ margin: "0.4rem 0 0", fontSize: "0.8rem" }}>
+                <p className="meta" style={{ margin: "0.4rem 0 0", fontSize: "var(--bv-t-xs)" }}>
                   {t("form.ceilingHint", { ceiling: formatEur(ceiling) })}
                 </p>
               )}
@@ -438,7 +438,7 @@ function SponsorshipRow({ row, mode, defaults, onChange }: SponsorshipRowProps) 
               </span>
             )}
           </strong>
-          <p className="meta" style={{ margin: "0.2rem 0 0", fontSize: "0.85rem" }}>
+          <p className="meta" style={{ margin: "0.2rem 0 0", fontSize: "var(--bv-t-xs)" }}>
             {mode === "emitted"
               ? t("row.sponsoredLabel", { id: row.sponsored_subject_id.slice(0, 8) })
               : t("row.sponsorLabel", { id: row.sponsor_subject_id.slice(0, 8) })}
@@ -457,7 +457,7 @@ function SponsorshipRow({ row, mode, defaults, onChange }: SponsorshipRowProps) 
         style={{ width: "100%", height: "0.4rem", marginTop: "0.4rem" }}
       />
 
-      <p className="meta" style={{ margin: "0.4rem 0 0", fontSize: "0.85rem" }}>
+      <p className="meta" style={{ margin: "0.4rem 0 0", fontSize: "var(--bv-t-xs)" }}>
         {t("row.remaining", { remaining: formatEur(remaining) })}
         {row.valid_until && ` · ${t("row.validUntil")}: ${formatInZone(row.valid_until, locale)}`}
       </p>

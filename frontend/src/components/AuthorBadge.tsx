@@ -228,17 +228,19 @@ function sizeFor(size: Size): {
   if (size === "md") {
     return {
       avatar: "1.7rem",
+      // type-scale: outside it, two letters in a disc beside the full name.
       initials: "0.72rem",
-      primary: "0.88rem",
-      secondary: "0.72rem",
+      primary: "var(--bv-t-sm)",
+      secondary: "var(--bv-t-xs)",
       gap: "0.5rem",
     };
   }
   return {
     avatar: "1.35rem",
+    // type-scale: outside it, as above.
     initials: "0.6rem",
-    primary: "0.78rem",
-    secondary: "0.66rem",
+    primary: "var(--bv-t-xs)",
+    secondary: "var(--bv-t-xs)",
     gap: "0.4rem",
   };
 }

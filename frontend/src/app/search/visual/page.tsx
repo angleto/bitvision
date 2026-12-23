@@ -340,7 +340,7 @@ function ReferenceRow({
               </span>
             </span>
           </h3>
-          <div className="meta" style={{ fontSize: "0.82rem", marginTop: "0.2rem" }}>
+          <div className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.2rem" }}>
             {study.study_date ?? "—"} · UID {study.study_instance_uid.slice(0, 36)}…
           </div>
         </button>
@@ -355,7 +355,7 @@ function ReferenceRow({
             target="_blank"
             rel="noopener noreferrer"
             className="ghost"
-            style={{ fontSize: "0.85rem", padding: "0.3rem 0.6rem", textDecoration: "none" }}
+            style={{ fontSize: "var(--bv-t-xs)", padding: "0.3rem 0.6rem", textDecoration: "none" }}
             title={t("openStudyTitle")}
           >
             {t("openStudy")}
@@ -394,7 +394,7 @@ function ReferenceRow({
             seriesList &&
             seriesList.length > 0 && <p className="meta">{t("noImageSeries")}</p>}
           {hiddenCount > 0 && embeddableSeries && embeddableSeries.length > 0 && (
-            <p className="meta" style={{ fontSize: "0.78rem", marginTop: "0.4rem" }}>
+            <p className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.4rem" }}>
               {t("hiddenSeries", { count: hiddenCount })}
             </p>
           )}
@@ -428,7 +428,7 @@ function SeriesPickCard({
       <div
         style={{
           marginTop: "0.4rem",
-          fontSize: "0.82rem",
+          fontSize: "var(--bv-t-xs)",
           display: "flex",
           alignItems: "center",
           gap: "0.35rem",
@@ -441,7 +441,7 @@ function SeriesPickCard({
         </span>
         <IndexBadge indexed={series.indexed} />
       </div>
-      <div className="meta" style={{ fontSize: "0.75rem" }}>
+      <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
         #{series.series_number ?? "?"} · {series.received_instance_count} {t("imgAbbrev")}
       </div>
       <div style={{ display: "flex", gap: "0.3rem", marginTop: "0.4rem" }}>
@@ -452,7 +452,7 @@ function SeriesPickCard({
           onClick={onPick}
           disabled={isDeadEnd(series.indexed)}
           title={isDeadEnd(series.indexed) ? t("notIndexedHint") : undefined}
-          style={{ fontSize: "0.82rem" }}
+          style={{ fontSize: "var(--bv-t-xs)" }}
         >
           {t("useThisSeries")}
         </button>
@@ -463,7 +463,7 @@ function SeriesPickCard({
           target="_blank"
           rel="noopener noreferrer"
           className="ghost"
-          style={{ fontSize: "0.8rem", padding: "0.2rem 0.5rem", textDecoration: "none" }}
+          style={{ fontSize: "var(--bv-t-xs)", padding: "0.2rem 0.5rem", textDecoration: "none" }}
           title={t("openSeriesViewerTitle")}
         >
           {t("openViewer")}
@@ -558,7 +558,7 @@ function NeighborsView({
           </p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <label style={{ fontSize: "0.85rem", color: "#444" }}>
+          <label style={{ fontSize: "var(--bv-t-xs)", color: "#444" }}>
             {t("modality")}{" "}
             <select
               value={modality}
@@ -579,7 +579,7 @@ function NeighborsView({
               ))}
             </select>
           </label>
-          <label style={{ fontSize: "0.85rem", color: "#444" }}>
+          <label style={{ fontSize: "var(--bv-t-xs)", color: "#444" }}>
             {t("scope")}{" "}
             <select
               value={scope}
@@ -709,10 +709,10 @@ function NeighborCard({ hit }: { hit: SimilarStudy }) {
       >
         <SeriesPreview seriesId={hit.matched_series_id} sliceCount={sliceCount} />
         <div style={{ padding: "0.6rem 0 0" }}>
-          <h3 style={{ fontSize: "0.9rem" }}>
+          <h3 style={{ fontSize: "var(--bv-t-sm)" }}>
             {hit.study.study_description ?? t("noDescription")}
           </h3>
-          <div className="meta" style={{ fontSize: "0.8rem" }}>
+          <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
             <span className="badges" style={{ marginLeft: 0 }}>
               {hit.study.modalities.map((m) => (
                 <span key={m} className="badge">
@@ -733,7 +733,7 @@ function NeighborCard({ hit }: { hit: SimilarStudy }) {
           {(seriesCount !== null || instanceCount !== null) && (
             <div
               className="meta"
-              style={{ fontSize: "0.75rem", marginTop: "0.2rem", opacity: 0.85 }}
+              style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.2rem", opacity: 0.85 }}
             >
               {seriesCount !== null ? `${seriesCount} ${t("seriesWord")}` : ""}
               {seriesCount !== null && instanceCount !== null ? " · " : ""}
@@ -748,14 +748,14 @@ function NeighborCard({ hit }: { hit: SimilarStudy }) {
         <Link
           href={`/viewer/series/${hit.matched_series_id}`}
           className="ghost"
-          style={{ fontSize: "0.8rem", padding: "0.2rem 0.5rem", textDecoration: "none" }}
+          style={{ fontSize: "var(--bv-t-xs)", padding: "0.2rem 0.5rem", textDecoration: "none" }}
         >
           {t("openViewer")}
         </Link>
         <Link
           href={`/studies/${hit.study.id}`}
           className="ghost"
-          style={{ fontSize: "0.8rem", padding: "0.2rem 0.5rem", textDecoration: "none" }}
+          style={{ fontSize: "var(--bv-t-xs)", padding: "0.2rem 0.5rem", textDecoration: "none" }}
         >
           {t("studyDetails")}
         </Link>

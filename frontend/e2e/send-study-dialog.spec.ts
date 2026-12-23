@@ -1,18 +1,13 @@
 // SendStudyDialog z-index regression + navigability check.
 //
-// Why this exists: a clinician on the patient page reported that
-// the ClinicalNotesSticky preview rendered ON TOP of the
-// SendStudyDialog overlay when the share dialog was opened from a
-// study card. Root cause: the dialog used ``position: fixed`` inside
-// a subtree whose ancestor created a stacking context, so its
-// ``z-index: 1200`` never beat the sticky's ``z-index: 100`` once
-// the latter was reached through that ancestor.
+// Why this exists: a clinician reported that a pinned part of the patient
+// page was painted ON TOP of the share dialog opened from a study card: the
+// dialog used ``position: fixed`` inside an ancestor's stacking context, so
+// its z-index never competed with the pinned one. What is pinned today is the
+// tab strip of the record (it was the memo).
 //
-// Pin: when the dialog is open, ``elementFromPoint`` at the dialog's
-// title coordinates must resolve to a descendant of the dialog
-// itself, NEVER to the clinical-notes-sticky region. Run also
-// covers ``Escape`` close + backdrop click close so the navigability
-// fix doesn't accidentally break those.
+// Pin: when the dialog is open, no point inside it resolves to the strip or
+// to the memo. The rest covers the memo card itself.
 
 import { type Page, type Route, expect, test } from "@playwright/test";
 import { POWERS } from "./_fixtures/powers";
@@ -37,10 +32,9 @@ const ME = {
   email_verified: true,
 };
 
-// Patient has long ``notes`` so ClinicalNotesSticky renders the
-// expandable preview (it auto-hides when notes are empty, which
-// would defeat the regression test).
-const LONG_NOTES = Array.from({ length: 12 }, (_, i) => `Nota clinica linea ${i + 1}.`).join("\n");
+// Long enough to pass the three lines of the compact memo at any width, so
+// there is something to expand.
+const LONG_NOTES = Array.from({ length: 40 }, (_, i) => `Nota clinica linea ${i + 1}.`).join("\n");
 const PATIENT = {
   id: PATIENT_ID,
   display_name: "Mario Rossi",
@@ -134,6 +128,10 @@ async function installCommonMocks(page: Page) {
   await page.route(/\/api\/patients\/[^/]+\/care-phases(\?.*)?$/, (r) => jsonRoute(r, []));
 }
 
+const memoOf = (page: Page) =>
+  page.getByRole("region", { name: "Cose da ricordare su questa persona" });
+const toggleOf = (page: Page) => memoOf(page).getByRole("button", { name: /Espandi|Comprimi/ });
+
 async function setup(page: Page) {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.addInitScript(
@@ -153,14 +151,13 @@ async function setup(page: Page) {
   });
 }
 
-test.describe("SendStudyDialog z-index over ClinicalNotesSticky", () => {
-  test("dialog overlays the sticky notes (no element from sticky on top)", async ({ page }) => {
+test.describe("SendStudyDialog over the pinned tabs", () => {
+  test("no part of the record is painted over the dialog", async ({ page }) => {
     await setup(page);
     await page.goto(`/patients/${PATIENT_ID}`);
-    // Sticky notes must render — without them the regression check
-    // is meaningless.
-    const sticky = page.locator("[data-clinical-notes-sticky]");
-    await expect(sticky).toBeVisible();
+    // Both must be there, or the check below looks for nothing.
+    await expect(memoOf(page)).toBeVisible();
+    await expect(page.getByRole("tablist")).toBeVisible();
 
     // Open the dialog from the study card. The button has aria-label
     // "Condividi questo studio" (i18n key sendStudy.title in IT).
@@ -172,14 +169,7 @@ test.describe("SendStudyDialog z-index over ClinicalNotesSticky", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
 
-    // Core regression: at every sampled point inside the dialog
-    // bounding box, the topmost element under the cursor must be a
-    // descendant of the dialog (or its backdrop), never an element
-    // inside the sticky-notes section. We sample a 5x5 grid because
-    // the user-reported bug only manifested where the sticky
-    // overlapped the dialog — checking only the title centre missed
-    // the case where the dialog body extends down past the sticky's
-    // bottom edge.
+    // A grid and not the title alone: the reported overlap was lower down.
     const dialogBox = await dialog.boundingBox();
     if (!dialogBox) throw new Error("dialog has no bounding box");
     const samples: { x: number; y: number }[] = [];
@@ -196,9 +186,9 @@ test.describe("SendStudyDialog z-index over ClinicalNotesSticky", () => {
       for (const p of points) {
         const el = document.elementFromPoint(p.x, p.y) as HTMLElement | null;
         if (!el) continue;
-        const inSticky = !!el.closest("[data-clinical-notes-sticky]");
+        const inRecord = !!el.closest(".tab-strip, #notes");
         const inDialog = !!el.closest('[role="dialog"]');
-        if (inSticky && !inDialog) {
+        if (inRecord && !inDialog) {
           out.push({ x: p.x, y: p.y, tag: el.tagName });
         }
       }
@@ -206,7 +196,7 @@ test.describe("SendStudyDialog z-index over ClinicalNotesSticky", () => {
     }, samples);
     expect(
       stuckPoints,
-      `sticky notes painted over the dialog at ${stuckPoints.length} sampled points`,
+      `the record is painted over the dialog at ${stuckPoints.length} sampled points`,
     ).toEqual([]);
   });
 
@@ -221,16 +211,13 @@ test.describe("SendStudyDialog z-index over ClinicalNotesSticky", () => {
   });
 });
 
-test.describe("ClinicalNotesSticky navigability", () => {
+test.describe("Memo of the record", () => {
   test("expand / collapse toggle survives keyboard navigation", async ({ page }) => {
     await setup(page);
     await page.goto(`/patients/${PATIENT_ID}`);
-    const sticky = page.locator("[data-clinical-notes-sticky]");
-    await expect(sticky).toBeVisible();
-    // The compact preview ships with a footer button "Espandi" (or
-    // a header chevron with the same aria-expanded). Either should
-    // toggle aria-expanded between true / false on keyboard activation.
-    const toggle = sticky.locator("button[aria-controls='bv-clinical-notes-body']").first();
+    const memo = memoOf(page);
+    await expect(memo).toBeVisible();
+    const toggle = toggleOf(page);
     await expect(toggle).toBeVisible();
     const expandedBefore = await toggle.getAttribute("aria-expanded");
     await toggle.focus();
@@ -242,9 +229,9 @@ test.describe("ClinicalNotesSticky navigability", () => {
   test("Esc collapses an expanded panel without forcing aim at the toggle", async ({ page }) => {
     await setup(page);
     await page.goto(`/patients/${PATIENT_ID}`);
-    const sticky = page.locator("[data-clinical-notes-sticky]");
-    await expect(sticky).toBeVisible();
-    const toggle = sticky.locator("button[aria-controls='bv-clinical-notes-body']").first();
+    const memo = memoOf(page);
+    await expect(memo).toBeVisible();
+    const toggle = toggleOf(page);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     // Press Escape from anywhere — focus is on the toggle but the
@@ -256,25 +243,20 @@ test.describe("ClinicalNotesSticky navigability", () => {
   test("expanded preference persists across reload (per-patient)", async ({ page }) => {
     await setup(page);
     await page.goto(`/patients/${PATIENT_ID}`);
-    const sticky = page.locator("[data-clinical-notes-sticky]");
-    const toggle = sticky.locator("button[aria-controls='bv-clinical-notes-body']").first();
+    const toggle = toggleOf(page);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     // Reload the page; expansion state should rehydrate from
     // localStorage instead of resetting to the collapsed default.
     await page.reload();
-    const stickyAfter = page.locator("[data-clinical-notes-sticky]");
-    const toggleAfter = stickyAfter
-      .locator("button[aria-controls='bv-clinical-notes-body']")
-      .first();
+    const toggleAfter = toggleOf(page);
     await expect(toggleAfter).toHaveAttribute("aria-expanded", "true");
   });
 
   test("click on plain-text background collapses the expanded panel", async ({ page }) => {
     await setup(page);
     await page.goto(`/patients/${PATIENT_ID}`);
-    const sticky = page.locator("[data-clinical-notes-sticky]");
-    const toggle = sticky.locator("button[aria-controls='bv-clinical-notes-body']").first();
+    const toggle = toggleOf(page);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     // The demographics line ("1960-05-12 · 66a · M") is rendered as
@@ -293,8 +275,7 @@ test.describe("ClinicalNotesSticky navigability", () => {
     // remain expanded.
     await setup(page);
     await page.goto(`/patients/${PATIENT_ID}`);
-    const sticky = page.locator("[data-clinical-notes-sticky]");
-    const toggle = sticky.locator("button[aria-controls='bv-clinical-notes-body']").first();
+    const toggle = toggleOf(page);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
 
@@ -308,15 +289,15 @@ test.describe("ClinicalNotesSticky navigability", () => {
   test("anchor /#notes auto-expands and scrolls to the panel", async ({ page }) => {
     await setup(page);
     // Land directly on the deep link (e.g. shared in chat). The
-    // sticky must hydrate expanded and scroll itself into view —
+    // memo must hydrate expanded and scroll itself into view —
     // we verify expanded state and that the section is in viewport.
     await page.goto(`/patients/${PATIENT_ID}#notes`);
-    const sticky = page.locator("[data-clinical-notes-sticky]");
-    await expect(sticky).toBeVisible();
-    const toggle = sticky.locator("button[aria-controls='bv-clinical-notes-body']").first();
+    const memo = memoOf(page);
+    await expect(memo).toBeVisible();
+    const toggle = toggleOf(page);
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     // Section must be in viewport (top edge above the fold).
-    const inView = await sticky.evaluate((el) => {
+    const inView = await memo.evaluate((el) => {
       const r = el.getBoundingClientRect();
       return r.top >= -2 && r.top < window.innerHeight;
     });
@@ -343,11 +324,9 @@ test.describe("ClinicalNotesSticky navigability", () => {
       }),
     );
     await page.goto(`/patients/${PATIENT_ID}`);
-    const sticky = page.locator("[data-clinical-notes-sticky]");
-    await expect(sticky).toBeVisible();
-    // The cue lives in [data-clinical-notes-meta]; assert it
-    // contains the editor name and a relative-time fragment.
-    const meta = sticky.locator("[data-clinical-notes-meta]");
+    const memo = memoOf(page);
+    await expect(memo).toBeVisible();
+    const meta = memo.getByText(/Aggiornata da/);
     await expect(meta).toBeVisible();
     await expect(meta).toContainText("Dr. Verdi");
     // 30-minute delta lands on "minuti fa" in IT.
@@ -357,15 +336,15 @@ test.describe("ClinicalNotesSticky navigability", () => {
   test("editing dirty state shows the pill and arms beforeunload", async ({ page }) => {
     await setup(page);
     await page.goto(`/patients/${PATIENT_ID}`);
-    const sticky = page.locator("[data-clinical-notes-sticky]");
-    await sticky.getByRole("button", { name: /Modifica/i }).click();
+    const memo = memoOf(page);
+    await memo.getByRole("button", { name: /Modifica/i }).click();
     // Type something into the editor. TipTap exposes a
     // contenteditable; we focus and type.
-    const editor = sticky.locator(".ProseMirror").first();
+    const editor = memo.locator(".ProseMirror").first();
     await editor.click();
     await page.keyboard.type(" addendum");
     // Dirty pill (role=status) must appear.
-    const pill = sticky.locator('[role="status"]');
+    const pill = memo.locator('[role="status"]');
     await expect(pill).toBeVisible();
     await expect(pill).toContainText(/Modifiche non salvate/i);
     // Arm a beforeunload guard expectation: pressing Esc cancels
@@ -480,8 +459,7 @@ test.describe("ClinicalNotesSticky navigability", () => {
   test("opening a modal does NOT collapse the expanded notes", async ({ page }) => {
     await setup(page);
     await page.goto(`/patients/${PATIENT_ID}`);
-    const sticky = page.locator("[data-clinical-notes-sticky]");
-    const toggle = sticky.locator("button[aria-controls='bv-clinical-notes-body']").first();
+    const toggle = toggleOf(page);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     // Open the SendStudyDialog. The click happens inside [role=dialog]

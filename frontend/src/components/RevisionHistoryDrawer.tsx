@@ -105,15 +105,15 @@ export default function RevisionHistoryDrawer({ patientId, open, onClose }: Prop
           }}
         >
           <div>
-            <h2 style={{ margin: 0, fontSize: "1rem" }}>{tH("drawerTitle")}</h2>
-            <p className="meta" style={{ margin: "0.15rem 0 0", fontSize: "0.72rem" }}>
+            <h2 style={{ margin: 0, fontSize: "var(--bv-t-md)" }}>{tH("drawerTitle")}</h2>
+            <p className="meta" style={{ margin: "0.15rem 0 0", fontSize: "var(--bv-t-xs)" }}>
               {tH("drawerIntro")}
             </p>
           </div>
           <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
             <label
               style={{
-                fontSize: "0.7rem",
+                fontSize: "var(--bv-t-xs)",
                 display: "inline-flex",
                 gap: "0.2rem",
                 alignItems: "center",
@@ -135,7 +135,7 @@ export default function RevisionHistoryDrawer({ patientId, open, onClose }: Prop
               style={{
                 background: "transparent",
                 border: "none",
-                fontSize: "1.2rem",
+                fontSize: "var(--bv-t-lg)",
                 cursor: "pointer",
                 color: "inherit",
                 padding: "0.2rem 0.4rem",
@@ -177,7 +177,7 @@ export default function RevisionHistoryDrawer({ patientId, open, onClose }: Prop
           style={{
             padding: "0.7rem 1rem",
             borderTop: "1px solid var(--bv-card-border, #e5e7eb)",
-            fontSize: "0.78rem",
+            fontSize: "var(--bv-t-xs)",
           }}
         >
           <Link

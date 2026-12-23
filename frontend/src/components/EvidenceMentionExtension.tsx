@@ -447,7 +447,7 @@ const SuggestionList = forwardRef(
         >
           <span
             style={{
-              fontSize: "0.7rem",
+              fontSize: "var(--bv-t-xs)",
               textTransform: "uppercase",
               letterSpacing: "0.04em",
               color: "var(--bv-muted)",
@@ -468,7 +468,7 @@ const SuggestionList = forwardRef(
                 border: "1px solid var(--bv-card-border)",
                 borderRadius: 999,
                 padding: "1px 8px",
-                fontSize: "0.74rem",
+                fontSize: "var(--bv-t-xs)",
                 cursor: "pointer",
                 fontWeight: 500,
               }}
@@ -488,7 +488,7 @@ const SuggestionList = forwardRef(
             border: "1px solid var(--bv-card-border)",
             borderRadius: 6,
             boxShadow: "var(--bv-shadow-2)",
-            fontSize: "0.82rem",
+            fontSize: "var(--bv-t-xs)",
             color: "var(--bv-muted)",
             minWidth: 280,
             maxWidth: 380,
@@ -511,7 +511,7 @@ const SuggestionList = forwardRef(
           maxWidth: 380,
           maxHeight: 360,
           overflowY: "auto",
-          fontSize: "0.85rem",
+          fontSize: "var(--bv-t-xs)",
           color: "var(--bv-fg)",
         }}
       >
@@ -520,7 +520,7 @@ const SuggestionList = forwardRef(
           <div key={kind}>
             <div
               style={{
-                fontSize: "0.7rem",
+                fontSize: "var(--bv-t-xs)",
                 textTransform: "uppercase",
                 letterSpacing: "0.04em",
                 padding: "6px 10px 2px",
@@ -549,14 +549,14 @@ const SuggestionList = forwardRef(
                     color: "var(--bv-fg)",
                     border: "none",
                     cursor: "pointer",
-                    fontSize: "0.85rem",
+                    fontSize: "var(--bv-t-xs)",
                   }}
                 >
                   <span style={{ fontWeight: 500 }}>{it.label}</span>
                   {it.hint && (
                     <span
                       style={{
-                        fontSize: "0.72rem",
+                        fontSize: "var(--bv-t-xs)",
                         color: "var(--bv-muted)",
                         whiteSpace: "nowrap",
                         overflow: "hidden",

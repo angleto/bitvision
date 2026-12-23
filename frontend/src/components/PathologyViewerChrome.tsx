@@ -53,7 +53,7 @@ export default function PathologyViewerChrome({
     color: "#f5f5f4",
     padding: "0.2rem 0.5rem",
     borderRadius: 6,
-    fontSize: "0.72rem",
+    fontSize: "var(--bv-t-xs)",
     lineHeight: 1.2,
     pointerEvents: "none",
   };
@@ -88,7 +88,7 @@ export default function PathologyViewerChrome({
                 color: "#f5f5f4",
                 border: "1px solid rgba(255,255,255,0.18)",
                 borderRadius: 5,
-                fontSize: "0.7rem",
+                fontSize: "var(--bv-t-xs)",
                 padding: "0.15rem 0.4rem",
                 cursor: "pointer",
               }}

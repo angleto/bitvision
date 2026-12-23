@@ -247,17 +247,19 @@ distinct semantic role:
    (`Anagrafica completa`) and the contacts list are collapsible. An `Allergies`
    warning chip surfaces here when present.
 
-2. **Clinical notes (sticky)** (`ClinicalNotesSticky`): a sticky compact card
-   that previews `patient.notes` (free-form markdown). Roughly five lines tall
-   in collapsed state, with a soft `mask-image` fade-out and an `Espandi /
-   Comprimi` toggle for the full text. For whoever may write, an inline `Modifica`
-   button opens an `EvidenceEditor` that saves via `PATCH /api/patients/{id}`
-   with the standard `If-Match` ETag flow. The card stays visible (CSS `position:
-   sticky`) while the user navigates the Health Record below; it is reset to
-   static positioning under `@media print` and on viewports shorter than 600 px.
+2. **Memo** (`PatientMemo`): a compact card with `patient.notes` (free-form
+   markdown). Collapsed, the text runs on across the card for at most three
+   lines, with an `Espandi / Comprimi` toggle when there is more. For whoever
+   may write, an inline `Modifica` button opens an `EvidenceEditor` that saves
+   via `PATCH /api/patients/{id}` with the standard `If-Match` ETag flow. The
+   card scrolls away with the page; once it has, the tab strip shows a button
+   (`MemoRecall`) that opens the full text in place.
 
 3. **Health Record** (`FascicoloViewToggle` + `FascicoloDriveLayout`): the
    primary work surface. Always rendered (no longer a collapsible panel).
+   Its tab strip stays pinned below the site header (not on viewports shorter
+   than 480 px, nor in print), and choosing a tab while scrolled down starts
+   the next view at its beginning.
    Tabs:
    - `Drive` (default): hierarchical folder tree + content pane with grid /
      list / timeline view modes. **Default sort is creation date** (newest

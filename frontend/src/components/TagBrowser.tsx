@@ -86,7 +86,7 @@ function NamespaceGroup({
           color: "inherit",
           border: "none",
           padding: 0,
-          fontSize: "1rem",
+          fontSize: "var(--bv-t-md)",
           fontWeight: 600,
           display: "flex",
           alignItems: "center",
@@ -157,7 +157,7 @@ function TagChip({
         }}
       />
       <span>{node.value}</span>
-      <span className="meta" style={{ fontSize: "0.72rem" }}>
+      <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
         ({node.count})
       </span>
     </Link>

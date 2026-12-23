@@ -55,7 +55,8 @@ export default function EventCell({
     gap: "1px",
     padding: compact ? "1px 4px" : "3px 6px",
     borderRadius: 4,
-    fontSize: compact ? "0.7rem" : "0.78rem",
+    fontSize: "var(--bv-t-xs)",
+    lineHeight: 1.2,
     cursor: "pointer",
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -93,7 +94,7 @@ export default function EventCell({
         }}
       >
         {sStyle.glyph && (
-          <span aria-hidden style={{ color: sStyle.badgeFg, fontSize: "0.85em" }}>
+          <span aria-hidden style={{ color: sStyle.badgeFg, fontSize: "var(--bv-t-xs)" }}>
             {sStyle.glyph}
           </span>
         )}
@@ -102,7 +103,7 @@ export default function EventCell({
             style={{
               color: "var(--bv-fg-soft)",
               fontVariantNumeric: "tabular-nums",
-              fontSize: "0.85em",
+              fontSize: "var(--bv-t-xs)",
             }}
           >
             {time}

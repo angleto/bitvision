@@ -113,7 +113,7 @@ export default function GlobalCalendarPage() {
   return (
     <main style={{ padding: "1rem" }}>
       <header style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-        <h1 style={{ margin: 0, fontSize: "1.4rem" }}>{t("globalTitle")}</h1>
+        <h1 style={{ margin: 0, fontSize: "var(--bv-t-xl)" }}>{t("globalTitle")}</h1>
         <span style={{ flex: 1 }} />
         <select
           aria-label={t("planForPatient")}
@@ -123,7 +123,7 @@ export default function GlobalCalendarPage() {
             setSelectedPatient(p);
             if (p) setPlanForPatient(p.id);
           }}
-          style={{ fontSize: "0.85rem", padding: "0.3rem" }}
+          style={{ fontSize: "var(--bv-t-xs)", padding: "0.3rem" }}
         >
           <option value="">+ {t("planEvent")}…</option>
           {patients.map((p) => (

@@ -180,7 +180,7 @@ export default function StudyTagsSection({ studyId, canWrite }: Props) {
                             border: "none",
                             padding: 0,
                             marginLeft: "0.15rem",
-                            fontSize: "0.95rem",
+                            fontSize: "var(--bv-t-sm)",
                             lineHeight: 1,
                             cursor: "pointer",
                           }}

@@ -50,7 +50,7 @@ export default function ProvenancePage() {
         style={{
           color: "var(--muted-fg, #666)",
           maxWidth: "60ch",
-          fontSize: "0.875rem",
+          fontSize: "var(--bv-t-xs)",
         }}
       >
         {t("intro")}

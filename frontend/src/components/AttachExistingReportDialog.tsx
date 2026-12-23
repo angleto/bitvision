@@ -146,7 +146,7 @@ export default function AttachExistingReportDialog({
         }}
       >
         <h2 style={{ marginTop: 0 }}>{t("title")}</h2>
-        <p className="meta" style={{ fontSize: "0.85rem" }}>
+        <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           {t("subtitle")}
         </p>
         {err && (
@@ -241,7 +241,7 @@ export default function AttachExistingReportDialog({
                   />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 500 }}>{d.title || t("untitled")}</div>
-                    <div className="meta" style={{ fontSize: "0.78rem" }}>
+                    <div className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                       <span className="badge">{d.kind_id || d.document_type || "document"}</span>
                       {d.document_date && (
                         <span style={{ marginLeft: "0.4rem" }}>{d.document_date}</span>
@@ -256,7 +256,7 @@ export default function AttachExistingReportDialog({
                       <div
                         className="meta"
                         style={{
-                          fontSize: "0.78rem",
+                          fontSize: "var(--bv-t-xs)",
                           marginTop: "0.2rem",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
@@ -286,7 +286,7 @@ export default function AttachExistingReportDialog({
                 </option>
               ))}
             </select>
-            <span className="meta" style={{ fontSize: "0.75rem" }}>
+            <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
               {t(`linkKindHelp.${linkKind}`)}
             </span>
           </label>

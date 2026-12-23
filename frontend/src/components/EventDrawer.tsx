@@ -184,13 +184,13 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
             marginBottom: "0.6rem",
           }}
         >
-          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{event?.title ?? "…"}</h2>
+          <h2 style={{ margin: 0, fontSize: "var(--bv-t-lg)" }}>{event?.title ?? "…"}</h2>
           <button
             type="button"
             className="ghost"
             onClick={onClose}
             aria-label={tA("close")}
-            style={{ fontSize: "1rem" }}
+            style={{ fontSize: "var(--bv-t-md)" }}
           >
             ✕
           </button>
@@ -203,7 +203,7 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
                 display: "inline-block",
                 padding: "0.2rem 0.5rem",
                 borderRadius: 999,
-                fontSize: "0.75rem",
+                fontSize: "var(--bv-t-xs)",
                 fontWeight: 600,
                 background: sStyle.badgeBg,
                 color: sStyle.badgeFg,
@@ -266,7 +266,9 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
             <section style={{ marginTop: "0.6rem" }}>
               <h4 style={sectionHeading}>{t("phaseLabel")}</h4>
               {phases === null ? (
-                <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--bv-fg-soft)" }}>…</p>
+                <p style={{ margin: 0, fontSize: "var(--bv-t-xs)", color: "var(--bv-fg-soft)" }}>
+                  …
+                </p>
               ) : canWrite ? (
                 <>
                   <select
@@ -284,7 +286,13 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
                     ))}
                   </select>
                   {phaseBusy && (
-                    <span style={{ marginLeft: 8, fontSize: "0.8rem", color: "var(--bv-fg-soft)" }}>
+                    <span
+                      style={{
+                        marginLeft: 8,
+                        fontSize: "var(--bv-t-xs)",
+                        color: "var(--bv-fg-soft)",
+                      }}
+                    >
                       {t("phaseSaving")}
                     </span>
                   )}
@@ -292,7 +300,7 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
                     <p
                       style={{
                         color: "var(--bv-danger)",
-                        fontSize: "0.8rem",
+                        fontSize: "var(--bv-t-xs)",
                         margin: "0.3rem 0 0",
                       }}
                     >
@@ -301,7 +309,7 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
                   )}
                 </>
               ) : (
-                <p style={{ margin: 0, fontSize: "0.88rem" }}>
+                <p style={{ margin: 0, fontSize: "var(--bv-t-xs)" }}>
                   {phases.find((p) => p.id === currentPhaseId)?.name ?? t("phaseUnassigned")}
                 </p>
               )}
@@ -328,7 +336,7 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
                   background: "var(--bv-accent, #4f46e5)",
                   color: "#fff",
                   borderRadius: 6,
-                  fontSize: "0.85rem",
+                  fontSize: "var(--bv-t-xs)",
                   fontWeight: 600,
                   textDecoration: "none",
                 }}
@@ -372,7 +380,7 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
                 <button
                   type="button"
                   onClick={() => setEditOpen(true)}
-                  style={{ fontSize: "0.82rem", padding: "0.3rem 0.7rem" }}
+                  style={{ fontSize: "var(--bv-t-xs)", padding: "0.3rem 0.7rem" }}
                 >
                   {t("edit")}
                 </button>
@@ -381,7 +389,7 @@ export default function EventDrawer({ eventId, canWrite, onClose, onChanged }: P
                     key={a}
                     type="button"
                     onClick={() => setActionOpen(a)}
-                    style={{ fontSize: "0.82rem", padding: "0.3rem 0.7rem" }}
+                    style={{ fontSize: "var(--bv-t-xs)", padding: "0.3rem 0.7rem" }}
                   >
                     {t(a)}
                   </button>
@@ -429,7 +437,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
     <>
       <dt
         style={{
-          fontSize: "0.7rem",
+          fontSize: "var(--bv-t-xs)",
           textTransform: "uppercase",
           letterSpacing: "0.04em",
           color: "var(--bv-fg-soft)",
@@ -437,14 +445,14 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
       >
         {label}
       </dt>
-      <dd style={{ margin: "0 0 0.5rem 0", fontSize: "0.88rem" }}>{children}</dd>
+      <dd style={{ margin: "0 0 0.5rem 0", fontSize: "var(--bv-t-xs)" }}>{children}</dd>
     </>
   );
 }
 
 const captionStyle = {
   display: "block",
-  fontSize: "0.72rem",
+  fontSize: "var(--bv-t-xs)",
   color: "var(--bv-fg-soft)",
   marginTop: 2,
 } as const;
@@ -458,7 +466,7 @@ const dlStyle = {
 } as const;
 
 const sectionHeading = {
-  fontSize: "0.72rem",
+  fontSize: "var(--bv-t-xs)",
   textTransform: "uppercase",
   letterSpacing: "0.04em",
   color: "var(--bv-fg-soft)",
@@ -466,7 +474,7 @@ const sectionHeading = {
 } as const;
 
 const phaseSelectStyle = {
-  fontSize: "0.88rem",
+  fontSize: "var(--bv-t-xs)",
   padding: "0.35rem 0.5rem",
   border: "1px solid var(--bv-card-border, #d0d5dd)",
   borderRadius: 6,
@@ -485,7 +493,7 @@ const listReset = {
 } as const;
 
 const linkRow = {
-  fontSize: "0.85rem",
+  fontSize: "var(--bv-t-xs)",
   textDecoration: "none",
   color: "var(--bv-fg)",
   display: "inline-block",

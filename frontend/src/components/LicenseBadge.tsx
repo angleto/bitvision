@@ -126,11 +126,11 @@ export default function LicenseBadge({ study, variant = "header", commercialUseA
             gap: "0.85rem",
           }}
         >
-          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{t("dialogTitle")}</h2>
+          <h2 style={{ margin: 0, fontSize: "var(--bv-t-lg)" }}>{t("dialogTitle")}</h2>
 
           {study.source_collection && (
             <div>
-              <div style={{ fontSize: "0.75rem", color: "var(--bv-muted)" }}>
+              <div style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-muted)" }}>
                 {t("collectionLabel")}
               </div>
               <div style={{ fontFamily: "var(--bv-mono, monospace)" }}>
@@ -140,7 +140,9 @@ export default function LicenseBadge({ study, variant = "header", commercialUseA
           )}
 
           <div>
-            <div style={{ fontSize: "0.75rem", color: "var(--bv-muted)" }}>{t("licenseLabel")}</div>
+            <div style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-muted)" }}>
+              {t("licenseLabel")}
+            </div>
             <div>
               {study.license_url ? (
                 <a
@@ -160,7 +162,7 @@ export default function LicenseBadge({ study, variant = "header", commercialUseA
           {isNonCommercial && (
             <div
               style={{
-                fontSize: "0.85rem",
+                fontSize: "var(--bv-t-xs)",
                 padding: "0.5rem 0.7rem",
                 background: "var(--bv-warn-soft, #fef3c7)",
                 borderLeft: "3px solid var(--bv-warn, #d97706)",
@@ -173,7 +175,7 @@ export default function LicenseBadge({ study, variant = "header", commercialUseA
 
           {study.citation_text && (
             <div>
-              <div style={{ fontSize: "0.75rem", color: "var(--bv-muted)" }}>
+              <div style={{ fontSize: "var(--bv-t-xs)", color: "var(--bv-muted)" }}>
                 {study.citation_required ? t("citationRequiredLabel") : t("citationOptionalLabel")}
               </div>
               <blockquote
@@ -183,7 +185,7 @@ export default function LicenseBadge({ study, variant = "header", commercialUseA
                   background: "var(--bv-info-soft, #eef2ff)",
                   borderLeft: "3px solid var(--bv-info, #6366f1)",
                   borderRadius: 4,
-                  fontSize: "0.88rem",
+                  fontSize: "var(--bv-t-xs)",
                   lineHeight: 1.45,
                   whiteSpace: "pre-wrap",
                 }}

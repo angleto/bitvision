@@ -102,7 +102,7 @@ export default function PhaseChip({
             borderRadius: "50%",
             background: phase.color_hex,
             color: "#fff",
-            fontSize: "0.95rem",
+            fontSize: "var(--bv-t-sm)",
             fontWeight: 600,
             flexShrink: 0,
           }}
@@ -112,7 +112,7 @@ export default function PhaseChip({
         <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
           <span
             style={{
-              fontSize: "0.85rem",
+              fontSize: "var(--bv-t-xs)",
               fontWeight: 600,
               overflow: "hidden",
               textOverflow: "ellipsis",
@@ -123,7 +123,7 @@ export default function PhaseChip({
           </span>
           <span
             style={{
-              fontSize: "0.72rem",
+              fontSize: "var(--bv-t-xs)",
               color: "var(--bv-fg-soft)",
             }}
           >
@@ -151,7 +151,7 @@ export default function PhaseChip({
           border: "none",
           color: "var(--bv-fg-soft)",
           cursor: "pointer",
-          fontSize: "0.9rem",
+          fontSize: "var(--bv-t-sm)",
           flexShrink: 0,
         }}
       >

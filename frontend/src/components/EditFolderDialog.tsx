@@ -129,7 +129,7 @@ export default function EditFolderDialog({
             <div
               className="meta"
               style={{
-                fontSize: "0.75rem",
+                fontSize: "var(--bv-t-xs)",
                 display: "flex",
                 justifyContent: "space-between",
                 marginTop: "0.2rem",

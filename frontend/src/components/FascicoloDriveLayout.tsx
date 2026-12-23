@@ -929,7 +929,7 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
               type="button"
               className="ghost"
               onClick={selectAllVisible}
-              style={{ fontSize: "0.85rem" }}
+              style={{ fontSize: "var(--bv-t-xs)" }}
               title={tFasc("batch.selectAllTitle")}
             >
               {tFasc("batch.selectAll")}
@@ -938,7 +938,7 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
               type="button"
               className="ghost"
               onClick={clearSelection}
-              style={{ fontSize: "0.85rem" }}
+              style={{ fontSize: "var(--bv-t-xs)" }}
             >
               {tFasc("batch.clearSelection")}
             </button>
@@ -948,7 +948,7 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
                   type="button"
                   className="ghost"
                   onClick={() => setMoveTargetOpen(true)}
-                  style={{ marginLeft: "auto", fontSize: "0.85rem" }}
+                  style={{ marginLeft: "auto", fontSize: "var(--bv-t-xs)" }}
                   title={tFasc("batch.moveInFolderTitle")}
                 >
                   {tFasc("batch.moveInFolder")}
@@ -959,7 +959,7 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
                       type="button"
                       className="ghost"
                       onClick={() => setReassignOpen(true)}
-                      style={{ fontSize: "0.85rem" }}
+                      style={{ fontSize: "var(--bv-t-xs)" }}
                       title={tFasc("batch.moveToOtherPatientTitle")}
                     >
                       {tFasc("batch.moveToOtherPatient")}
@@ -968,7 +968,7 @@ export default function FascicoloDriveLayout({ patientId, powers }: Props) {
                       type="button"
                       onClick={handleBatchDelete}
                       style={{
-                        fontSize: "0.85rem",
+                        fontSize: "var(--bv-t-xs)",
                       }}
                     >
                       {tFasc("batch.deleteSelected")}
@@ -1170,8 +1170,10 @@ function ReassignTargetModal({
           flexDirection: "column",
         }}
       >
-        <h2 style={{ marginTop: 0, fontSize: "1.05rem" }}>{tFasc("batch.reassignDialogTitle")}</h2>
-        <p className="meta" style={{ marginTop: 0, fontSize: "0.85rem" }}>
+        <h2 style={{ marginTop: 0, fontSize: "var(--bv-t-md)" }}>
+          {tFasc("batch.reassignDialogTitle")}
+        </h2>
+        <p className="meta" style={{ marginTop: 0, fontSize: "var(--bv-t-xs)" }}>
           {tFasc("batch.reassignDialogHint")}
         </p>
         <input
@@ -1185,12 +1187,12 @@ function ReassignTargetModal({
         />
         <div style={{ flex: 1, overflowY: "auto", marginTop: "0.5rem" }}>
           {busy && (
-            <p className="meta" style={{ fontSize: "0.8rem" }}>
+            <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
               …
             </p>
           )}
           {!busy && q.trim().length >= 2 && results.length === 0 && (
-            <p className="meta" style={{ fontSize: "0.85rem" }}>
+            <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
               {tFasc("batch.reassignNoMatch")}
             </p>
           )}
@@ -1215,7 +1217,7 @@ function ReassignTargetModal({
             >
               <strong>{p.display_name}</strong>
               {p.birth_date && (
-                <span className="meta" style={{ marginLeft: "0.5rem", fontSize: "0.8rem" }}>
+                <span className="meta" style={{ marginLeft: "0.5rem", fontSize: "var(--bv-t-xs)" }}>
                   {p.birth_date}
                 </span>
               )}
@@ -1298,14 +1300,16 @@ function MoveTargetFolderModal({
           flexDirection: "column",
         }}
       >
-        <h2 style={{ marginTop: 0, fontSize: "1.05rem" }}>{tFasc("batch.moveDialogTitle")}</h2>
-        <p className="meta" style={{ marginTop: 0, fontSize: "0.85rem" }}>
+        <h2 style={{ marginTop: 0, fontSize: "var(--bv-t-md)" }}>
+          {tFasc("batch.moveDialogTitle")}
+        </h2>
+        <p className="meta" style={{ marginTop: 0, fontSize: "var(--bv-t-xs)" }}>
           {tFasc("batch.moveDialogHint")}
         </p>
         <nav
           aria-label="breadcrumb"
           style={{
-            fontSize: "0.85rem",
+            fontSize: "var(--bv-t-xs)",
             margin: "0.5rem 0",
             display: "flex",
             flexWrap: "wrap",
@@ -1344,7 +1348,7 @@ function MoveTargetFolderModal({
         </nav>
         <div style={{ flex: 1, overflowY: "auto" }}>
           {busy && (
-            <p className="meta" style={{ fontSize: "0.8rem" }}>
+            <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
               …
             </p>
           )}
@@ -1376,7 +1380,7 @@ function MoveTargetFolderModal({
             </button>
           )}
           {!busy && folders.length === 0 && (
-            <p className="meta" style={{ fontSize: "0.85rem" }}>
+            <p className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
               {tFasc("batch.moveDialogNoSubfolders")}
             </p>
           )}

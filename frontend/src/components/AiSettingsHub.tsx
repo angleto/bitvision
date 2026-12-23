@@ -188,8 +188,11 @@ export default function AiSettingsHub() {
                       marginBottom: "0.4rem",
                     }}
                   >
-                    <strong style={{ fontSize: "1.05rem" }}>{card.title}</strong>
-                    <span className="meta" style={{ fontSize: "0.8rem", whiteSpace: "nowrap" }}>
+                    <strong style={{ fontSize: "var(--bv-t-md)" }}>{card.title}</strong>
+                    <span
+                      className="meta"
+                      style={{ fontSize: "var(--bv-t-xs)", whiteSpace: "nowrap" }}
+                    >
                       {card.priceLabel}
                     </span>
                   </div>
@@ -200,7 +203,7 @@ export default function AiSettingsHub() {
                     style={{
                       margin: 0,
                       paddingLeft: "1.1rem",
-                      fontSize: "0.85rem",
+                      fontSize: "var(--bv-t-xs)",
                       lineHeight: 1.4,
                     }}
                   >
@@ -208,7 +211,9 @@ export default function AiSettingsHub() {
                       <li key={b}>{b}</li>
                     ))}
                   </ul>
-                  <div style={{ marginTop: "0.6rem", fontSize: "0.8rem", minHeight: "1.1rem" }}>
+                  <div
+                    style={{ marginTop: "0.6rem", fontSize: "var(--bv-t-xs)", minHeight: "1.1rem" }}
+                  >
                     {isActive && (
                       <span style={{ color: "var(--bv-success, #16a34a)", fontWeight: 600 }}>
                         ✓ {t("activeBadge")}
@@ -239,7 +244,7 @@ export default function AiSettingsHub() {
                   }
                 }}
                 disabled={saving}
-                style={{ fontSize: "0.85rem" }}
+                style={{ fontSize: "var(--bv-t-xs)" }}
               >
                 {t("resetToWorkspaceDefault", {
                   workspaceTier: cards[status.workspace_default].title,
@@ -262,10 +267,12 @@ export default function AiSettingsHub() {
               }}
             >
               <div>
-                <p className="meta" style={{ margin: 0, fontSize: "0.85rem" }}>
+                <p className="meta" style={{ margin: 0, fontSize: "var(--bv-t-xs)" }}>
                   {t("wallet.label")}
                 </p>
-                <strong style={{ fontSize: "1.4rem" }}>${balance.balance_usd.toFixed(2)}</strong>
+                <strong style={{ fontSize: "var(--bv-t-xl)" }}>
+                  ${balance.balance_usd.toFixed(2)}
+                </strong>
               </div>
               <Link className="button ghost" href="/settings/wallet">
                 {t("wallet.manage")}
@@ -296,7 +303,7 @@ export default function AiSettingsHub() {
                   style={{
                     margin: "0 0 1rem 0",
                     paddingLeft: "1.1rem",
-                    fontSize: "0.9rem",
+                    fontSize: "var(--bv-t-sm)",
                     lineHeight: 1.5,
                   }}
                 >
@@ -324,10 +331,10 @@ export default function AiSettingsHub() {
             </button>
             {advancedOpen && (
               <div className="card" style={{ marginTop: "0.5rem", padding: "1rem" }}>
-                <p className="meta" style={{ margin: "0 0 0.75rem", fontSize: "0.85rem" }}>
+                <p className="meta" style={{ margin: "0 0 0.75rem", fontSize: "var(--bv-t-xs)" }}>
                   {t("advanced.summary")}
                 </p>
-                <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.9rem" }}>
+                <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "var(--bv-t-sm)" }}>
                   <li>
                     <Link href="/settings/api-keys">{t("advanced.byok")}</Link>
                     {" — "}
@@ -386,7 +393,7 @@ function StorageCard({ storage }: { storage: StorageUsageOut }) {
         }}
       >
         <strong>{t("title")}</strong>
-        <span className="meta" style={{ fontSize: "0.85rem" }}>
+        <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
           {formatBytes(storage.bytes_used)} / {formatBytes(storage.bytes_quota)}
           {!storage.is_workspace_default && (
             <span style={{ marginLeft: "0.5rem", color: "var(--bv-success, #16a34a)" }}>
@@ -417,7 +424,7 @@ function StorageCard({ storage }: { storage: StorageUsageOut }) {
         />
       </div>
 
-      <p className="meta" style={{ margin: "0 0 0.5rem", fontSize: "0.85rem" }}>
+      <p className="meta" style={{ margin: "0 0 0.5rem", fontSize: "var(--bv-t-xs)" }}>
         {overQuota
           ? t("overQuotaNotice")
           : pct >= 80
@@ -426,7 +433,7 @@ function StorageCard({ storage }: { storage: StorageUsageOut }) {
       </p>
 
       {storage.top_patients.length > 0 && (
-        <details style={{ marginTop: "0.5rem", fontSize: "0.85rem" }}>
+        <details style={{ marginTop: "0.5rem", fontSize: "var(--bv-t-xs)" }}>
           <summary style={{ cursor: "pointer", color: "var(--bv-muted-fg, #6b7280)" }}>
             {t("topPatientsLabel")}
           </summary>

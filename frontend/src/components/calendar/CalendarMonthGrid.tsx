@@ -57,7 +57,7 @@ export default function CalendarMonthGrid({
           role="columnheader"
           style={{
             padding: "4px 6px",
-            fontSize: "0.7rem",
+            fontSize: "var(--bv-t-xs)",
             textTransform: "uppercase",
             color: "var(--bv-fg-soft)",
             borderBottom: "1px solid var(--bv-card-border, #e5e7eb)",
@@ -100,7 +100,7 @@ export default function CalendarMonthGrid({
               className="ghost"
               onClick={() => onSelectDate(d)}
               style={{
-                fontSize: "0.78rem",
+                fontSize: "var(--bv-t-xs)",
                 fontWeight: today ? 700 : 500,
                 color: today ? "var(--bv-accent, #4f46e5)" : "var(--bv-fg)",
                 alignSelf: "flex-start",
@@ -125,7 +125,7 @@ export default function CalendarMonthGrid({
                 type="button"
                 className="ghost"
                 onClick={() => onSelectDate(d)}
-                style={{ fontSize: "0.7rem", padding: "0 4px", alignSelf: "flex-start" }}
+                style={{ fontSize: "var(--bv-t-xs)", padding: "0 4px", alignSelf: "flex-start" }}
               >
                 +{overflow}
               </button>

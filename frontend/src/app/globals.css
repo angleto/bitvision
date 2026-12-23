@@ -20,6 +20,17 @@
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+/* Cut from the original of the same family, whose latin files leave these out:
+   micro (the Greek mu, also under U+00B5), at most, at least. In "100 µg" or
+   "≤ 5" they came from whatever font the device had. */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("/fonts/atkinson-hyperlegible-next-clinical-wght-normal.woff2") format("woff2");
+  unicode-range: U+00B5, U+03BC, U+2264-2265;
+}
 
 /* =====================================================================
    bitvision phoenix — global styles
@@ -88,6 +99,18 @@
   --bv-s-8: 2rem;
   --bv-s-12: 3rem;
 
+  /* type
+     The sizes text may have outside the image viewer. Nothing a person has to
+     read goes below ``xs``: with sizes chosen place by place, 93% of the text
+     of a record was under 14px on a phone, and dates went down to 10. In rem,
+     so the size chosen in the browser counts. */
+  --bv-t-xs: 0.875rem;
+  --bv-t-sm: 0.9375rem;
+  --bv-t-md: 1rem;
+  --bv-t-lg: 1.125rem;
+  --bv-t-xl: 1.375rem;
+  --bv-t-2xl: 2rem;
+
   /* radius */
   --bv-r-sm: 8px;
   --bv-r-md: 12px;
@@ -103,6 +126,7 @@
   --bv-page-max: 1280px;
   --bv-form-max: 460px;
   --header-h: 64px;
+  --tab-strip-h: 50px;
 }
 
 html.dark {
@@ -147,7 +171,7 @@ html,
 body {
   font-family: "Atkinson Hyperlegible Next Variable", -apple-system, BlinkMacSystemFont, "Segoe UI",
     Roboto, "Helvetica Neue", Arial, sans-serif;
-  font-size: 16px;
+  font-size: 100%;
   line-height: 1.55;
   color: var(--bv-fg);
   background: var(--bv-bg);
@@ -166,17 +190,17 @@ h4 {
 }
 
 h1 {
-  font-size: 2rem;
+  font-size: var(--bv-t-2xl);
   font-weight: 700;
   letter-spacing: -0.02em;
   margin-bottom: var(--bv-s-4);
 }
 h2 {
-  font-size: 1.3rem;
+  font-size: var(--bv-t-xl);
   margin: var(--bv-s-6) 0 var(--bv-s-3);
 }
 h3 {
-  font-size: 1.02rem;
+  font-size: var(--bv-t-md);
   margin: var(--bv-s-4) 0 var(--bv-s-2);
 }
 
@@ -289,7 +313,7 @@ button.danger:hover {
   display: flex;
   align-items: flex-start;
   gap: var(--bv-s-2);
-  font-size: 0.95rem;
+  font-size: var(--bv-t-sm);
 }
 .check input {
   flex: none;
@@ -310,8 +334,9 @@ button.danger:hover {
 .notice--warning {
   background: var(--bv-warning-soft);
 }
-/* Inside a sentence colour alone does not tell a link from the words. */
-:where(p, li) > a:not(.button-link) {
+/* Inside a sentence colour alone does not tell a link from the words. A link
+   with a class of its own is a card or a button, not part of a sentence. */
+:where(p, li) > a:not([class]) {
   text-decoration: underline;
 }
 
@@ -374,7 +399,7 @@ textarea {
   border-bottom: 1px solid var(--bv-header-border);
   position: sticky;
   top: 0;
-  /* Must sit above ClinicalNotesSticky (z-index 100) and the folder grid
+  /* Must sit above the pinned tabs of a record (z-index 100) and the folder grid
      (FolderGlimpse promotes inner glyphs to z-index 99). The header
      creates its own stacking context, so its descendants — including
      ActiveJobsPanel's popover at z-index 1100 — win locally only if the
@@ -424,7 +449,7 @@ textarea {
   border-radius: var(--bv-r-sm);
   background: transparent;
   color: var(--bv-fg-soft);
-  font-size: 0.95rem;
+  font-size: var(--bv-t-sm);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -465,8 +490,8 @@ textarea {
   position: absolute;
   top: calc(100% + 0.4rem);
   right: 0;
-  /* Above the sticky memo (100), which comes later in the page and covered
-     half the menu; below the site header (200). */
+  /* Above the pinned tabs of a record (100), which come later in the page
+     than the menu of its heading; below the site header (200). */
   z-index: 150;
   min-width: 15rem;
   padding: var(--bv-s-2);
@@ -497,7 +522,7 @@ textarea {
   margin: 0;
   padding: 0.6rem 0.7rem 0.15rem;
   color: var(--bv-muted);
-  font-size: 0.8rem;
+  font-size: var(--bv-t-xs);
 }
 .header-menu__controls {
   display: flex;
@@ -524,13 +549,13 @@ textarea {
 .avatar--sm {
   width: 1.9rem;
   height: 1.9rem;
-  font-size: 0.8rem;
+  font-size: var(--bv-t-xs);
 }
 
 .avatar--lg {
   width: 4rem;
   height: 4rem;
-  font-size: 1.35rem;
+  font-size: var(--bv-t-xl);
 }
 
 /* ---------- record header ---------- */
@@ -542,7 +567,8 @@ textarea {
   gap: var(--bv-s-4);
 }
 .record-head__who {
-  flex: 1 1 16rem;
+  /* Beside the picture on a 390px phone, below it once the text is larger. */
+  flex: 1 1 13rem;
   min-width: 0;
 }
 .record-head__who h1,
@@ -581,7 +607,7 @@ textarea {
   border-radius: var(--bv-r-pill);
   background: var(--bv-bg);
   color: var(--bv-fg-soft);
-  font-size: 0.92rem;
+  font-size: var(--bv-t-sm);
 }
 .record-people:hover {
   background: var(--bv-accent-soft);
@@ -612,7 +638,7 @@ textarea {
 }
 .facts dt {
   color: var(--bv-muted);
-  font-size: 0.85rem;
+  font-size: var(--bv-t-xs);
 }
 .facts dd {
   font-weight: 500;
@@ -621,33 +647,156 @@ textarea {
 
 /* ---------- memo on a record ---------- */
 
-.memo__toggle {
+.memo {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--bv-s-1) var(--bv-s-4);
+  margin: var(--bv-s-4) 0;
+  padding: var(--bv-s-3) var(--bv-s-4);
+  border: 1px solid var(--bv-card-border);
+  border-radius: var(--bv-r-md);
+  background: var(--bv-card-bg);
+  box-shadow: var(--bv-shadow-1);
+  font-size: var(--bv-t-sm);
+  line-height: 1.5;
+}
+.memo--editing {
+  grid-template-columns: minmax(0, 1fr);
+}
+.memo__title {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: var(--bv-s-2);
-  width: 100%;
-  padding: var(--bv-s-1) var(--bv-s-4) var(--bv-s-2);
+  white-space: nowrap;
+}
+.memo__title .line-icon,
+.memo-recall .line-icon {
+  flex: none;
+  color: var(--bv-spark);
+}
+.memo__meta {
+  display: block;
+  color: var(--bv-fg-soft);
+  font-size: var(--bv-t-xs);
+}
+.memo__dirty {
+  padding: 1px var(--bv-s-2);
+  border-radius: 999px;
+  background: var(--bv-warning-soft);
+  color: var(--bv-warning);
+  font-size: var(--bv-t-xs);
+  font-weight: 600;
+}
+.memo__empty {
+  margin: 0;
+  color: var(--bv-fg-soft);
+}
+.memo__edit {
+  padding: var(--bv-s-1) var(--bv-s-3);
+  font-size: var(--bv-t-xs);
+}
+/* Compact: paragraphs and list items run on, so three lines hold what three
+   lines can. ``!important`` because the renderer styles its blocks inline. */
+.memo__text--compact {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.memo__text--compact :is(div, p, ul, ol, li, h3, h4, h5, h6, blockquote, pre) {
+  display: inline;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  font-size: inherit;
+  line-height: inherit !important;
+}
+.memo__text--compact img {
+  width: auto;
+  height: 1.3em !important;
+  vertical-align: text-bottom;
+}
+.memo__text--compact > div > :not(:last-child)::after,
+.memo__text--compact li:not(:last-child)::after {
+  content: " \00b7 ";
+  color: var(--bv-spark);
+  font-weight: 700;
+}
+.memo__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bv-s-2);
+  padding: var(--bv-s-1) 0;
   border: 0;
-  border-radius: 0 0 var(--bv-r-md) var(--bv-r-md);
   background: transparent;
   color: var(--bv-accent);
-  font-size: 0.88rem;
+  font-size: var(--bv-t-xs);
 }
 .memo__toggle:hover {
-  background: var(--bv-accent-soft);
+  background: transparent;
+  text-decoration: underline;
 }
 .memo__toggle[aria-expanded="true"] .header-menu__caret {
   transform: translateY(0.12em) rotate(225deg);
 }
+.memo-recall {
+  flex: none;
+  margin-left: auto;
+}
+.memo-recall .header-menu__button {
+  border: 1px solid var(--bv-card-border);
+  background: var(--bv-card-bg);
+  color: var(--bv-fg);
+}
+.memo-recall__body {
+  width: min(34rem, calc(100vw - 4rem));
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--bv-s-2) var(--bv-s-3);
+  font-size: var(--bv-t-sm);
+}
+@media (max-width: 768px) {
+  .memo:not(.memo--editing) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .memo:not(.memo--editing) .memo__body {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .memo__toggle {
+    min-height: 44px;
+  }
+  /* The tabs already fill the strip: the pin alone, which the card carries
+     too. The words stay for assistive technology. */
+  .memo-recall__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .memo-recall .header-menu__button {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
 
 /* ---------- tabs of a record ---------- */
 
+/* Pinned below the site header: moving between the parts of a record never
+   needs a scroll back to the top. */
 .tab-strip {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 100;
   display: flex;
   align-items: center;
   gap: var(--bv-s-1);
-  margin: var(--bv-s-6) 0 var(--bv-s-4);
+  height: var(--tab-strip-h);
+  margin: 0 0 var(--bv-s-4);
+  background: var(--bv-bg);
   border-bottom: 1px solid var(--bv-card-border);
 }
 .tab-strip__tabs {
@@ -685,6 +834,29 @@ textarea {
 .tab-strip .header-menu {
   flex: none;
 }
+/* Tall enough for the strip to stay pinned while the next view loads, or when
+   it is short; otherwise the page jumps up under the pointer. */
+.tab-panel {
+  min-height: calc(100vh - var(--header-h) - var(--tab-strip-h));
+}
+/* What is reached by keyboard stops below the pinned strip, not under it.
+   Set on the content and not as ``scroll-padding`` of the page: that counted
+   the strip itself as out of sight, and pressing anything in it threw the page
+   back by hundreds of pixels. */
+.tab-panel :is(a, button, input, select, textarea, [tabindex]) {
+  scroll-margin-top: calc(var(--header-h) + var(--tab-strip-h) + var(--bv-s-2));
+}
+.memo,
+.fascicolo-view-toggle {
+  scroll-margin-top: var(--header-h);
+}
+/* A phone on its side, or a page zoomed far in: pinned rows would leave too
+   little of the page. */
+@media (max-height: 480px) {
+  .tab-strip {
+    position: static;
+  }
+}
 .tab-caption {
   max-width: 65ch;
   color: var(--bv-fg-soft);
@@ -701,7 +873,7 @@ textarea {
 .menu-choice small {
   display: block;
   color: var(--bv-muted);
-  font-size: 0.85rem;
+  font-size: var(--bv-t-xs);
   font-weight: 400;
 }
 .menu-choice[aria-pressed="true"] {
@@ -716,7 +888,7 @@ textarea {
 }
 .people h2 {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: var(--bv-t-lg);
 }
 .people__head,
 .share-links__head {
@@ -734,7 +906,7 @@ textarea {
 }
 .share-links__head h2 {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: var(--bv-t-lg);
 }
 .share-links__list {
   display: grid;
@@ -835,7 +1007,7 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--bv-s-3);
-  font-size: 0.9rem;
+  font-size: var(--bv-t-sm);
   overflow-wrap: anywhere;
 }
 .header-menu__panel > .danger-text {
@@ -870,7 +1042,7 @@ textarea {
   border: 0;
   background: transparent;
   color: var(--bv-fg-soft);
-  font-size: 0.95rem;
+  font-size: var(--bv-t-sm);
 }
 .segmented button:hover {
   color: var(--bv-fg);
@@ -903,7 +1075,7 @@ textarea {
 }
 .patient-row h2 {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: var(--bv-t-lg);
 }
 .patient-row:hover {
   border-color: var(--bv-input-border);
@@ -942,7 +1114,7 @@ textarea {
 .form label {
   display: block;
   margin-bottom: var(--bv-s-3);
-  font-size: 0.92rem;
+  font-size: var(--bv-t-sm);
   font-weight: 500;
   color: var(--bv-fg-soft);
 }
@@ -965,7 +1137,7 @@ textarea {
   border-radius: var(--bv-r-sm);
   padding: 0.55rem 0.75rem;
   margin-bottom: var(--bv-s-4);
-  font-size: 0.92rem;
+  font-size: var(--bv-t-sm);
 }
 .form .actions {
   display: flex;
@@ -987,7 +1159,7 @@ textarea {
   transition: border-color 0.12s ease, box-shadow 0.15s ease;
 }
 .card h3 {
-  font-size: 1.02rem;
+  font-size: var(--bv-t-md);
   margin: 0 0 var(--bv-s-2);
 }
 
@@ -1031,7 +1203,7 @@ textarea {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.12s ease;
-  font-size: 0.78rem;
+  font-size: var(--bv-t-xs);
   text-align: left;
   white-space: normal;
   min-width: 200px;
@@ -1139,7 +1311,7 @@ textarea {
 
 .meta {
   color: var(--bv-muted);
-  font-size: 0.88rem;
+  font-size: var(--bv-t-xs);
 }
 
 .error {
@@ -1156,7 +1328,7 @@ textarea {
 
 .badge {
   display: inline-block;
-  font-size: 0.72rem;
+  font-size: var(--bv-t-xs);
   font-weight: 500;
   letter-spacing: 0.02em;
   padding: 0.18rem 0.55rem;
@@ -1241,7 +1413,7 @@ table.bv-table,
 .bv-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: var(--bv-t-sm);
 }
 .bv-table thead tr {
   background: var(--bv-divider);
@@ -1675,7 +1847,7 @@ dialog.care-phase-inner-editor::backdrop {
    width. Desktop layout is unchanged (the toggle is display:none). */
 .site-header__menu-toggle {
   display: none;
-  font-size: 1.2rem;
+  font-size: var(--bv-t-lg);
   line-height: 1;
   padding: 0.3rem 0.6rem;
   cursor: pointer;
@@ -1906,7 +2078,7 @@ dialog.care-phase-inner-editor::backdrop {
   border-radius: var(--bv-r-sm);
   background: var(--bv-image-bg);
   color: var(--bv-on-image);
-  font-size: 0.7rem;
+  font-size: var(--bv-t-xs);
   font-weight: 600;
 }
 .thumb-tag--start {
@@ -1929,6 +2101,7 @@ dialog.care-phase-inner-editor::backdrop {
 }
 .uploader {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--bv-s-4);
 }
 .uploader > * {
@@ -1936,6 +2109,7 @@ dialog.care-phase-inner-editor::backdrop {
 }
 .uploader__drop {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: var(--bv-s-2);
   padding: var(--bv-s-6) var(--bv-s-4);
@@ -1969,7 +2143,7 @@ dialog.care-phase-inner-editor::backdrop {
   color: var(--bv-accent);
 }
 .uploader__title {
-  font-size: 1.1rem;
+  font-size: var(--bv-t-lg);
   font-weight: 600;
 }
 .uploader__pickers,
@@ -2128,7 +2302,7 @@ dialog.care-phase-inner-editor::backdrop {
   color: var(--bv-fg);
   padding: 0.1em 0.35em;
   border-radius: 3px;
-  font-size: 0.9em;
+  font-size: inherit;
 }
 .tiptap pre {
   background: var(--bv-divider);
@@ -2154,7 +2328,7 @@ dialog.care-phase-inner-editor::backdrop {
   padding: 1px 8px;
   border-radius: 999px;
   text-decoration: none;
-  font-size: 0.95em;
+  font-size: inherit;
 }
 .tiptap a[href^="@tag:"] {
   background: var(--bv-warning-soft);
@@ -2205,24 +2379,20 @@ dialog.care-phase-inner-editor::backdrop {
     padding: var(--bv-s-6);
   }
   h1 {
-    font-size: 1.45rem;
+    font-size: var(--bv-t-xl);
   }
   h2 {
-    font-size: 1.08rem;
+    font-size: var(--bv-t-md);
   }
 }
 
 @media (max-width: 520px) {
-  html,
-  body {
-    font-size: 14.5px;
-  }
   .site-header__nav {
     gap: var(--bv-s-3);
   }
   .site-header__nav a,
   .site-header__nav button {
-    font-size: 0.86rem;
+    font-size: var(--bv-t-xs);
   }
   .form {
     padding: var(--bv-s-4);
@@ -2266,7 +2436,7 @@ dialog.care-phase-inner-editor::backdrop {
   display: flex;
   align-items: baseline;
   gap: 0.35rem;
-  font-size: 0.78rem;
+  font-size: var(--bv-t-xs);
   color: var(--bv-fg-soft);
   padding-top: 0.3rem;
 }
@@ -2277,7 +2447,7 @@ dialog.care-phase-inner-editor::backdrop {
   text-transform: capitalize;
 }
 .timeline-day-swimlane__count {
-  font-size: 0.7rem;
+  font-size: var(--bv-t-xs);
   color: var(--bv-fg-soft, #888);
 }
 /* Undated bucket: dim the header so the eye registers it as
@@ -2339,36 +2509,15 @@ dialog.care-phase-inner-editor::backdrop {
  * keeps its existing print appearance.
  */
 
-/* Sticky compact preview of patient.notes (see ClinicalNotesSticky).
- * Responsive height caps + print-mode reset live here so the JSX stays
- * lean and so the rules are visible alongside the rest of the print
- * overrides below. */
-@media (max-width: 600px) {
-  /* Compact collapsed-preview cap on phones — COLLAPSED ONLY. Scoped to
-     ``[data-expanded="false"]`` because this is ``!important`` and would
-     otherwise override the inline ``max-height: none`` the component sets
-     when expanded, leaving a 96px box with ``overflow: visible`` whose
-     full note paints over the entire page (the mobile expand-overflow bug). */
-  [data-clinical-notes-sticky-body][data-expanded="false"] {
-    max-height: 96px !important;
-  }
-}
-@media (max-height: 600px) {
-  [data-clinical-notes-sticky] {
-    position: static !important;
-  }
-}
-
 @media print {
-  [data-clinical-notes-sticky] {
-    position: static !important;
-    box-shadow: none !important;
+  .tab-strip {
+    position: static;
   }
-  [data-clinical-notes-sticky-body] {
-    max-height: none !important;
-    overflow: visible !important;
-    -webkit-mask-image: none !important;
-    mask-image: none !important;
+  .memo {
+    box-shadow: none;
+  }
+  .memo__text--compact {
+    display: block;
   }
   [data-care-timeline] > :not([data-care-timeline-print]) {
     display: none !important;
@@ -2548,7 +2697,7 @@ dialog.care-phase-inner-editor::backdrop {
   max-width: 38rem;
   margin: 0 auto var(--bv-s-6);
   color: var(--bv-fg-soft);
-  font-size: 1.15rem;
+  font-size: var(--bv-t-lg);
 }
 .hero__actions {
   display: flex;
@@ -2564,7 +2713,7 @@ dialog.care-phase-inner-editor::backdrop {
 .shared-page__brand {
   margin: 0 0 var(--bv-s-2);
   color: var(--bv-fg-soft);
-  font-size: 0.85rem;
+  font-size: var(--bv-t-xs);
 }
 .shared-page__note {
   margin: 0 0 var(--bv-s-4);
@@ -2587,7 +2736,7 @@ dialog.care-phase-inner-editor::backdrop {
 }
 .shared-page__main-action {
   padding-block: 0.8rem;
-  font-size: 1.05rem;
+  font-size: var(--bv-t-md);
 }
 .shared-page__download {
   justify-content: center;
@@ -2601,14 +2750,14 @@ dialog.care-phase-inner-editor::backdrop {
 }
 .shared-page__keep h2 {
   margin: 0 0 var(--bv-s-1);
-  font-size: 1.1rem;
+  font-size: var(--bv-t-lg);
 }
 .shared-page__footer {
   margin-top: var(--bv-s-4);
   padding-top: var(--bv-s-3);
   border-top: 1px solid var(--bv-divider);
   color: var(--bv-fg-soft);
-  font-size: 0.85rem;
+  font-size: var(--bv-t-xs);
 }
 
 /* ---------- filters over a list ---------- */
@@ -2654,14 +2803,14 @@ dialog.care-phase-inner-editor::backdrop {
   margin-bottom: var(--bv-s-2);
   padding: 0;
   color: var(--bv-muted);
-  font-size: 0.85rem;
+  font-size: var(--bv-t-xs);
   font-weight: 600;
 }
 .filters__group label {
   display: inline-flex;
   align-items: center;
   gap: var(--bv-s-2);
-  font-size: 0.9rem;
+  font-size: var(--bv-t-sm);
 }
 .filter-chip {
   min-height: 34px;
@@ -2670,7 +2819,7 @@ dialog.care-phase-inner-editor::backdrop {
   border-radius: var(--bv-r-pill);
   background: transparent;
   color: var(--bv-fg-soft);
-  font-size: 0.88rem;
+  font-size: var(--bv-t-xs);
   font-weight: 500;
 }
 .filter-chip:hover {
@@ -2688,7 +2837,7 @@ dialog.care-phase-inner-editor::backdrop {
   border: 0;
   background: transparent;
   color: var(--bv-accent);
-  font-size: 0.9rem;
+  font-size: var(--bv-t-sm);
   font-weight: 600;
 }
 .link-btn:hover:not(:disabled) {
@@ -2715,7 +2864,7 @@ dialog.care-phase-inner-editor::backdrop {
   gap: var(--bv-s-2);
   margin-bottom: var(--bv-s-3);
   color: var(--bv-muted);
-  font-size: 0.92rem;
+  font-size: var(--bv-t-sm);
 }
 .timeline-health p {
   margin: 0;
@@ -2729,7 +2878,7 @@ dialog.care-phase-inner-editor::backdrop {
 }
 .calendar-bar h2 {
   margin: 0 auto 0 var(--bv-s-2);
-  font-size: 1.1rem;
+  font-size: var(--bv-t-lg);
 }
 .calendar-bar .segmented {
   margin: 0;
@@ -2741,7 +2890,7 @@ dialog.care-phase-inner-editor::backdrop {
   margin-bottom: var(--bv-s-8);
 }
 .settings-group h2 {
-  font-size: 1.05rem;
+  font-size: var(--bv-t-md);
 }
 .settings-group ul {
   display: grid;
@@ -2783,7 +2932,7 @@ dialog.care-phase-inner-editor::backdrop {
 }
 .build-info {
   color: var(--bv-muted);
-  font-size: 0.9rem;
+  font-size: var(--bv-t-sm);
 }
 .build-info dl {
   display: grid;
@@ -2914,7 +3063,7 @@ dialog.care-phase-inner-editor::backdrop {
   align-items: center;
   gap: var(--bv-s-3);
   padding: var(--bv-s-3) var(--bv-s-4);
-  font-size: 1.05rem;
+  font-size: var(--bv-t-md);
   font-weight: 600;
   cursor: pointer;
 }

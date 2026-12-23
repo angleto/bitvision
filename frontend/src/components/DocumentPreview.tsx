@@ -203,7 +203,7 @@ export default function DocumentPreview({
           disabled={downloading}
           onClick={handleDownload}
           style={{
-            fontSize: "0.8rem",
+            fontSize: "var(--bv-t-xs)",
             cursor: downloading ? "wait" : "pointer",
           }}
           title={tDoc("downloadTitle")}
@@ -216,7 +216,7 @@ export default function DocumentPreview({
             onClick={onClose}
             className="ghost"
             aria-label={tDoc("closeAriaLabel")}
-            style={{ fontSize: "1rem", lineHeight: 1, padding: "0.2rem 0.5rem" }}
+            style={{ fontSize: "var(--bv-t-md)", lineHeight: 1, padding: "0.2rem 0.5rem" }}
           >
             ×
           </button>
@@ -231,7 +231,7 @@ export default function DocumentPreview({
               borderBottom: "1px solid var(--color-border, #d4d4d8)",
               background: "var(--bv-danger-soft, #fee2e2)",
               color: "var(--bv-danger, #b91c1c)",
-              fontSize: "0.85rem",
+              fontSize: "var(--bv-t-xs)",
               display: "flex",
               alignItems: "center",
               gap: "0.5rem",
@@ -243,7 +243,7 @@ export default function DocumentPreview({
               className="ghost"
               onClick={() => setDownloadErr(null)}
               aria-label={tDoc("closeAriaLabel")}
-              style={{ fontSize: "0.85rem", padding: "0.1rem 0.4rem" }}
+              style={{ fontSize: "var(--bv-t-xs)", padding: "0.1rem 0.4rem" }}
             >
               ×
             </button>
@@ -272,7 +272,7 @@ export default function DocumentPreview({
             }}
           >
             <p style={{ margin: 0, fontWeight: 500 }}>{tDoc("mobilePdfTitle")}</p>
-            <p className="meta" style={{ margin: 0, fontSize: "0.85rem" }}>
+            <p className="meta" style={{ margin: 0, fontSize: "var(--bv-t-xs)" }}>
               {tDoc("mobilePdfHint")}
             </p>
             <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -288,7 +288,7 @@ export default function DocumentPreview({
                   color: "#fff",
                   borderRadius: 6,
                   textDecoration: "none",
-                  fontSize: "0.9rem",
+                  fontSize: "var(--bv-t-sm)",
                 }}
               >
                 {tDoc("openInNewTab")}
@@ -326,14 +326,14 @@ export default function DocumentPreview({
               wordBreak: "break-word",
               fontFamily:
                 "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
-              fontSize: "0.85rem",
+              fontSize: "var(--bv-t-xs)",
             }}
           >
             {textBody}
           </pre>
         )}
         {!loading && !err && kind === "markdown" && textBody !== null && (
-          <div style={{ padding: "1rem", fontSize: "0.9rem" }}>
+          <div style={{ padding: "1rem", fontSize: "var(--bv-t-sm)" }}>
             <Markdown text={textBody} />
           </div>
         )}
@@ -348,14 +348,14 @@ export default function DocumentPreview({
             }}
           >
             <p style={{ margin: 0, fontWeight: 500 }}>{tDoc("binaryArchive")}</p>
-            <p className="meta" style={{ margin: 0, fontSize: "0.85rem" }}>
+            <p className="meta" style={{ margin: 0, fontSize: "var(--bv-t-xs)" }}>
               {contentType ? tDoc("typeLabel", { type: contentType }) : null}
               {contentType && sizeBytes ? " — " : null}
               {typeof sizeBytes === "number" && sizeBytes > 0
                 ? tDoc("sizeLabel", { size: _formatBytes(sizeBytes) })
                 : null}
             </p>
-            <p className="meta" style={{ margin: 0, fontSize: "0.85rem" }}>
+            <p className="meta" style={{ margin: 0, fontSize: "var(--bv-t-xs)" }}>
               {tDoc("binaryHelp")}
             </p>
             <button

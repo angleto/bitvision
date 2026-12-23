@@ -81,13 +81,13 @@ const ReportsList = forwardRef<ReportsListHandle, Props>(function ReportsList({ 
                     {t("attachmentBadge")}
                   </span>
                 )}
-                <span className="meta" style={{ marginLeft: "0.5rem", fontSize: "0.8rem" }}>
+                <span className="meta" style={{ marginLeft: "0.5rem", fontSize: "var(--bv-t-xs)" }}>
                   {r.author_subject_id
                     ? t("authorPrefix", { id: r.author_subject_id.slice(0, 8) })
                     : t("authorUnknown")}
                 </span>
               </div>
-              <span className="meta" style={{ fontSize: "0.8rem" }}>
+              <span className="meta" style={{ fontSize: "var(--bv-t-xs)" }}>
                 {formatDate(r.created_at)}
               </span>
             </div>
@@ -97,7 +97,7 @@ const ReportsList = forwardRef<ReportsListHandle, Props>(function ReportsList({ 
                 <button
                   type="button"
                   className="ghost"
-                  style={{ marginLeft: "0.3rem", fontSize: "0.85rem" }}
+                  style={{ marginLeft: "0.3rem", fontSize: "var(--bv-t-xs)" }}
                   onClick={() => setExpanded((prev) => ({ ...prev, [r.id]: !isExpanded }))}
                 >
                   {isExpanded ? t("showLess") : t("showAll")}
@@ -105,9 +105,9 @@ const ReportsList = forwardRef<ReportsListHandle, Props>(function ReportsList({ 
               )}
             </p>
             {r.file_s3_key && (
-              <div className="meta" style={{ fontSize: "0.8rem", marginTop: "0.2rem" }}>
+              <div className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.2rem" }}>
                 {t("fileAttached", { type: r.file_content_type ?? "binary" })} ·{" "}
-                <code style={{ fontSize: "0.75rem" }}>{r.file_s3_key}</code>
+                <code style={{ fontSize: "var(--bv-t-xs)" }}>{r.file_s3_key}</code>
               </div>
             )}
           </div>

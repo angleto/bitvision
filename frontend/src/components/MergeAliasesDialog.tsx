@@ -117,7 +117,7 @@ export default function MergeAliasesDialog({
                 <td>
                   <small>{d.document_type ?? "—"}</small>
                 </td>
-                <td style={{ fontFamily: "monospace", fontSize: "0.75em" }}>
+                <td style={{ fontFamily: "monospace", fontSize: "var(--bv-t-xs)" }}>
                   {d.content_sha256 ? `${d.content_sha256.slice(0, 12)}…` : "—"}
                 </td>
                 <td>

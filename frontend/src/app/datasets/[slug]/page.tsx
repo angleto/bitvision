@@ -89,7 +89,7 @@ export default function DatasetDetailPage() {
           >
             <section className="card">
               <h3>{data.title}</h3>
-              <table style={{ width: "100%", fontSize: "0.9rem" }}>
+              <table style={{ width: "100%", fontSize: "var(--bv-t-sm)" }}>
                 <tbody>
                   <tr>
                     <td>{t("subjects")}</td>
@@ -147,7 +147,7 @@ export default function DatasetDetailPage() {
 
             <section className="card">
               <h3>{t("citeHeading")}</h3>
-              <p style={{ fontSize: "0.86rem", lineHeight: 1.4, whiteSpace: "pre-wrap" }}>
+              <p style={{ fontSize: "var(--bv-t-xs)", lineHeight: 1.4, whiteSpace: "pre-wrap" }}>
                 {citation}
               </p>
               <div
@@ -184,7 +184,7 @@ export default function DatasetDetailPage() {
           {data.sample_studies.length > 0 && (
             <section className="card" style={{ marginTop: "1rem" }}>
               <h3>{t("samplesHeading")}</h3>
-              <ul style={{ margin: 0, fontSize: "0.88rem" }}>
+              <ul style={{ margin: 0, fontSize: "var(--bv-t-xs)" }}>
                 {data.sample_studies.map((s) => (
                   <li key={s.id}>
                     {s.study_description || "—"}

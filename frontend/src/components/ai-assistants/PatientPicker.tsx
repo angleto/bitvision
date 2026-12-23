@@ -65,7 +65,7 @@ export function PatientPicker({
         </button>
       </div>
       {q.trim().length >= 2 && !busy && results.length === 0 && (
-        <p className="meta" style={{ fontSize: "0.8rem", marginTop: "0.3rem" }}>
+        <p className="meta" style={{ fontSize: "var(--bv-t-xs)", marginTop: "0.3rem" }}>
           {t("noPatientMatches")}
         </p>
       )}
@@ -81,7 +81,7 @@ export function PatientPicker({
             textAlign: "left",
             padding: "0.3rem 0.5rem",
             marginTop: "0.2rem",
-            fontSize: "0.85rem",
+            fontSize: "var(--bv-t-xs)",
           }}
         >
           {r.display_name}
