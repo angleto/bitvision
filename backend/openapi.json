@@ -28681,7 +28681,7 @@
     },
     "/api/admin/users/{subject_id}/email-change": {
       "post": {
-        "description": "For somebody who lost the mailbox and the password: mail the new\naddress the link that moves the account to it. Same rules as the\nself-service change: nothing moves until that link is opened, and the old\naddress can undo it. The person then chooses a password from the reset.",
+        "description": "For somebody who lost the mailbox and the password: mail the new\naddress the link that moves the account to it. Same rules as the\nself-service change: nothing moves until that link is opened. The old\naddress is told and cannot undo it, since it may be the stolen one. The\nperson then chooses a password from the reset.",
         "operationId": "change_user_email_api_admin_users__subject_id__email_change_post",
         "parameters": [
           {

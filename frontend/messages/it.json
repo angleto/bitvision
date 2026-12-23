@@ -4875,7 +4875,7 @@
       "body": "Rimettiamo il vecchio indirizzo, chiudiamo tutti gli accessi e annulliamo la password. Poi ne scegli una nuova.",
       "action": "Non sono stato io: annulla",
       "doneTitle": "L'account è di nuovo tuo",
-      "doneBody": "L'indirizzo è tornato {email}. Scegli subito una nuova password: quella di prima non vale più.",
+      "doneBody": "L'indirizzo è tornato {email}. Scegli subito una nuova password: quella di prima non vale più. Poi apri il fascicolo e guarda in «Persone e accessi» che ci siano solo le persone che conosci.",
       "next": "Scegli una nuova password"
     }
   },

@@ -250,9 +250,9 @@ async def test_the_old_mailbox_takes_the_account_back_from_a_thief(
 
 @pytest.mark.asyncio
 async def test_a_thief_cannot_block_the_way_back_by_registering_the_old_address(
-    http, account, mails
+    http, account, mails, db_session
 ) -> None:
-    """Seen answering 400 on 2026-12-23, before the undo set aside an account
+    """Seen answering 400 on 2026-12-23, before the undo removed an account
     nobody had proved."""
     user = await account()
     old = user.email
@@ -261,8 +261,80 @@ async def test_a_thief_cannot_block_the_way_back_by_registering_the_old_address(
     undo = _token(mails[-1], "undo")
     squat = await http.post("/api/auth/register", json={"email": old, "display_name": "x"})
     assert squat.status_code == 202, squat.text
+    squatter = (
+        await db_session.execute(select(User.subject_id).where(User.email == old))
+    ).scalar_one()
     undone = await http.post("/api/auth/email-change/undo", json={"token": undo})
     assert undone.status_code == 200, undone.text
+    left = select(Subject.id).where(Subject.id == squatter)
+    assert (await db_session.execute(left)).all() == [], "nobody proved it: it goes"
+
+
+@pytest.mark.asyncio
+async def test_an_outside_identity_linked_by_a_thief_goes_with_the_undo(
+    http, account, mails, db_session
+) -> None:
+    """Seen failing on ed7dee3: the identity stayed, and was a way back in."""
+    user = await account()
+    await _move(http, user, mails, f"thief-{uuid.uuid4().hex[:8]}@example.com")
+    await http.post("/api/auth/email-change/confirm", json={"token": _token(mails[-1])})
+    undo = _token(mails[-1], "undo")
+    user.oidc_subject = f"thief-{uuid.uuid4().hex}"
+    await db_session.commit()
+    undone = await http.post("/api/auth/email-change/undo", json={"token": undo})
+    assert undone.status_code == 200
+    await db_session.refresh(user)
+    assert user.oidc_subject is None
+
+
+@pytest.mark.asyncio
+async def test_an_erased_account_keeps_no_address_and_cannot_be_undone(
+    http, account, mails, db_session
+) -> None:
+    """Seen failing on ed7dee3: the undo answered 200 and gave the erased
+    account its address back."""
+    from bvphoenix.db.models import DataErasureRequest, EmailChange
+    from bvphoenix.services.erasure import execute_erasure
+
+    user = await account()
+    await _move(http, user, mails, f"new-{uuid.uuid4().hex[:8]}@example.com")
+    await http.post("/api/auth/email-change/confirm", json={"token": _token(mails[-1])})
+    undo = _token(mails[-1], "undo")
+    request = DataErasureRequest(user_subject_id=user.subject_id, status="approved", scope="self")
+    db_session.add(request)
+    await db_session.flush()
+    await execute_erasure(db_session, request=request)
+    await db_session.commit()
+    kept = select(EmailChange.id).where(EmailChange.user_subject_id == user.subject_id)
+    assert (await db_session.execute(kept)).all() == []
+    late = await http.post("/api/auth/email-change/undo", json={"token": undo})
+    assert late.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_a_stolen_mailbox_cannot_undo_what_an_administrator_checked(
+    http, account, mails, db_session
+) -> None:
+    """Seen failing on ed7dee3: the notice carried an undo link, so whoever
+    held the old mailbox took the account back."""
+    user, admin = await account(), await account(admin=True)
+    old, target = user.email, f"new-{uuid.uuid4().hex[:8]}@example.com"
+    user.oidc_subject = f"old-{uuid.uuid4().hex}"
+    await db_session.commit()
+    await _login(http, admin.email, PASSWORD)
+    asked = await http.post(
+        f"/api/admin/users/{user.subject_id}/email-change",
+        json={"new_email": target, "identity_check": "Seen in person with an identity card"},
+    )
+    assert asked.status_code == 202, asked.text
+    moved = await http.post("/api/auth/email-change/confirm", json={"token": _token(mails[-1])})
+    assert moved.status_code == 200
+    notice = mails[-1]
+    assert notice["To"] == old if hasattr(notice, "get_content") else notice.to == old
+    assert "undo=" not in _body(notice)
+    assert "chi gestisce il servizio" in _body(notice)
+    await db_session.refresh(user)
+    assert user.oidc_subject is None, "it came with the mailbox that was lost"
 
 
 @pytest.mark.asyncio

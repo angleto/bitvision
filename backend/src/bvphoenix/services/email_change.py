@@ -9,15 +9,22 @@ then on. Four things keep that with the account holder:
 * nothing changes until a link sent to the *new* address is opened, so a typo
   cannot send the account to a stranger;
 * the old mailbox is told when it happens, and can put the address back for
-  ``UNDO_DAYS``. Undoing also ends every session and discards the password,
-  which whoever made the change knew;
+  ``UNDO_DAYS``. Undoing also ends every session, discards the password,
+  which whoever made the change knew, and unlinks the outside identity, which
+  they may have linked from the new mailbox;
 * the change ends every session and every other pending link of the account.
+
+A change an administrator started has no undo. It is for somebody whose
+mailbox is lost, perhaps stolen, and a person checked who they are: that
+outranks a mailbox. The old address is told, and told who to write to.
 
 An address that already has an account is refused only in the mailbox: the
 answer to the caller is the same, or the form would say who has an account.
 
 Not covered: somebody who holds the old mailbox as well can swallow the
-notice. The second factor is the answer to that, and this never touches it.
+notice, or undo a change the owner made. The second factor is the answer to
+that, and this never touches it, not even one a thief switched on: an
+administrator takes that off.
 """
 
 from __future__ import annotations
@@ -26,12 +33,12 @@ import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.auth.passwords import hash_password
 from bvphoenix.config import Settings, get_settings
-from bvphoenix.db.models import EmailChange, User
+from bvphoenix.db.models import EmailChange, Subject, User
 from bvphoenix.services.account_provisioning import (
     PendingVerification,
     start_account_exists_mail,
@@ -40,6 +47,7 @@ from bvphoenix.services.email import (
     EmailMessage,
     build_email_change_email,
     build_email_changed_email,
+    build_email_moved_by_operator_email,
 )
 from bvphoenix.services.email_delivery import enqueue, register_builder
 from bvphoenix.services.invitations import AttachedInvitation, reconcile_invitations_for_user
@@ -119,8 +127,20 @@ async def request_email_change(
     return PendingVerification(delivery_id=delivery.id, message=message)
 
 
+def _by_operator(row: EmailChange) -> bool:
+    return row.requested_by_subject_id != row.user_subject_id
+
+
 def _changed_message(user: User, row: EmailChange, settings: Settings) -> EmailMessage:
-    """Mints the undo link: each send carries a fresh one, and the last wins."""
+    """Mints the undo link, when there is one: each send carries a fresh one,
+    and the last wins."""
+    if _by_operator(row):
+        return build_email_moved_by_operator_email(
+            to=row.old_email,
+            new_email=row.new_email,
+            support_email=settings.support_email,
+            locale=user.locale,
+        )
     raw = secrets.token_urlsafe(32)
     row.undo_token_hash = _hash(raw)
     return build_email_changed_email(
@@ -158,7 +178,17 @@ async def confirm_email_change(
     if user.email != row.old_email or await _account_at(db, row.new_email) is not None:
         raise LinkNotValid
     row.confirmed_at = now
-    row.undo_until = now + timedelta(days=UNDO_DAYS)
+    if not _by_operator(row):
+        row.undo_until = now + timedelta(days=UNDO_DAYS)
+    else:
+        # What came with the lost mailbox no longer speaks for the account:
+        # neither the undo links of earlier changes nor an outside identity.
+        await db.execute(
+            update(EmailChange)
+            .where(EmailChange.user_subject_id == user.subject_id)
+            .values(undo_until=None)
+        )
+        user.oidc_subject = None
     await end_every_credential(db, user=user, reason="email_change")
     attached = await _move(db, user, row.new_email)
     message = _changed_message(user, row, settings)
@@ -187,15 +217,16 @@ async def undo_email_change(db: AsyncSession, *, raw: str) -> User:
     user = await _user(db, row)
     holder = await _account_at(db, row.old_email)
     if holder is not None and holder.subject_id != user.subject_id:
-        if holder.email_verified_at is not None:
-            # Somebody proved that mailbox since: the operator sorts it out.
+        if holder.email_verified_at or holder.password_hash or holder.oidc_subject:
+            # Somebody can sign in to that account: the operator sorts it out.
             raise LinkNotValid
-        # Registered and never proved, while this link comes from the mailbox
-        # itself. Whoever stole the account could otherwise block its return
-        # by registering the old address. Set aside, not deleted: where
-        # verification is not required such an account may hold records.
-        holder.email = f"set-aside-{holder.subject_id.hex}@example.com"
-        await db.flush()
+        # Registered since the change and never proved, so nobody has ever
+        # been inside it, while this link comes from the mailbox itself.
+        # Whoever stole the account could otherwise block its return by
+        # registering the old address. Anything it did hold is a RESTRICT
+        # reference, and the route answers that as a link not valid.
+        await db.execute(delete(Subject).where(Subject.id == holder.subject_id))
+        db.expunge(holder)
     row.undone_at = now
     # Later changes were made by whoever made this one: their undo links go
     # to mailboxes of theirs.
@@ -211,6 +242,9 @@ async def undo_email_change(db: AsyncSession, *, raw: str) -> User:
     # A password nobody knows, not none: an account with none and an outside
     # identity is not sent a reset, and this one needs exactly that.
     user.password_hash = hash_password(secrets.token_urlsafe(32))
+    # The owner's own comes back by itself at the next sign-in with it, from
+    # the verified address.
+    user.oidc_subject = None
     await end_every_credential(db, user=user, reason="email_change_undone")
     await _move(db, user, row.old_email)
     return user
@@ -232,7 +266,9 @@ async def _rebuild_changed(db: AsyncSession, delivery) -> EmailMessage | None:
             .limit(1)
         )
     ).scalar_one_or_none()
-    if row is None or row.undo_until is None or row.undo_until <= datetime.now(UTC):
+    if row is None:
+        return None
+    if not _by_operator(row) and (row.undo_until is None or row.undo_until <= datetime.now(UTC)):
         return None
     message = _changed_message(await _user(db, row), row, get_settings())
     await db.flush()

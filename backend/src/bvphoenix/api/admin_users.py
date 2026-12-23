@@ -403,8 +403,9 @@ async def change_user_email(
 ) -> dict[str, str]:
     """For somebody who lost the mailbox and the password: mail the new
     address the link that moves the account to it. Same rules as the
-    self-service change: nothing moves until that link is opened, and the old
-    address can undo it. The person then chooses a password from the reset."""
+    self-service change: nothing moves until that link is opened. The old
+    address is told and cannot undo it, since it may be the stolen one. The
+    person then chooses a password from the reset."""
     _not_yourself(admin, subject_id)
     user = await _resolve_user_or_404(db, subject_id)
     pending = await request_email_change(

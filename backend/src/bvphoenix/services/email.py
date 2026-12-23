@@ -731,6 +731,30 @@ def build_email_changed_email(
     return EmailMessage(to=to, subject=subject, body_text=text)
 
 
+def build_email_moved_by_operator_email(
+    *, to: str, new_email: str, support_email: str, locale: str
+) -> EmailMessage:
+    """To the old address when an administrator moved the account. No link:
+    that mailbox may be the one that was stolen."""
+    if _normalize_locale(locale) == "en":
+        who = f"write at once to {support_email}" if support_email else "tell them at once"
+        subject = "The address of your bitvision phoenix account has changed"
+        text = (
+            f"From now on you sign in to bitvision phoenix with {new_email}. Whoever runs "
+            "the service changed it, after checking who was asking.\n\n"
+            f"If it was you, there is nothing to do. If it was NOT you, {who}."
+        )
+    else:
+        who = f"scrivi subito a {support_email}" if support_email else "avvisalo subito"
+        subject = "È cambiato l'indirizzo del tuo account bitvision phoenix"
+        text = (
+            f"Da adesso entri in bitvision phoenix con {new_email}. L'ha cambiato chi "
+            "gestisce il servizio, dopo aver controllato chi lo chiedeva.\n\n"
+            f"Se sei stato tu, non devi fare niente. Se NON sei stato tu, {who}."
+        )
+    return EmailMessage(to=to, subject=subject, body_text=text)
+
+
 def build_mfa_removed_email(*, to: str, login_url: str, locale: str) -> EmailMessage:
     """An administrator took the second factor off, after checking who asked."""
     if _normalize_locale(locale) == "en":

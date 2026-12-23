@@ -23,13 +23,14 @@ import hashlib
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bvphoenix.db.models import (
     AuditLog,
     Consent,
     DataErasureRequest,
+    EmailChange,
     Grant,
     ImagingStudy,
     Patient,
@@ -290,6 +291,8 @@ async def execute_erasure(
         user.email = _erased_email(subject_id)
         user.password_hash = None
         user.oidc_subject = None
+        # They hold the addresses, and an undo link would put one back.
+        await db.execute(delete(EmailChange).where(EmailChange.user_subject_id == subject_id))
         # Keep is_admin=False to be safe even though it should already be.
         user.is_admin = False
 

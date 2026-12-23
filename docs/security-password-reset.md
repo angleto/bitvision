@@ -48,7 +48,12 @@ stays: lifting it would hand a distributed guesser a clean slate.
   mailbox is told.
 
 - An account registered at the old address and never proved does not block
-  the undo: it is set aside under a placeholder address, not deleted.
+  the undo: nobody has ever been inside it, and it is deleted. One somebody
+  can sign in to does block it, and the operator sorts it out.
+- The undo also unlinks the outside (SSO) identity: whoever stole the account
+  could have linked theirs from the new mailbox. The owner's links itself
+  again at the next sign-in with it.
+- Erasing an account deletes its rows here, addresses and undo link included.
 
 What it does not protect against, for an account with no second factor:
 somebody who holds the old mailbox can undo the change for fourteen days and
@@ -60,9 +65,13 @@ A second factor covers both, and the undo never removes one.
 ## When neither the password nor the mailbox is left
 
 An administrator checks who is asking, writes down how, and starts the same
-change from the user list (`POST /api/admin/users/{id}/email-change`). It
-does not shorten the procedure: the new mailbox still has to confirm and the
-old one can still undo. `BVP_SUPPORT_EMAIL` is the address the public page
+change from the user list (`POST /api/admin/users/{id}/email-change`). The
+new mailbox still has to confirm. The old one is told, with who to write to,
+and cannot undo: it may be the one that was stolen, and a person checked who
+was asking. For the same reason earlier undo links stop working and an outside
+identity is unlinked. The price is that a deceived administrator is corrected
+by another administrator and not by a link; the audit trail says who did what.
+`BVP_SUPPORT_EMAIL` is the address the public page
 `/cannot-sign-in` tells people to write to; empty, the page names nobody.
 
 ## Enumeration resistance

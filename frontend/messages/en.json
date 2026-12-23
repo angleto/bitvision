@@ -4875,7 +4875,7 @@
       "body": "We put the old address back, close every login and discard the password. Then you choose a new one.",
       "action": "It was not me: undo",
       "doneTitle": "The account is yours again",
-      "doneBody": "The address is {email} again. Choose a new password now: the previous one no longer works.",
+      "doneBody": "The address is {email} again. Choose a new password now: the previous one no longer works. Then open the record and check under “People and access” that you know everybody there.",
       "next": "Choose a new password"
     }
   },
