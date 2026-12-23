@@ -15,7 +15,7 @@ import secrets
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import (
     APIRouter,
@@ -61,7 +61,9 @@ from bvphoenix.services.account_provisioning import (
 )
 from bvphoenix.services.email import (
     EmailMessage,
+    SharedKind,
     build_share_invitation_email,
+    email_date,
 )
 from bvphoenix.services.email import (
     normalize_locale as normalize_email_locale,
@@ -1372,40 +1374,30 @@ async def _build_share_invitation(
     )
     lang = normalize_email_locale(locale)
 
-    # Compose study summary. We resolve the resource the grant points
-    # at — for studies, study_description + modalities; for fascicolo
-    # shares, the patient pseudonym.
-    study_summary = "shared study" if lang == "en" else "studio condiviso"
+    # Only an exam is described. A record or a folder is named by its kind: the
+    # one is the patient's name, the other free text that may contain it.
+    shared_label: str | None = None
     if grant.resource_kind == "study":
         study = (
             await db.execute(select(ImagingStudy).where(ImagingStudy.id == grant.resource_id))
         ).scalar_one_or_none()
         if study is not None:
-            modalities = ", ".join(study.modalities or []) or "—"
-            label = study.study_description or study.study_instance_uid
-            unknown_date = "date unknown" if lang == "en" else "data ignota"
-            date = str(study.study_date) if study.study_date else unknown_date
-            study_summary = f"{label} · {modalities} · {date}"
-    elif grant.resource_kind == "patient":
-        # Patient-scoped (fascicolo) shares: don't leak the real name.
-        # The display_name already respects the share's deidentify
-        # flag at the persistence layer for shared grantees.
-        study_summary = "patient health record" if lang == "en" else "fascicolo paziente"
-
-    if grant.valid_until:
-        expires_label = grant.valid_until.strftime("%Y-%m-%d %H:%M UTC")
-    else:
-        expires_label = "no expiry" if lang == "en" else "nessuna scadenza"
+            parts = [
+                study.study_description or ", ".join(study.modalities or []),
+                email_date(study.study_date, lang) if study.study_date else "",
+            ]
+            shared_label = " · ".join(p for p in parts if p) or None
 
     return build_share_invitation_email(
         to=link.recipient_email or "",
         recipient_name=link.recipient_name,
         grantor_name=grantor_name,
-        study_summary=study_summary,
+        shared_kind=cast(SharedKind, grant.resource_kind),
+        shared_label=shared_label,
         landing_url=landing_url,
-        expires_label=expires_label,
+        expires_on=grant.valid_until.date() if grant.valid_until else None,
         deidentified=bool(grant.deidentify),
-        autogen_password=None,  # never re-emit; OOB only
+        password_protected=link.password_hash is not None,
         custom_message=custom_message,
         locale=locale,
     )
