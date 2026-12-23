@@ -75,6 +75,29 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 
 @pytest.fixture(autouse=True)
+def _restore_dependency_overrides() -> Iterator[None]:
+    """Give every test the overrides it started with, whatever it set.
+
+    ``app`` is one object for the whole process, so an override left behind
+    signs the next file's requests in as somebody else. Observed on 81efef7:
+    ``test_phase_washout_endpoint.py`` never removed its ``require_user``, and
+    running it before ``test_access_levels_on_record.py`` and
+    ``test_transparency.py`` failed four of their tests, which pass alone.
+    Whether the suite was green depended on the order of the files. Cleanup
+    at the end of each test was rejected: it is what that file forgot.
+
+    Not covered: overrides a wider-scoped fixture sets, which last as long as
+    that fixture does.
+    """
+    from bvphoenix.main import app
+
+    previous = dict(app.dependency_overrides)
+    yield
+    app.dependency_overrides.clear()
+    app.dependency_overrides.update(previous)
+
+
+@pytest.fixture(autouse=True)
 def _disable_rate_limit() -> Iterator[None]:
     """Disable slowapi during tests.
 
