@@ -14,9 +14,13 @@ A manager grant is recognised by the bundle it was issued with. A link
 nobody has attached to an account gains nothing: a session opened from a
 link never shares nor deletes, whatever its grant says.
 
-Compatible with the code before it, which never reads ``delete`` from a
-grant to allow anything it then lets through. The downgrade restores the
-former bundle.
+Run it after the rollout, not before. Up to 4.4.123 the API lets whoever
+holds ``delete`` erase the whole record (``DELETE /api/patients/{id}``), so
+granting it while those pods still serve would hand managers that power.
+For the same reason a rollback to that code needs the downgrade first. The
+new code runs on the former bundle: until this has run, a manager cannot
+delete yet and can still name the patient as a holder. The downgrade
+restores the former bundle.
 
 Revision ID: 0059_manager_deletes_and_shares
 Revises: 0058_assistants_retired_not_removed
